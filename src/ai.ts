@@ -1,39 +1,146 @@
 import { CONFIG as C, DIRECTIONS, type Direction } from './config';
 import { sweep, type Tile, type Blocker } from './collision';
-export type Minion = { id: number; x: number; y: number; previousX: number; previousY: number; direction: Direction; targetX: number; targetY: number; speed: number; dead: boolean; deathAge: number; wait: number };
+
+export type Minion = {
+  id: number;
+  x: number;
+  y: number;
+  previousX: number;
+  previousY: number;
+  direction: Direction;
+  targetX: number;
+  targetY: number;
+  speed: number;
+  dead: boolean;
+  deathAge: number;
+  wait: number;
+  /** Stalled-movement detection: where we were when the current window started, and its age. */
+  stallX: number;
+  stallY: number;
+  stallAge: number;
+  /** A direction that just stalled; avoided at the next decision when any other turn is legal. */
+  avoid: Direction | null;
+};
+
+const STALL_WINDOW = 0.5;
+const STALL_DISTANCE = 4;
+const DIRECTION_ORDER: Direction[] = ['up', 'down', 'left', 'right'];
+
 export function createMinions(): Minion[] {
-  return [[5, 3], [7, 3], [9, 5], [3, 5], [7, 5], [11, 7]].map(([col, row], i) => ({ id: i + 1, x: (col + .5) * C.tile, y: (row + .5) * C.tile, previousX: (col + .5) * C.tile, previousY: (row + .5) * C.tile, targetX: (col + .5) * C.tile, targetY: (row + .5) * C.tile, direction: 'down', speed: 92 + i * 3.2, dead: false, deathAge: 0, wait: 0 }));
+  return [[5, 3], [7, 3], [9, 5], [3, 5], [7, 5], [11, 7]].map(([col, row], i) => {
+    const x = (col + 0.5) * C.tile, y = (row + 0.5) * C.tile;
+    return {
+      id: i + 1, x, y, previousX: x, previousY: y, targetX: x, targetY: y,
+      direction: 'down', speed: 92 + i * 3.2, dead: false, deathAge: 0, wait: 0,
+      stallX: x, stallY: y, stallAge: 0, avoid: null,
+    };
+  });
 }
-export function updateMinion(m: Minion, board: Tile[][], blockers: Blocker[], player: { x: number; y: number }, danger: Set<string>, time: number, random: () => number) {
-  m.previousX = m.x; m.previousY = m.y;
-  if (m.dead) { m.deathAge += C.step; return; }
-  m.wait = Math.max(0, m.wait - C.step);
-  if (Math.hypot(m.targetX - m.x, m.targetY - m.y) < .01) {
-    if (m.wait > 0) return;
-    const col = Math.floor(m.x / C.tile), row = Math.floor(m.y / C.tile);
-    const [oldX, oldY] = DIRECTIONS[m.direction];
-    let choices = (Object.keys(DIRECTIONS) as Direction[]).flatMap(direction => {
-      const [dx, dy] = DIRECTIONS[direction], c = col + dx, r = row + dy;
-      if (board[r]?.[c] !== 'floor' || blockers.some(b => b.col === c && b.row === r)) return [];
-      return [{ direction, x: (c + .5) * C.tile, y: (r + .5) * C.tile, reverse: dx === -oldX && dy === -oldY, unsafe: danger.has(`${c},${r}`), rank: Math.abs(c - Math.floor(player.x / C.tile)) + Math.abs(r - Math.floor(player.y / C.tile)) + random() * 4 }];
-    });
-    if (choices.some(c => !c.unsafe)) choices = choices.filter(c => !c.unsafe);
-    const playerBehind = Math.floor(player.x / C.tile) === col - oldX && Math.floor(player.y / C.tile) === row - oldY;
-    if (!playerBehind && choices.some(c => !c.reverse)) choices = choices.filter(c => !c.reverse);
-    choices.sort((a, b) => a.rank - b.rank);
-    if (!choices.length) { m.wait = .14; return; }
-    const chosen = choices[0]; m.direction = chosen.direction; m.targetX = chosen.x; m.targetY = chosen.y;
+
+export function updateMinion(
+  m: Minion,
+  board: Tile[][],
+  blockers: Blocker[],
+  player: { x: number; y: number },
+  danger: Set<string>,
+  time: number,
+  random: () => number,
+) {
+  m.previousX = m.x;
+  m.previousY = m.y;
+  if (m.dead) {
+    m.deathAge += C.step;
+    return;
   }
+  m.wait = Math.max(0, m.wait - C.step);
+
+  if (Math.hypot(m.targetX - m.x, m.targetY - m.y) < 0.01) {
+    if (m.wait > 0) return;
+    chooseDirection(m, board, blockers, player, danger, random);
+    m.stallX = m.x;
+    m.stallY = m.y;
+    m.stallAge = 0;
+    if (m.wait > 0) return;
+  }
+
   const [dx, dy] = DIRECTIONS[m.direction];
-  const step = Math.min(m.speed * (time < 4 ? .45 : time < 8 ? .75 : 1) * C.step, Math.hypot(m.targetX - m.x, m.targetY - m.y));
+  // Minions start sluggish so the opening seconds belong to the player.
+  const ramp = time < 4 ? 0.45 : time < 8 ? 0.75 : 1;
+  const step = Math.min(m.speed * ramp * C.step, Math.hypot(m.targetX - m.x, m.targetY - m.y));
   const next = sweep(board, m.x, m.y, dx * step, dy * step, blockers);
   const progress = Math.hypot(next.x - m.x, next.y - m.y);
-  m.x = next.x; m.y = next.y;
-  if (progress < step - .01) {
+  m.x = next.x;
+  m.y = next.y;
+
+  if (progress < step - 0.01) {
     // Retreat to the last center when a new bomb invalidates the committed lane.
-    m.targetX = (Math.floor(m.previousX / C.tile) + .5) * C.tile;
-    m.targetY = (Math.floor(m.previousY / C.tile) + .5) * C.tile;
+    m.targetX = (Math.floor(m.previousX / C.tile) + 0.5) * C.tile;
+    m.targetY = (Math.floor(m.previousY / C.tile) + 0.5) * C.tile;
     const tx = m.targetX - m.x, ty = m.targetY - m.y;
-    m.direction = Math.abs(tx) > .01 ? tx > 0 ? 'right' : 'left' : ty > 0 ? 'down' : 'up';
+    m.direction = Math.abs(tx) > 0.01 ? (tx > 0 ? 'right' : 'left') : ty > 0 ? 'down' : 'up';
   }
+
+  // Stalled-movement recovery: under 4 units of travel in 0.5 s means the lane is jammed.
+  m.stallAge += C.step;
+  if (Math.hypot(m.x - m.stallX, m.y - m.stallY) >= STALL_DISTANCE) {
+    m.stallX = m.x;
+    m.stallY = m.y;
+    m.stallAge = 0;
+  } else if (m.stallAge >= STALL_WINDOW) {
+    m.avoid = m.direction;
+    const col = Math.floor(m.x / C.tile), row = Math.floor(m.y / C.tile);
+    m.targetX = (col + 0.5) * C.tile;
+    m.targetY = (row + 0.5) * C.tile;
+    // Snap the last sliver so the next tick makes a fresh decision at the tile center.
+    const free = sweep(board, m.x, m.y, m.targetX - m.x, m.targetY - m.y, blockers);
+    m.x = free.x;
+    m.y = free.y;
+    if (Math.hypot(m.targetX - m.x, m.targetY - m.y) >= 0.01) {
+      m.targetX = m.x;
+      m.targetY = m.y;
+    }
+    m.stallX = m.x;
+    m.stallY = m.y;
+    m.stallAge = 0;
+  }
+}
+
+function chooseDirection(
+  m: Minion,
+  board: Tile[][],
+  blockers: Blocker[],
+  player: { x: number; y: number },
+  danger: Set<string>,
+  random: () => number,
+) {
+  const col = Math.floor(m.x / C.tile), row = Math.floor(m.y / C.tile);
+  const playerCol = Math.floor(player.x / C.tile), playerRow = Math.floor(player.y / C.tile);
+  const [oldX, oldY] = DIRECTIONS[m.direction];
+  let choices = DIRECTION_ORDER.flatMap((direction, order) => {
+    const [dx, dy] = DIRECTIONS[direction], c = col + dx, r = row + dy;
+    if (board[r]?.[c] !== 'floor' || blockers.some(b => b.col === c && b.row === r)) return [];
+    return [{
+      direction, order,
+      x: (c + 0.5) * C.tile,
+      y: (r + 0.5) * C.tile,
+      reverse: dx === -oldX && dy === -oldY,
+      unsafe: danger.has(`${c},${r}`),
+      // Mild Manhattan bias toward the player, loosened with seeded noise.
+      rank: Math.abs(c - playerCol) + Math.abs(r - playerRow) + random() * 4,
+    }];
+  });
+  if (choices.some(c => !c.unsafe)) choices = choices.filter(c => !c.unsafe);
+  if (m.avoid && choices.some(c => c.direction !== m.avoid)) choices = choices.filter(c => c.direction !== m.avoid);
+  m.avoid = null;
+  const playerBehind = playerCol === col - oldX && playerRow === row - oldY;
+  if (!playerBehind && choices.some(c => !c.reverse)) choices = choices.filter(c => !c.reverse);
+  choices.sort((a, b) => a.rank - b.rank || a.order - b.order);
+  if (!choices.length) {
+    m.wait = 0.14;
+    return;
+  }
+  const chosen = choices[0];
+  m.direction = chosen.direction;
+  m.targetX = chosen.x;
+  m.targetY = chosen.y;
 }

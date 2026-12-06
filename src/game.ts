@@ -84,7 +84,10 @@ export class Game {
       this.flames=this.flames.filter(f=>f.age<C.flameLife);
       if (this.deathAge >= C.respawnDelay) {
         if (this.lives === 0) this.reset();
-        else { this.dead = false; this.protection = C.protection; this.respawn(); }
+        else if (this.clearAge >= 0 && this.stage === 1) {
+          // The final enemy fell on the same tick as the player: go straight to the boss.
+          this.dead = false; this.startBoss();
+        } else { this.dead = false; this.protection = C.protection; this.respawn(); }
       }
       input.endTick(); return;
     }
@@ -180,7 +183,8 @@ export class Game {
       if (this.protection === 0 && flame.cells.some(c => overlapsTile(p.x, p.y, c.col, c.row))) { this.die(); break; }
     }
     if (!this.dead) this.updatePickups();
-    if (this.clearAge < 0 && (this.stage===1?this.minions.every(m => m.dead) && this.rivals.every(r => r.hp === 0):this.boss?.hp===0)) {
+    // A last-life death on the clearing tick restarts the run instead of celebrating.
+    if (this.clearAge < 0 && !(this.dead && this.lives === 0) && (this.stage===1?this.minions.every(m => m.dead) && this.rivals.every(r => r.hp === 0):this.boss?.hp===0)) {
       this.clearAge = 0; this.emit('clear',360,312); this.bombs = []; // All remaining hazards become visual-only after the damage tick.
       this.notice = this.stage===1?'ARENA CLEAR':'SLICE CLEAR'; this.noticeUntil = this.time + 2;
     }
@@ -211,7 +215,11 @@ export class Game {
           const blast=footprint(this.board,this.bombs,oldest,oldest.range,oldest.id);
           const projected=dangerMap(this.board,this.bombs.map(b=>b===oldest?{...b,fuse:0}:b),this.flames);
           const threatened=(projected.intervals.get(key(here))??[]).some(i=>i.start<.5);
-          if(!threatened&&blast.some(c=>this.board[c.row]?.[c.col]==='soft'||this.protection<=0&&overlapsTile(this.player.x,this.player.y,c.col,c.row)))this.detonate(oldest);
+          const hitsPlayer=blast.some(c=>overlapsTile(this.player.x,this.player.y,c.col,c.row));
+          const useful=blast.some(c=>this.board[c.row]?.[c.col]==='soft')||(hitsPlayer&&this.protection<=0);
+          // A remote bomb that has sat for a full fuse is spent pressure: clear it so it frees capacity.
+          const stale=this.time-(oldest.placedAt??this.time)>=C.bombFuse;
+          if(!threatened&&(useful||stale)&&!(hitsPlayer&&this.protection>0))this.detonate(oldest);
         }
         const danger=dangerMap(this.board,this.bombs,this.flames);
         if(this.time<r.escapeUntil){
@@ -345,8 +353,13 @@ export class Game {
     for (const b of moving) {
       b.travel += (b.kickSpeed??C.kickSpeed) * C.step;
       if (b.travel >= C.tile && b.direction) {
-        const [dx, dy] = DIRECTIONS[b.direction]; b.col += dx; b.row += dy; b.travel -= C.tile;
-        if (!this.laneFree(b, b.direction)) { b.direction = null; b.travel = 0; }
+        const [dx, dy] = DIRECTIONS[b.direction];
+        // Something may have claimed the reserved tile mid-slide; stop short instead of stacking.
+        if (this.bombs.some(o => o !== b && o.col === b.col + dx && o.row === b.row + dy)) { b.direction = null; b.travel = 0; }
+        else {
+          b.col += dx; b.row += dy; b.travel -= C.tile;
+          if (!this.laneFree(b, b.direction)) { b.direction = null; b.travel = 0; }
+        }
       }
       // Trigger against every reserved tile so a moving bomb cannot cross a live flame unnoticed.
       if (this.flames.some(f => f.age < C.lethalLife && f.cells.some(c => c.col === b.col && c.row === b.row || b.direction && c.col === b.col + DIRECTIONS[b.direction][0] && c.row === b.row + DIRECTIONS[b.direction][1]))) this.trigger(b);

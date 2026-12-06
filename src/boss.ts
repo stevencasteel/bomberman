@@ -1,6 +1,7 @@
 import { CONFIG as C, DIRECTIONS, type Direction } from './config';
 import { clearCircle, overlapsTile, type Tile } from './collision';
 import type { Game, Bomb } from './game';
+import { occupied } from './rivals';
 export type Attack='forge'|'kick'|'charge';
 export const BOSS={radius:30,hp:12,invulnerability:.36,forgeWarning:.55,flight:.28,forgeRecovery:.35,kickWarning:.38,kickSpeed:430,kickRush:240,kickRecovery:.3,chargeWarning:.62,chargeSpeed:288,chargeRecovery:.5} as const;
 export type Boss={anchorX:number;anchorY:number;x:number;y:number;previousX:number;previousY:number;hp:number;invulnerability:number;hitIds:Set<number>;state:'move'|'telegraph'|'flight'|'rush'|'recover'|'defeated';attack:Attack;timer:number;cadence:number;direction:Direction;target:{x:number;y:number}|null;marks:{col:number;row:number}[];kickId:number;distance:number;firstDrop:boolean;lastCell:{col:number;row:number}|null;lastAttack:Attack|null;repeats:number;phaseFlash:number};
@@ -13,13 +14,13 @@ export function bossBoard():Tile[][]{
 }
 function legal(g:Game,x:number,y:number,crush=false){
  // Circle clearance includes the full route; soft tiles are only ignored during the charge.
- const board=crush?g.board.map(row=>row.map(t=>t==='soft'?'floor':t)):g.board;
- return clearCircle(board,x,y,BOSS.radius)&&!g.bombs.some(b=>!overlapsTile(g.boss!.x,g.boss!.y,b.col,b.row,BOSS.radius)&&overlapsTile(x,y,b.col,b.row,BOSS.radius));
+ return clearCircle(g.board,x,y,BOSS.radius,[],crush)&&!g.bombs.some(b=>occupied(b).some(c=>!overlapsTile(g.boss!.x,g.boss!.y,c.col,c.row,BOSS.radius)&&overlapsTile(x,y,c.col,c.row,BOSS.radius)));
 }
 function pathClear(g:Game,x:number,y:number,crush=false){const b=g.boss!;const length=Math.hypot(x-b.x,y-b.y);for(let n=2;n<=length+2;n+=2){const f=Math.min(1,n/Math.max(1,length));if(!legal(g,b.x+(x-b.x)*f,b.y+(y-b.y)*f,crush))return false;}return true;}
-function spawn(g:Game,col:number,row:number,fuse:number,range:number){
- if(g.board[row]?.[col]!=='floor'||g.bombs.some(b=>b.col===col&&b.row===row)||g.bombs.length+g.flames.length>=24)return;
+function spawn(g:Game,col:number,row:number,fuse:number,range:number):boolean{
+ if(g.board[row]?.[col]!=='floor'||g.bombs.some(b=>occupied(b).some(c=>c.col===col&&c.row===row))||g.bombs.length+g.flames.length>=24)return false;
  g.bombs.push({id:g.nextId++,owner:3,escape:[],col,row,fuse,initialFuse:fuse,remote:false,range,pass:overlapsTile(g.player.x,g.player.y,col,row),direction:null,travel:0,placedAt:g.time});g.emit('place',(col+.5)*48,(row+.5)*48);
+ return true;
 }
 function recovery(b:Boss,time:number){b.state='recover';b.timer=time;b.target={x:b.anchorX,y:b.anchorY};b.marks=[];}
 export function updateBoss(g:Game,random:()=>number){
@@ -60,7 +61,7 @@ export function updateBoss(g:Game,random:()=>number){
    b.x=x;b.y=y;remaining-=step;b.distance-=step;
    for(let row=Math.floor((y-30)/48);row<=Math.floor((y+30)/48);row++)for(let col=Math.floor((x-30)/48);col<=Math.floor((x+30)/48);col++)if(g.board[row]?.[col]==='soft'&&overlapsTile(x,y,col,row,30)){g.board[row][col]='floor';g.emit('block',(col+.5)*48,(row+.5)*48);if(g.debris.length<32)g.debris.push({col,row,age:0});}
    const col=Math.floor(x/48),row=Math.floor(y/48);
-   if(Math.abs(x-(col+.5)*48)<2&&Math.abs(y-(row+.5)*48)<2){b.anchorX=(col+.5)*48;b.anchorY=(row+.5)*48;b.lastCell={col,row};if(!b.firstDrop){spawn(g,col,row,1.35,3);b.firstDrop=true;}}
+   if(Math.abs(x-(col+.5)*48)<2&&Math.abs(y-(row+.5)*48)<2){b.anchorX=(col+.5)*48;b.anchorY=(row+.5)*48;b.lastCell={col,row};if(!b.firstDrop)b.firstDrop=spawn(g,col,row,1.35,3);}
   }
   if(b.distance<=.001)recoverCharge();return;
  }
@@ -76,7 +77,7 @@ export function updateBoss(g:Game,random:()=>number){
   moves.sort((a,c)=>Math.hypot(a.x-g.player.x,a.y-g.player.y)-Math.hypot(c.x-g.player.x,c.y-g.player.y));
   const move=moves[0];if(move){b.direction=move.d;b.target=move;}return;
  }
- const kicks=g.bombs.filter(o=>!o.direction&&Math.hypot((o.col+.5)*48-b.x,(o.row+.5)*48-b.y)>=54&&((Math.abs((o.col+.5)*48-b.x)<1&&Math.abs((o.row+.5)*48-b.y)<=96)||(Math.abs((o.row+.5)*48-b.y)<1&&Math.abs((o.col+.5)*48-b.x)<=96))).filter(o=>{const x=(o.col+.5)*48,y=(o.row+.5)*48,dx=Math.sign(x-b.x),dy=Math.sign(y-b.y);return pathClear(g,x-dx*54,y-dy*54);}).sort((a,c)=>(a.owner===3?-1:0)-(c.owner===3?-1:0)||a.id-c.id);
+ const kicks=g.bombs.filter(o=>!o.direction&&Math.hypot((o.col+.5)*48-b.x,(o.row+.5)*48-b.y)>=54&&((Math.abs((o.col+.5)*48-b.x)<1&&Math.abs((o.row+.5)*48-b.y)<=96)||(Math.abs((o.row+.5)*48-b.y)<1&&Math.abs((o.col+.5)*48-b.x)<=96))).filter(o=>{const x=(o.col+.5)*48,y=(o.row+.5)*48,dx=Math.sign(x-b.x),dy=Math.sign(y-b.y);const lane={col:o.col+dx,row:o.row+dy};const open=g.board[lane.row]?.[lane.col]==='floor'&&!g.bombs.some(q=>q!==o&&occupied(q).some(c=>c.col===lane.col&&c.row===lane.row));return open&&pathClear(g,x-dx*54,y-dy*54);}).sort((a,c)=>(a.owner===3?-1:0)-(c.owner===3?-1:0)||a.id-c.id);
  let choices:Attack[]=['forge',...(kicks.length?['kick' as Attack]:[]),...(phase>1?['charge' as Attack]:[])];if(b.repeats>=2&&choices.length>1)choices=choices.filter(a=>a!==b.lastAttack);
  const weights={forge:phase===1?.6:phase===2?.45:.35,kick:phase===1?.4:.3,charge:phase===2?.25:.35};let roll=random()*choices.reduce((sum,a)=>sum+weights[a],0);let attack=choices[0];for(const a of choices){roll-=weights[a];if(roll<=0){attack=a;break;}}
  b.attack=attack;b.repeats=b.lastAttack===attack?b.repeats+1:1;b.lastAttack=attack;b.state='telegraph';b.target=null;b.marks=[];
