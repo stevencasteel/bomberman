@@ -1,6 +1,6 @@
 # Bomberman · Boiler King
 
-A two-stage, single-player browser game: clear six monsters and two rival bombers, then defeat the Boiler King. Grid combat, destructible crates, kicked bombs, chain reactions, stolen power-ups, and three boss attacks use procedural Canvas 2D art and synthesized Web Audio. Boots directly into play. No scores, menus, imported assets, or reduced-motion support.
+A two-stage, single-player browser game: clear six monsters and two rival bombers, then defeat the Boiler King. Grid combat, destructible crates, kicked bombs, chain reactions, stolen power-ups, and three boss attacks use procedural Canvas 2D art and synthesized Web Audio. Boots directly into play. A run timer tracks your clear time and keeps your best in local storage. No menus, imported assets, or reduced-motion support.
 
 [Play the published build](https://stevencasteel.github.io/bomberman/)
 
@@ -26,7 +26,7 @@ Audio unlocks on a key or canvas pointer gesture. Browser audio failure leaves g
 
 ## Current build
 
-Version **0.6.0**, tuning **8**, gameplay seed **1994**. All six phases/twelve checkpoints are implemented. Gameplay choices use a seeded RNG separate from cosmetic particles and audio. Historical checkpoint notes are retained in CHECKPOINT-HISTORY.md; this README describes the current build.
+Version **0.7.0**, tuning **9**, gameplay seed **1994**. All six phases/twelve checkpoints are implemented. Gameplay choices use a seeded RNG separate from cosmetic particles and audio. Historical checkpoint notes are retained in CHECKPOINT-HISTORY.md; this README describes the current build.
 
 | System | Selected constants |
 | --- | --- |
@@ -49,6 +49,8 @@ Version **0.6.0**, tuning **8**, gameplay seed **1994**. All six phases/twelve c
 | Boss cadence | 1.35–1.65 / 1.15–1.45 / 0.95–1.25 seconds after recovery, selected at a movement anchor |
 | Boss attack weights | Forge/kick/charge: 60/40/0, 45/30/25, 35/30/35; at most two repeats when another attack is eligible |
 | Transitions | Arena clear 1.1 seconds; slice clear 1.8 seconds then fresh run |
+| Boss standoff | Holds about 2.6 / 2.2 / 1.8 tiles from the player by phase and prefers lanes that line up a charge |
+| Danger preview | Bombs inside 0.55 seconds of detonation (or chain-triggered) tint their blast footprint |
 | Hit stop | Player death 0.05 seconds; boss defeat 0.07 seconds; all gameplay timers freeze together |
 
 Eight authored Stage 1 pickups: two Bomb Up, two Fire Up, two Speed Up, Heart and Remote. Pickups emerge after covering flames finish; later lethal flames destroy them. Remote affects newly placed bombs only; they have no automatic fuse but remain chain-triggerable. Powers and defeated enemies persist through a lost life. Hearts remain uncollected when they cannot heal.
@@ -57,7 +59,9 @@ Rivals prioritize safety, pursuit, useful visible pickups, and crates that advan
 
 ## Presentation and bounds
 
-Native oscillators and filtered reusable noise provide footsteps, placement, kick, fuse accents, chain ticks, blasts, block breaks, reveal/collection variants, enemy hits/deaths, player death, boss warnings/phases and clear cues. Master gain ramps, compression and a 20-voice cap limit density; high-priority warnings/deaths can replace lower-priority voices. Fuse accents are rate-limited, not allocated per frame. No music is included.
+Native oscillators and filtered reusable noise, panned by arena position, provide footsteps, placement, kick, fuse accents, chain ticks, blasts, block breaks, reveal/collection variants, enemy hits/deaths, player death, boss warnings/phases and clear cues. Master gain ramps, compression and a 20-voice cap limit density; high-priority warnings/deaths can replace lower-priority voices. Fuse accents are rate-limited, not allocated per frame. No music is included.
+
+Rendering uses 2.5D blocks with cast shadows, depth-sorted actors, an additive light pass (flames, fuse sparks, pickups, furnace vents, the King's furnace) and a per-stage vignette. All colors live in `PALETTE` and `THEMES` in config.ts. The Boiler King carries a pressure gauge whose needle climbs as it takes damage, a steaming chimney and a furnace that runs hotter by phase.
 
 Typed simulation events drive audio and effects once. Effects include placement pulses, arm/foot accents, flame-core growth, pickup rise and collection rings, enemy fragments, boss vent/defeat particles, and bounded world shake. Fatal flames remain visible during death. HUD stays unshaken; effects are clipped to the arena. Audio/particles cannot modify gameplay state. Restart resets effects; hot reload cleans listeners, animation frames and AudioContext.
 
@@ -65,14 +69,18 @@ Limits: 500 particles, 32 effect rings, 24 shake impulses, 32 debris groups, 128
 
 ## Validation and known approximations
 
-Strict TypeScript checking and production build passed for this checkpoint. No browser driving, automated gameplay simulations, runtime profiling or tuning sweeps were performed, following the handoff. **Feel, sound balance, AI fairness and sustained performance await human playtest.**
+Strict TypeScript checking and production build passed for this checkpoint. The 0.7.0 renderer was boot-checked in a browser (both stages, flames, danger preview, clear banner) by stepping the simulation directly; no real-time playtest, profiling or tuning sweeps were performed. **Feel, sound balance, AI fairness and sustained performance await human playtest.**
 
 - Moving-bomb prediction conservatively includes possible lane origins; rivals may reject otherwise viable kicks or escapes.
-- Rival body blocking reserves the anchor tile, which is stricter than the drawn body. Routes use the shared circle sweep but tile-center targets rather than player input correction.
+- Rivals and the player block each other as circles (radius 13). Overlapping bodies may always separate, so neither can pin the other on a tile seam. Rival route planning still treats other actors' tiles as occupied. A rival stalled for 0.5 seconds backs off to the roomier nearby tile center.
+- Minions detect a 0.5-second stall (under 4 units of travel) and pick a different legal turn.
+- A rival's remote bomb is detonated once it is useful or has sat for a full fuse, as long as the rival is safe and the player is not protected.
+- If the player dies on the same tick the final enemy falls, Stage 1 goes straight to the boss after the death beat (or restarts on the last life); a last-life death never shows a clear.
 - The boss uses one state machine with a separate attack field rather than a separate state name for every telegraph/recovery. Warnings and hurt feedback remain separate from attack completion.
 - Boss recovery may return to the last safe movement anchor before its next attack. Body clearance can delay the next attack beyond its nominal cadence.
 - Simultaneous blasts resolve in stable bomb-id/insertion order. A block destroyed earlier in the tick can expose a path to a later blast.
 - Collection feedback uses an expanding colored ring/particles rather than retaining and shrinking the specific pickup icon. Audio is procedural effects only.
-- There is no save system or boss-selection shortcut. R always returns to Stage 1.
+- The only saved data is the best clear time. There is no boss-selection shortcut. R always returns to Stage 1.
+- Dev builds expose the game as `window.__game` for console inspection.
 
 See PLAYTEST.md for the final human checklist, PHASES.md for implementation checkpoints, and HANDOFF.md for the specification and user overrides.

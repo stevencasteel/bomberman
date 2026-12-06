@@ -11,6 +11,8 @@ if (!ctx) throw new Error('Canvas 2D is required.');
 const context = ctx;
 const input = new Input(), game = new Game(), sound=new Sound(), effects=new Effects();
 let epoch=game.epoch;
+// Dev-only handle for inspecting state from the console; stripped from production builds.
+if(import.meta.env.DEV)(window as unknown as {__game:Game}).__game=game;
 const BEST_KEY='boiler-king.best';
 try{const saved=Number(localStorage.getItem(BEST_KEY));if(saved>0)game.bestTime=saved;}catch{ /* storage may be blocked in iframes */ }
 let savedBest=game.bestTime;
