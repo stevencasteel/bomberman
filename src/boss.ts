@@ -4,8 +4,8 @@ import type { Game, Bomb } from './game';
 import { occupied } from './rivals';
 export type Attack='forge'|'kick'|'charge';
 export const BOSS={radius:30,hp:12,invulnerability:.36,forgeWarning:.55,flight:.28,forgeRecovery:.35,kickWarning:.38,kickSpeed:430,kickRush:240,kickRecovery:.3,chargeWarning:.62,chargeSpeed:288,chargeRecovery:.5} as const;
-export type Boss={anchorX:number;anchorY:number;x:number;y:number;previousX:number;previousY:number;hp:number;invulnerability:number;hitIds:Set<number>;state:'move'|'telegraph'|'flight'|'rush'|'recover'|'defeated';attack:Attack;timer:number;cadence:number;direction:Direction;target:{x:number;y:number}|null;marks:{col:number;row:number}[];kickId:number;distance:number;firstDrop:boolean;lastCell:{col:number;row:number}|null;lastAttack:Attack|null;repeats:number;phaseFlash:number};
-export function createBoss():Boss{return{anchorX:360,anchorY:168,x:360,y:168,previousX:360,previousY:168,hp:12,invulnerability:0,hitIds:new Set(),state:'move',attack:'forge',timer:0,cadence:1.5,direction:'down',target:null,marks:[],kickId:-1,distance:0,firstDrop:false,lastCell:null,lastAttack:null,repeats:0,phaseFlash:0};}
+export type Boss={anchorX:number;anchorY:number;x:number;y:number;previousX:number;previousY:number;hp:number;invulnerability:number;hitIds:Set<number>;state:'move'|'telegraph'|'flight'|'rush'|'recover'|'defeated';attack:Attack;timer:number;cadence:number;direction:Direction;target:{x:number;y:number}|null;marks:{col:number;row:number}[];kickId:number;distance:number;firstDrop:boolean;lastCell:{col:number;row:number}|null;fromCell:{col:number;row:number}|null;lastAttack:Attack|null;repeats:number;phaseFlash:number};
+export function createBoss():Boss{return{anchorX:360,anchorY:168,x:360,y:168,previousX:360,previousY:168,hp:12,invulnerability:0,hitIds:new Set(),state:'move',attack:'forge',timer:0,cadence:1.5,direction:'down',target:null,marks:[],kickId:-1,distance:0,firstDrop:false,lastCell:null,fromCell:null,lastAttack:null,repeats:0,phaseFlash:0};}
 export function bossBoard():Tile[][]{
  const board:Tile[][]=Array.from({length:13},(_,row)=>Array.from({length:15},(_,col)=>row===0||row===12||col===0||col===14?'hard':'floor'));
  for(const [col,row]of [[4,3],[10,3],[3,5],[11,5],[3,7],[11,7],[4,9],[10,9]])board[row][col]='hard';
@@ -74,7 +74,17 @@ export function updateBoss(g:Game,random:()=>number){
  }
  if(b.cadence>0){
   const moves=(Object.keys(DIRECTIONS)as Direction[]).map(d=>{const [dx,dy]=DIRECTIONS[d];return{d,x:b.x+dx*48,y:b.y+dy*48};}).filter(p=>pathClear(g,p.x,p.y));
-  moves.sort((a,c)=>Math.hypot(a.x-g.player.x,a.y-g.player.y)-Math.hypot(c.x-g.player.x,c.y-g.player.y));
+  // Hold a standoff ring instead of ramming: the King fights with bombs, not by body-checking.
+  // Later phases close in and favor lanes that line up a Pressure Charge.
+  const ideal=phase===1?2.6:phase===2?2.2:1.8;
+  const score=(p:{x:number;y:number})=>{
+   const tiles=Math.hypot(p.x-g.player.x,p.y-g.player.y)/48;
+   const aligned=Math.abs(p.x-g.player.x)<24||Math.abs(p.y-g.player.y)<24;
+   const backtrack=b.fromCell&&Math.abs(p.x-((b.fromCell.col+.5)*48))<1&&Math.abs(p.y-((b.fromCell.row+.5)*48))<1?.35:0;
+   return Math.abs(tiles-ideal)-(phase>1&&aligned?.5:0)+backtrack;
+  };
+  moves.sort((a,c)=>score(a)-score(c));
+  b.fromCell={col:Math.floor(b.x/48),row:Math.floor(b.y/48)};
   const move=moves[0];if(move){b.direction=move.d;b.target=move;}return;
  }
  const kicks=g.bombs.filter(o=>!o.direction&&Math.hypot((o.col+.5)*48-b.x,(o.row+.5)*48-b.y)>=54&&((Math.abs((o.col+.5)*48-b.x)<1&&Math.abs((o.row+.5)*48-b.y)<=96)||(Math.abs((o.row+.5)*48-b.y)<1&&Math.abs((o.col+.5)*48-b.x)<=96))).filter(o=>{const x=(o.col+.5)*48,y=(o.row+.5)*48,dx=Math.sign(x-b.x),dy=Math.sign(y-b.y);const lane={col:o.col+dx,row:o.row+dy};const open=g.board[lane.row]?.[lane.col]==='floor'&&!g.bombs.some(q=>q!==o&&occupied(q).some(c=>c.col===lane.col&&c.row===lane.row));return open&&pathClear(g,x-dx*54,y-dy*54);}).sort((a,c)=>(a.owner===3?-1:0)-(c.owner===3?-1:0)||a.id-c.id);

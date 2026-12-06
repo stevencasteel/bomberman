@@ -69,6 +69,11 @@ export class Game {
   nextId = 1;
   time = 0;
   hintStarted = 0;
+  /** Fastest full clear in seconds; main.ts loads and persists it. */
+  bestTime: number | null = null;
+  /** This run's clear time, set when the King falls. */
+  finalTime: number | null = null;
+  newBest = false;
   update(input: Input) {
     if (input.take('restart')) { this.reset(); input.clear(); return; }
     if(input.take('mute'))this.soundEnabled=!this.soundEnabled;
@@ -185,7 +190,12 @@ export class Game {
     if (!this.dead) this.updatePickups();
     // A last-life death on the clearing tick restarts the run instead of celebrating.
     if (this.clearAge < 0 && !(this.dead && this.lives === 0) && (this.stage===1?this.minions.every(m => m.dead) && this.rivals.every(r => r.hp === 0):this.boss?.hp===0)) {
-      this.clearAge = 0; this.emit('clear',360,312); this.bombs = []; // All remaining hazards become visual-only after the damage tick.
+      this.clearAge = 0; this.emit('clear',360,312);
+      if (this.stage === 2) {
+        this.finalTime = this.time;
+        this.newBest = this.bestTime === null || this.time < this.bestTime;
+        if (this.newBest) this.bestTime = this.time;
+      } this.bombs = []; // All remaining hazards become visual-only after the damage tick.
       this.notice = this.stage===1?'ARENA CLEAR':'SLICE CLEAR'; this.noticeUntil = this.time + 2;
     }
     input.endTick();
@@ -415,6 +425,6 @@ export class Game {
   private move(x: number, y: number, facing: Direction) {
     const p = this.player;const distance=Math.hypot(x-p.x,y-p.y);this.stepDistance+=distance;if(this.stepDistance>=24){this.stepDistance%=24;this.emit('step',x,y);} p.walk += distance / 13; p.x = x; p.y = y; p.facing = facing; p.moving = true;
   }
-  reset() { this.events=[];this.epoch++;this.hitStop=0;this.placementAge=1;this.kickAge=1;this.stepDistance=0;this.board = createBoard(); this.minions = createMinions(); this.rivals = createRivals(); this.clearAge = -1; this.stage=1; this.boss=null; this.rng = C.seed; for (const pocket of this.rivalPockets) pocket.active = false; Object.assign(this.player, { x: 72, y: 552, previousX: 72, previousY: 552, facing: 'up', walk: 0, moving: false }); this.time = 0; this.hintStarted = 0; this.bombs = []; this.flames = []; this.debris = []; this.lives = 3; this.dead = false; this.deathAge = 0; this.protection = C.protection; this.moved = false; this.placed = false; this.nextId = 1; this.pickups = pickupLayout(); this.capacity = C.bombCapacity; this.range = C.blastLength; this.speed = C.speed; this.remote = false; this.notice = ''; this.noticeUntil = 0; }
+  reset() { this.events=[];this.epoch++;this.hitStop=0;this.placementAge=1;this.kickAge=1;this.stepDistance=0;this.board = createBoard(); this.minions = createMinions(); this.rivals = createRivals(); this.clearAge = -1; this.stage=1; this.boss=null; this.rng = C.seed; for (const pocket of this.rivalPockets) pocket.active = false; Object.assign(this.player, { x: 72, y: 552, previousX: 72, previousY: 552, facing: 'up', walk: 0, moving: false }); this.time = 0; this.hintStarted = 0; this.bombs = []; this.flames = []; this.debris = []; this.lives = 3; this.dead = false; this.deathAge = 0; this.protection = C.protection; this.moved = false; this.placed = false; this.nextId = 1; this.pickups = pickupLayout(); this.capacity = C.bombCapacity; this.range = C.blastLength; this.speed = C.speed; this.remote = false; this.notice = ''; this.noticeUntil = 0; this.finalTime = null; this.newBest = false; }
   sync() { this.player.previousX = this.player.x; this.player.previousY = this.player.y; if(this.boss){this.boss.previousX=this.boss.x;this.boss.previousY=this.boss.y;} for(const r of this.rivals){r.previousX=r.x;r.previousY=r.y;} for(const m of this.minions){m.previousX=m.x;m.previousY=m.y;} }
 }

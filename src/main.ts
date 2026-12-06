@@ -11,6 +11,9 @@ if (!ctx) throw new Error('Canvas 2D is required.');
 const context = ctx;
 const input = new Input(), game = new Game(), sound=new Sound(), effects=new Effects();
 let epoch=game.epoch;
+const BEST_KEY='boiler-king.best';
+try{const saved=Number(localStorage.getItem(BEST_KEY));if(saved>0)game.bestTime=saved;}catch{ /* storage may be blocked in iframes */ }
+let savedBest=game.bestTime;
 const unlock=(event:Event)=>{if(event instanceof KeyboardEvent&&(event.repeat||event.ctrlKey||event.metaKey||event.altKey))return;void sound.unlock();};
 window.addEventListener('keydown',unlock);canvas.addEventListener('pointerdown',unlock);
 let frame = 0, last = 0, accumulator = 0;
@@ -31,6 +34,7 @@ function loop(now: number) {
       if(epoch!==game.epoch){effects.reset();sound.reset();epoch=game.epoch;}
       sound.state(game.soundEnabled,true);effects.update(C.step);effects.accept(game.events);sound.accept(game.events);game.events=[];
       sound.fuse(game.bombs.some(b=>b.fuse<.7),!game.dead&&game.bombs.some(b=>Number.isFinite(b.fuse)));
+      if(game.bestTime!==savedBest){savedBest=game.bestTime;try{localStorage.setItem(BEST_KEY,String(savedBest));}catch{ /* best time is a nicety */ }}
       accumulator -= C.step; ticks++; }
   }
   last = now;
