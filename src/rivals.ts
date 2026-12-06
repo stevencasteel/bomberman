@@ -1,5 +1,5 @@
 import { CONFIG as C, DIRECTIONS, type Direction } from './config';
-import { overlapsTile, sweep, type Tile } from './collision';
+import { overlapsTile, sweep, type Body, type Tile } from './collision';
 import type { Bomb, Flame } from './game';
 export type Cell = { col: number; row: number; wait?: number };
 export type Rival = { capacity:number; range:number; remote:boolean; id: number; x: number; y: number; previousX: number; previousY: number; hp: number; invulnerability: number; stun: number; bombLock: number; decision: number; speed: number; facing: Direction; route: Cell[]; recent: string[]; goal: Cell | null; goalUntil: number; stall: number; deathAge: number; escapeUntil: number; wait: number; hitIds: Set<number> };
@@ -64,18 +64,52 @@ export function timedRoutes(r:Rival, board:Tile[][], d:Danger, others:Cell[], re
   }
   return results;
 }
-export function travelRival(r:Rival,board:Tile[][],bombs:Bomb[],others:Cell[]):void {
-  if(r.wait>0){r.wait=Math.max(0,r.wait-C.step);return;}
-  if(!r.route.length)return;
-  const cell=r.route[0],tx=(cell.col+.5)*C.tile,ty=(cell.row+.5)*C.tile;
-  const dx=tx-r.x,dy=ty-r.y;
-  if(Math.hypot(dx,dy)<.01){r.wait=cell.wait??0;r.route.shift();return;}
-  const horizontal=Math.abs(dx)>.01;r.facing=horizontal?(dx>0?'right':'left'):(dy>0?'down':'up');
-  const distance=Math.min(r.speed*C.step,horizontal?Math.abs(dx):Math.abs(dy));
-  const blockers=[...bombs.filter(b=>!b.escape.includes(r.id)).flatMap(occupied),...others];
-  const next=sweep(board,r.x,r.y,horizontal?Math.sign(dx)*distance:0,horizontal?0:Math.sign(dy)*distance,blockers);
-  const progress=Math.hypot(next.x-r.x,next.y-r.y);r.stall=progress<.01?r.stall+C.step:0;r.x=next.x;r.y=next.y;
-  if(r.stall>=RIVAL.stall){r.route=[{col:Math.floor(r.x/C.tile),row:Math.floor(r.y/C.tile)}];r.goal=null;r.stall=0;}
-  if(Math.hypot(tx-r.x,ty-r.y)<.01){r.route.shift();r.recent.push(key(cell));if(r.recent.length>2)r.recent.shift();}
+export function travelRival(r: Rival, board: Tile[][], bombs: Bomb[], bodies: Body[]): void {
+  if (r.wait > 0) {
+    r.wait = Math.max(0, r.wait - C.step);
+    return;
+  }
+  if (!r.route.length) return;
+  const cell = r.route[0], tx = (cell.col + 0.5) * C.tile, ty = (cell.row + 0.5) * C.tile;
+  const dx = tx - r.x, dy = ty - r.y;
+  if (Math.hypot(dx, dy) < 0.01) {
+    r.wait = cell.wait ?? 0;
+    r.route.shift();
+    return;
+  }
+  const horizontal = Math.abs(dx) > 0.01;
+  r.facing = horizontal ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+  const distance = Math.min(r.speed * C.step, horizontal ? Math.abs(dx) : Math.abs(dy));
+  const blockers = bombs.filter(b => !b.escape.includes(r.id)).flatMap(occupied);
+  const next = sweep(
+    board, r.x, r.y,
+    horizontal ? Math.sign(dx) * distance : 0,
+    horizontal ? 0 : Math.sign(dy) * distance,
+    blockers, bodies,
+  );
+  const progress = Math.hypot(next.x - r.x, next.y - r.y);
+  r.stall = progress < 0.01 ? r.stall + C.step : 0;
+  r.x = next.x;
+  r.y = next.y;
+  if (r.stall >= RIVAL.stall) {
+    // Back off to whichever nearby tile center puts the most room between us and whatever blocks us.
+    const here = { col: Math.floor(r.x / C.tile), row: Math.floor(r.y / C.tile) };
+    const [fx, fy] = DIRECTIONS[r.facing];
+    const behind = { col: here.col - fx, row: here.row - fy };
+    const room = (c: Cell) => {
+      const cx = (c.col + 0.5) * C.tile, cy = (c.row + 0.5) * C.tile;
+      return Math.min(1e4, ...bodies.map(o => Math.hypot(o.x - cx, o.y - cy)));
+    };
+    const options = [here, behind].filter(c => board[c.row]?.[c.col] === 'floor');
+    options.sort((a, b) => room(b) - room(a));
+    r.route = options.length ? [options[0]] : [];
+    r.goal = null;
+    r.stall = 0;
+  }
+  if (Math.hypot(tx - r.x, ty - r.y) < 0.01) {
+    r.route.shift();
+    r.recent.push(key(cell));
+    if (r.recent.length > 2) r.recent.shift();
+  }
 }
 export function rivalOverlaps(r:Rival,c:Cell){return overlapsTile(r.x,r.y,c.col,c.row,C.radius+.5);}

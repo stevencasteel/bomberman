@@ -3,7 +3,7 @@ import { BOSS, createBoss, bossBoard, updateBoss, type Boss } from './boss';
 import { createRivals, dangerMap, timedRoutes, travelRival, footprint, occupied, key, RIVAL, type Rival } from './rivals';
 import { createMinions, updateMinion } from './ai';
 import { CONFIG as C, DIRECTIONS, type Direction } from './config';
-import { createBoard, sweep, overlapsTile } from './collision';
+import { createBoard, sweep, overlapsTile, type Body } from './collision';
 import type { Input } from './input';
 export type Bomb = { id: number; owner: number; escape: number[]; col: number; row: number; fuse: number; initialFuse?: number; kickSpeed?: number; pass: boolean; direction: Direction | null; travel: number; remote: boolean; range: number; minionEscape?: number[]; chained?: boolean; placedAt?: number };
 export type Flame = { id: number; cells: { col: number; row: number }[]; age: number };
@@ -104,14 +104,16 @@ export class Game {
       if (oldest) this.detonate(oldest);
     }
     this.advanceBombs();
-    const blockers = [...this.bombBlockers(), ...this.rivals.filter(r => r.hp > 0).map(r => ({ col: Math.floor(r.x/C.tile), row: Math.floor(r.y/C.tile) }))];
+    const blockers = this.bombBlockers();
+    // Rivals block as round bodies so neither side can be pinned on a tile seam.
+    const bodies: Body[] = this.rivals.filter(r => r.hp > 0).map(r => ({ x: r.x, y: r.y, radius: C.radius }));
     const p = this.player;
     p.previousX = p.x; p.previousY = p.y; p.moving = false;
     for (const direction of input.directions()) {
       const [dx, dy] = DIRECTIONS[direction];
       const perpendicular = dx ? p.y : p.x;
       const distance = this.speed * C.step;
-      const direct = sweep(this.board, p.x, p.y, dx * distance, dy * distance, blockers);
+      const direct = sweep(this.board, p.x, p.y, dx * distance, dy * distance, blockers, bodies);
       const obstructed = Math.hypot(direct.x - p.x, direct.y - p.y) < distance - 0.001;
       // Look in adjacent lanes too: at a tile edge the nearest center may belong to a pillar.
       // Only assist blocked movement, and sweep both the lateral route and forward clearance.
@@ -124,14 +126,14 @@ export class Game {
         let assisted = false;
         for (const center of candidates) {
           const offset = center - perpendicular;
-          const aligned = sweep(this.board, p.x, p.y, dx ? 0 : offset, dx ? offset : 0, blockers);
+          const aligned = sweep(this.board, p.x, p.y, dx ? 0 : offset, dx ? offset : 0, blockers, bodies);
           const targetX = dx ? p.x : center, targetY = dx ? center : p.y;
           if (Math.hypot(aligned.x - targetX, aligned.y - targetY) > 0.01) continue;
           const probeDistance = C.radius + C.tile / 2;
-          const forward = sweep(this.board, targetX, targetY, dx * probeDistance, dy * probeDistance, blockers);
+          const forward = sweep(this.board, targetX, targetY, dx * probeDistance, dy * probeDistance, blockers, bodies);
           if (Math.hypot(forward.x - targetX, forward.y - targetY) < probeDistance - 0.01) continue;
           const shift = Math.sign(offset) * Math.min(Math.abs(offset), C.centerSpeed * C.step);
-          const next = sweep(this.board, p.x, p.y, dx ? 0 : shift, dx ? shift : 0, blockers);
+          const next = sweep(this.board, p.x, p.y, dx ? 0 : shift, dx ? shift : 0, blockers, bodies);
           if (Math.hypot(next.x - p.x, next.y - p.y) > 0.001) {
             this.move(next.x, next.y, direction); assisted = true; break;
           }
@@ -140,7 +142,7 @@ export class Game {
       }
       const contacted = this.bombs.find(b => !b.pass && !b.direction && overlapsTile(p.x + dx * distance, p.y + dy * distance, b.col, b.row));
       if (contacted && Math.abs((dx ? p.y : p.x) - ((dx ? contacted.row : contacted.col) + 0.5) * C.tile) <= C.tile / 2 + C.radius) this.kick(contacted, direction);
-      const next = sweep(this.board, p.x, p.y, dx * distance, dy * distance, blockers);
+      const next = sweep(this.board, p.x, p.y, dx * distance, dy * distance, blockers, bodies);
       if (Math.hypot(next.x - p.x, next.y - p.y) > 0.001) { this.move(next.x, next.y, direction); break; }
     }
     if (p.moving) this.moved = true;
@@ -200,6 +202,7 @@ export class Game {
       if(!this.rivalPockets[r.id-1].active||r.stun>0)continue;
       const here={col:Math.floor(r.x/C.tile),row:Math.floor(r.y/C.tile)};
       const others=[...this.rivals.filter(o=>o!==r&&o.hp>0),this.player].map(o=>({col:Math.floor(o.x/C.tile),row:Math.floor(o.y/C.tile)}));
+      const bodies:Body[]=[...this.rivals.filter(o=>o!==r&&o.hp>0),...(this.dead?[]:[this.player])].map(o=>({x:o.x,y:o.y,radius:C.radius}));
       const centered=Math.abs(r.x-(here.col+.5)*C.tile)<.01&&Math.abs(r.y-(here.row+.5)*C.tile)<.01;
       if(centered&&r.decision<=0&&r.wait<=0){
         r.decision=RIVAL.reaction;
@@ -219,7 +222,7 @@ export class Game {
             elapsed=end;prior=cell;
           }
           if((danger.intervals.get(key(prior))??[]).some(i=>i.start<r.escapeUntil-this.time&&i.end>elapsed)||danger.remote.has(key(prior)))valid=false;
-          if(valid){travelRival(r,this.board,this.bombs,others);continue;}
+          if(valid){travelRival(r,this.board,this.bombs,bodies);continue;}
           r.escapeUntil=0;r.route=[];
         }
         const urgent=(danger.intervals.get(key(here))??[]).some(i=>i.start<.9)||danger.remote.has(key(here));
@@ -272,7 +275,7 @@ export class Game {
           }
         }
       }
-      travelRival(r,this.board,this.bombs,others);
+      travelRival(r,this.board,this.bombs,bodies);
     }
   }
   private rivalWants(r:Rival, kind:PickupKind) {
