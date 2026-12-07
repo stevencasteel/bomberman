@@ -1,0 +1,259 @@
+/* Bomberman · Boiler King — itch.io page theme.
+   Paste into Edit theme → Custom CSS. Kept in the repo so the page look is versioned with the game. */
+
+/* Workshop floor: tile grid, cool light from above, furnace glow from below. */
+body, .wrapper {
+  background-color: #0a0f16 !important;
+}
+.wrapper {
+  background-image:
+    radial-gradient(ellipse 85% 50% at 50% 108%, rgba(255, 106, 42, .38), transparent 70%),
+    radial-gradient(ellipse 70% 40% at 50% -12%, rgba(95, 212, 200, .14), transparent 70%),
+    linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px !important;
+  background-attachment: fixed !important;
+}
+
+/* The page is a riveted steel panel with a copper top seam. */
+.inner_column {
+  max-width: 980px !important;
+  margin-top: 36px !important;
+  margin-bottom: 64px !important;
+  color: #d4e2ea !important;
+  background:
+    radial-gradient(circle at 18px 18px, #c4d3cf 0 2px, #3d5862 3px, transparent 4px),
+    radial-gradient(circle at calc(100% - 18px) 18px, #c4d3cf 0 2px, #3d5862 3px, transparent 4px),
+    linear-gradient(180deg, #172530 0%, #111c25 55%, #1a1113 100%) !important;
+  border: 1px solid #2c415f !important;
+  border-top: 4px solid #c26a3e !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 0 0 1px #05090d,
+    0 30px 90px rgba(0, 0, 0, .65),
+    0 0 140px rgba(255, 106, 42, .10) !important;
+}
+
+/* Title plate. */
+#header {
+  background: transparent !important;
+  text-align: center;
+  padding: 34px 40px 0 !important;
+}
+#header::before {
+  content: "STAGE 01 · BOILERWORKS  —  STAGE 02 · THE FURNACE";
+  display: block;
+  margin-bottom: 14px;
+  font: 700 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: .32em;
+  color: #7fd6cc;
+  opacity: .85;
+}
+#header .game_title {
+  display: block !important;
+  margin: 0 !important;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-weight: 800 !important;
+  font-size: 46px !important;
+  line-height: 1.1 !important;
+  letter-spacing: .05em !important;
+  text-transform: uppercase;
+  color: #ffb257 !important;
+  background: linear-gradient(180deg, #fff0c2 0%, #ffb257 45%, #e0582c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 0 #3a1a10) drop-shadow(0 0 20px rgba(255, 120, 50, .45));
+}
+#header::after {
+  content: "";
+  display: block;
+  height: 8px;
+  margin: 26px -40px 0;
+  background: repeating-linear-gradient(135deg, #ffb23e 0 14px, #17110e 14px 28px);
+  opacity: .9;
+}
+
+/* The game sits in a boiler hatch that breathes with furnace light. */
+.view_html_game_page .embed_wrapper {
+  padding: 30px 0 6px;
+}
+.game_frame {
+  margin: 0 auto !important;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 3px #2b2427,
+    0 0 0 8px #8d4a30,
+    0 0 0 10px #1c1416,
+    0 0 60px 6px rgba(255, 106, 42, .32);
+  animation: bk-furnace 3.4s ease-in-out infinite;
+}
+@keyframes bk-furnace {
+  50% {
+    box-shadow:
+      0 0 0 3px #2b2427,
+      0 0 0 8px #c26a3e,
+      0 0 0 10px #1c1416,
+      0 0 90px 14px rgba(255, 106, 42, .5);
+  }
+}
+.iframe_placeholder {
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 55%, rgba(255, 138, 60, .22), transparent 70%),
+    linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px),
+    #0f1a22 !important;
+  background-size: 100% 100%, 48px 48px, 48px 48px, auto !important;
+}
+.load_iframe_btn {
+  height: auto !important;
+  padding: 16px 38px !important;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  letter-spacing: .14em !important;
+  text-transform: uppercase;
+  color: #2a1008 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .35) !important;
+  background: linear-gradient(180deg, #ffd98a 0%, #ff8a3c 55%, #d9542c 100%) !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 6px 0 #7a2f17, 0 0 44px rgba(255, 138, 60, .55) !important;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.load_iframe_btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 #7a2f17, 0 0 70px rgba(255, 138, 60, .8) !important;
+}
+.load_iframe_btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #7a2f17, 0 0 30px rgba(255, 138, 60, .5) !important;
+}
+.load_iframe_btn svg {
+  stroke: #2a1008 !important;
+  stroke-width: 2.5;
+}
+
+/* Support button. */
+.donate {
+  text-align: center;
+  margin: 26px 0 4px !important;
+}
+.donate_btn {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-weight: 700 !important;
+  letter-spacing: .12em !important;
+  text-transform: uppercase;
+  color: #65e6c6 !important;
+  background: transparent !important;
+  border: 2px solid #65e6c6 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 0 22px rgba(101, 230, 198, .15) !important;
+  text-shadow: none !important;
+}
+.donate_btn:hover {
+  color: #0d2a24 !important;
+  background: #65e6c6 !important;
+}
+
+/* Description. Paragraph order: pitch, controls, what's new, links. */
+.columns {
+  padding: 12px 44px 36px !important;
+}
+.formatted_description {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #cfdde6 !important;
+}
+.formatted_description p {
+  margin: 0 0 16px;
+}
+.formatted_description > p:nth-child(1) {
+  font-size: 19px;
+  line-height: 1.6;
+  color: #eef5ef !important;
+}
+.formatted_description > p:nth-child(2) {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: #bfe9e1 !important;
+  background: #0c151c;
+  border: 1px solid #2c415f;
+  border-left: 4px solid #65e6c6;
+  border-radius: 10px;
+  padding: 14px 18px;
+}
+.formatted_description > p:nth-child(3) {
+  background: linear-gradient(90deg, rgba(255, 138, 60, .14), rgba(255, 138, 60, 0) 85%);
+  border-left: 4px solid #ff8a3c;
+  border-radius: 10px;
+  padding: 14px 18px;
+}
+.formatted_description > p:nth-child(n + 4) {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  margin-bottom: 6px;
+  color: #8fa7b3 !important;
+}
+.formatted_description a,
+.formatted_description a:visited {
+  color: #ffb257 !important;
+  text-decoration: none !important;
+  border-bottom: 1px dashed rgba(255, 178, 87, .55);
+}
+.formatted_description a:hover {
+  color: #ffd98a !important;
+  border-bottom-style: solid;
+}
+
+/* More information panel and comments. */
+a {
+  color: #65e6c6 !important;
+}
+.more_information_toggle {
+  margin-top: 26px;
+}
+.toggle_info_btn {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  font-size: 12px !important;
+  letter-spacing: .18em !important;
+  text-transform: uppercase;
+}
+.game_info_panel_widget {
+  background: #0c151c !important;
+  border: 1px solid #2c415f !important;
+  border-radius: 10px;
+  padding: 10px 16px !important;
+}
+.game_info_panel_widget table td {
+  border-color: #1e2d38 !important;
+}
+.game_comments_widget h2,
+.inner_column h2,
+.inner_column h3 {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
+  text-transform: uppercase;
+  letter-spacing: .16em !important;
+  color: #ffb257 !important;
+}
+.game_comments_widget h2::after {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 3px;
+  margin-top: 10px;
+  background: #ff8a3c;
+  border-radius: 2px;
+}
+
+@media (max-width: 700px) {
+  #header .game_title { font-size: 30px !important; }
+  #header::before { letter-spacing: .18em; font-size: 9px; }
+  .columns { padding: 8px 20px 28px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game_frame { animation: none; }
+  .load_iframe_btn { transition: none; }
+}
