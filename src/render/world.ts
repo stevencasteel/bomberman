@@ -550,6 +550,162 @@ function furnaceCracks() {
   return cracks;
 }
 
+/**
+ * Overheat fissures (deterministic): long branching cracks that tear open across the deck as the
+ * King overheats, running out from under his dais, from the floor vents and up from the lava moat.
+ * Each is a polyline with cumulative lengths, so it can be drawn part-way (spreading).
+ */
+type Fissure = { pts: number[]; at: number[]; total: number; delay: number };
+let fissures: Fissure[] | null = null;
+const FISSURE_SEEDS: [number, number, number, number][] = [
+  // x, y, heading (screen radians), steps
+  [318, 212, 2.2, 22], [402, 212, 0.95, 22],
+  [216, 120, 2.6, 15], [504, 120, 0.5, 15], [216, 504, -2.4, 14], [504, 504, -0.7, 14],
+  [150, 566, -1.25, 16], [570, 566, -1.95, 16], [62, 300, 0.25, 14], [658, 330, 2.95, 14],
+];
+function overheatFissures(): Fissure[] {
+  if (fissures) return fissures;
+  const out: Fissure[] = [];
+  const walk = (x: number, y: number, a: number, steps: number, seed: number, delay: number, depth: number) => {
+    const pts = [x, y], at = [0];
+    let total = 0;
+    for (let i = 0; i < steps; i++) {
+      a += (hash(seed, i, 301) - 0.5) * 0.75;
+      const len = 8 + hash(seed, i, 302) * 6;
+      const nx = Math.max(T + 5, Math.min(ARENA_W - T - 5, x + Math.cos(a) * len));
+      const ny = Math.max(T + 5, Math.min(ARENA_H - T - 5, y + Math.sin(a) * len));
+      total += Math.hypot(nx - x, ny - y);
+      x = nx; y = ny;
+      pts.push(x, y); at.push(total);
+      if (depth < 2 && (i === 4 || i === 10 || i === 16) && hash(seed, i, 303) < 0.6) {
+        const side = hash(seed, i, 304) < 0.5 ? -1 : 1;
+        walk(x, y, a + side * (0.7 + hash(seed, i, 305) * 0.5), Math.max(4, Math.round(steps * 0.4)), seed * 7 + i + 11, Math.min(0.8, delay + total / 260), depth + 1);
+      }
+    }
+    out.push({ pts, at, total, delay });
+  };
+  // Cracks that start at a vent tear out from its collar, never across the grate.
+  FISSURE_SEEDS.forEach(([x, y, a, steps], i) => {
+    const vent = VENTS.some(([vx, vy]) => Math.hypot((vx + 0.5) * T - x, (vy + 0.5) * T - y) < 4);
+    walk(x + (vent ? Math.cos(a) * 22 : 0), y + (vent ? Math.sin(a) * 22 : 0), a, steps, i + 1, (i % 3) * 0.08, 0);
+  });
+  fissures = out;
+  return out;
+}
+
+/** Adds the visible part (fraction `p` of each fissure's grow-in) of every fissure to `path`. */
+function fissurePath(p: number, thin: boolean): Path2D {
+  const path = new Path2D();
+  for (const f of overheatFissures()) {
+    const reach = clamp01((p - f.delay) / Math.max(0.05, 1 - f.delay)) * f.total;
+    if (reach <= 0) continue;
+    // Thin pass: the tail third only (the crack narrows toward its tip); wide pass: the rest.
+    const from = thin ? f.total * 0.6 : 0, to = thin ? reach : Math.min(reach, f.total * 0.62);
+    if (to <= from) continue;
+    let started = false;
+    for (let i = 1; i < f.at.length; i++) {
+      const a0 = f.at[i - 1], a1 = f.at[i];
+      if (a1 < from) continue;
+      if (a0 > to) break;
+      const x0 = f.pts[i * 2 - 2], y0 = f.pts[i * 2 - 1], x1 = f.pts[i * 2], y1 = f.pts[i * 2 + 1];
+      const s0 = clamp01((from - a0) / Math.max(0.01, a1 - a0)), s1 = clamp01((to - a0) / Math.max(0.01, a1 - a0));
+      if (!started) { path.moveTo(lerp(x0, x1, s0), lerp(y0, y1, s0)); started = true; }
+      path.lineTo(lerp(x0, x1, s1), lerp(y0, y1, s1));
+    }
+  }
+  return path;
+}
+
+const fissureCache = new Map<string, { wide: Path2D; thin: Path2D; cells: number[] }>();
+/** Visible fissure paths for spread `p` (quantised and cached), plus the deck cells they cross. */
+function fissuresAt(p: number) {
+  const q = Math.round(clamp01(p) * 40) / 40;
+  const key = q.toFixed(3);
+  let hit = fissureCache.get(key);
+  if (!hit) {
+    const cells = new Set<number>();
+    for (const f of overheatFissures()) {
+      const reach = clamp01((q - f.delay) / Math.max(0.05, 1 - f.delay)) * f.total;
+      for (let i = 0; i < f.at.length && f.at[i] <= reach; i++) cells.add(Math.floor(f.pts[i * 2] / T) * 64 + Math.floor(f.pts[i * 2 + 1] / T));
+    }
+    hit = { wide: fissurePath(q, false), thin: fissurePath(q, true), cells: [...cells] };
+    if (fissureCache.size > 48) fissureCache.clear();
+    fissureCache.set(key, hit);
+  }
+  return hit;
+}
+
+/** How far the overheat fissures have torn open (0 until phase 2, all of them in phase 3). */
+function fissureSpread(game: Game) {
+  const b = game.boss;
+  if (!b) return 0;
+  if (b.hp <= 0) return 1;
+  const lv = escalation(game);
+  return lv * lv;
+}
+
+/** Charred lips of the fissures, cut into the deck (normal blend, under crates and actors). */
+function drawFissureCuts(ctx: Ctx, game: Game) {
+  const p = fissureSpread(game);
+  if (p <= 0.01) return;
+  const { wide, thin } = fissuresAt(p);
+  ctx.save();
+  ctx.clip(floorPath(game));
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#0a0404';
+  ctx.lineWidth = 7.5; ctx.stroke(wide);
+  ctx.lineWidth = 4.2; ctx.stroke(thin);
+  ctx.strokeStyle = '#3a1608';
+  ctx.lineWidth = 3.8; ctx.stroke(wide);
+  ctx.lineWidth = 2; ctx.stroke(thin);
+  ctx.restore();
+}
+
+/**
+ * Molten light in the fissures and the plate seams round them (additive, open floor only): amber and
+ * yellow-orange, never the threat red, with a slow pulse of lava flowing along each crack.
+ */
+function drawFissureGlow(ctx: Ctx, game: Game) {
+  const p = fissureSpread(game);
+  const b = game.boss;
+  // Full heat through phase 3; once the King falls the cracks cool to a dull ember within a second.
+  const heat = b && b.hp <= 0 ? (game.clearAge < 0 ? 1 : 0.12 + 0.88 * clamp01(1 - game.clearAge / 1.0)) : escalation(game);
+  const I = heat * (0.86 + 0.14 * Math.sin(game.time * 3.1));
+  if (p <= 0.01 || I <= 0.02) return;
+  const { wide, thin, cells } = fissuresAt(p);
+  ctx.save();
+  ctx.clip(openFloor(game));
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // Glowing plate seams: the heat bleeds along the joins of every plate a fissure crosses.
+  ctx.strokeStyle = `rgba(255,138,48,${0.34 * I})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const k of cells) {
+    const col = Math.floor(k / 64), row = k % 64;
+    if (frameCell(col, row)) continue;
+    const x = col * T, y = row * T;
+    ctx.moveTo(x + 1, y + T - 0.8); ctx.lineTo(x + T - 1, y + T - 0.8);
+    ctx.moveTo(x + T - 0.8, y + 1); ctx.lineTo(x + T - 0.8, y + T - 1);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = `rgba(255,104,28,${0.14 * I})`;
+  ctx.lineWidth = 13; ctx.stroke(wide);
+  ctx.lineWidth = 8; ctx.stroke(thin);
+  ctx.strokeStyle = `rgba(255,120,36,${0.72 * I})`;
+  ctx.lineWidth = 2.6; ctx.stroke(wide);
+  ctx.lineWidth = 1.6; ctx.stroke(thin);
+  ctx.strokeStyle = `rgba(255,200,120,${0.45 * I})`;
+  ctx.lineWidth = 1; ctx.stroke(wide);
+  // Lava pulses running outward along each crack.
+  ctx.setLineDash([9, 30]);
+  ctx.lineDashOffset = -game.time * 46;
+  ctx.strokeStyle = `rgba(255,206,130,${0.36 * I})`;
+  ctx.lineWidth = 2; ctx.stroke(wide);
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
 function strokePolys(g: Ctx, polys: number[][], width: number, color: string) {
   g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.lineCap = 'round';
   g.beginPath();
@@ -558,6 +714,8 @@ function strokePolys(g: Ctx, polys: number[][], width: number, color: string) {
 }
 
 const VENTS = [[4, 2], [10, 2], [4, 10], [10, 10]] as const;
+/** Radius of a floor vent's pit (inside its flush iron collar). */
+const VENT_R = 15;
 const MOUTHS = [{ x: 168, w: 44 }, { x: 360, w: 84 }, { x: 552, w: 44 }] as const;
 
 function paintFurnaceFloor(g: Ctx) {
@@ -565,15 +723,20 @@ function paintFurnaceFloor(g: Ctx) {
   const { polys } = furnaceCracks();
   strokePolys(g, polys, 3.4, '#0d0708');
   strokePolys(g, polys, 1.5, '#33261f');
-  // Furnace vents: flush floor grates. A bevelled frame level with the plates, a recessed well.
+  // Furnace vents: round iron collars cut flush into the deck plates (the grate and the glowing pit
+  // under it are drawn live). No raised frame, no drop shadow: they read as holes in the floor.
   for (const [vx, vy] of VENTS) {
-    const px = vx * T, py = vy * T;
-    box(g, px + 5, py + 7, 38, 34, '#100a0b', 5);
-    box(g, px + 6, py + 8, 36, 32, '#35282a', 4);
-    box(g, px + 7, py + 8.5, 34, 1.5, '#55423e', 1);
-    box(g, px + 9, py + 11, 30, 26, '#080506', 3);
-    box(g, px + 9, py + 11, 30, 3, '#000000', [3, 3, 0, 0]);
-    for (const [sx, sy] of [[8.5, 10.5], [39.5, 10.5], [8.5, 37.5], [39.5, 37.5]]) disc(g, px + sx, py + sy, 1.3, '#5f4a44');
+    const cx = (vx + 0.5) * T, cy = (vy + 0.5) * T;
+    disc(g, cx, cy, VENT_R + 5.6, '#0a0506');
+    disc(g, cx, cy, VENT_R + 4.4, '#3a2b2b');
+    // Flat collar with a worn, brighter ring where boots scuff it.
+    g.strokeStyle = '#4b3936'; g.lineWidth = 1.2;
+    g.beginPath(); g.arc(cx, cy, VENT_R + 2.6, 0, TAU); g.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + TAU / 16;
+      disc(g, cx + Math.cos(a) * (VENT_R + 2.6), cy + Math.sin(a) * (VENT_R + 2.6) + 0.5, 1.5, '#140c0c');
+      disc(g, cx + Math.cos(a) * (VENT_R + 2.6), cy + Math.sin(a) * (VENT_R + 2.6), 1.2, '#7a625a');
+    }
   }
   // Warm floor bounce near the furnace mouths.
   g.globalCompositeOperation = 'lighter';
@@ -742,34 +905,45 @@ const ORE_LUMPS: [number, number, number, number][] = [
  */
 function paintOreBin(g: Ctx, px: number, py: number, v: number) {
   const outline = '#0b0605';
-  box(g, px + 2, py + 2, 44, 45, outline, 6);
+  box(g, px + 1.5, py + 1.5, 45, 46, outline, 6.5);
   // Front face: horizontal planks.
-  box(g, px + 3, py + 29, 42, 16, '#7a4a2e', [0, 0, 5, 5]);
+  box(g, px + 3, py + 29, 42, 16, '#8a5634', [0, 0, 5, 5]);
   box(g, px + 3, py + 34.5, 42, 1.3, '#3e2216');
   box(g, px + 3, py + 40, 42, 1.3, '#3e2216');
-  box(g, px + 3, py + 29.5, 42, 1.2, '#a26a42');
-  box(g, px + 3, py + 35.8, 42, 1, '#94603c');
-  // Rim: a thick timber frame around the open top.
-  box(g, px + 3, py + 3, 42, 28, '#a8704a', 5);
-  box(g, px + 4, py + 4, 40, 2.6, '#dca274', 1.5);
-  box(g, px + 3, py + 28.5, 42, 1.4, '#5a341f');
-  // The well and its heap of ore.
-  box(g, px + 9, py + 8.5, 30, 19, '#24160f', 3);
+  box(g, px + 3, py + 29.5, 42, 1.4, '#c08454');
+  box(g, px + 3, py + 35.8, 42, 1, '#a8703f');
+  // Rim: a thick, pale sun-bleached timber frame round the open top: the bin's brightest value, well
+  // above the lit brown deck, with a near-white top bevel, so the bin pops off the floor.
+  box(g, px + 3, py + 3, 42, 28, '#d8a674', 5);
+  box(g, px + 3, py + 19, 42, 12, '#c4905e', [0, 0, 5, 5]);
+  box(g, px + 4, py + 3.6, 40, 3, '#fde8c4', 1.5);
+  box(g, px + 3.6, py + 5, 1.8, 22, '#f2d2a4', 1);
+  // Plank joints across the rim.
+  for (const jx of [15, 33]) { box(g, px + jx, py + 3.5, 1.2, 6, '#9a6a42'); box(g, px + jx, py + 26, 1.2, 4.5, '#9a6a42'); }
+  box(g, px + 3, py + 28.5, 42, 1.6, '#5a341f');
+  // The well and its heap of ore (kept inside the frame so the pale rim reads all the way round).
+  box(g, px + 9.5, py + 9, 29, 18, '#4a2a18', 3.5);
+  box(g, px + 10.5, py + 9.5, 27, 17, '#1e120c', 3);
   for (const [lx, ly, r, tone] of ORE_LUMPS) {
-    const jx = (hash(Math.round(px), Math.round(py), lx) - 0.5) * 1.6;
-    disc(g, px + lx + jx, py + ly + 0.8, r + 0.7, '#150c08');
-    disc(g, px + lx + jx, py + ly, r, ORE[tone]);
-    if (tone !== 4) disc(g, px + lx + jx - r * 0.3, py + ly - r * 0.35, r * 0.42, tone >= 2 ? '#e2a86a' : '#a86a42');
-    else disc(g, px + lx + jx - r * 0.3, py + ly - r * 0.35, r * 0.3, '#6a6266');
+    const jx = (hash(Math.round(px), Math.round(py), lx) - 0.5) * 1.4;
+    const x = px + 24 + (lx - 24) * 0.78 + jx, y = py + 18.5 + (ly - 18.5) * 0.72, rr = r * 0.8;
+    disc(g, x, y + 0.8, rr + 0.6, '#150c08');
+    disc(g, x, y, rr, ORE[tone]);
+    if (tone !== 4) disc(g, x - rr * 0.3, y - rr * 0.35, rr * 0.42, tone >= 2 ? '#eab478' : '#b07246');
+    else disc(g, x - rr * 0.3, y - rr * 0.35, rr * 0.3, '#6a6266');
   }
   // A hot glint or two deep in the heap.
   disc(g, px + 21 + v * 8, py + 19.5, 1.2, '#ffb466');
-  // Iron corner straps over rim and face, riveted.
-  for (const sx of [4, 38]) {
-    box(g, px + sx, py + 3, 6, 42, '#3b3f46', 1.5);
-    box(g, px + sx, py + 3, 1.4, 42, '#8f99a3');
-    box(g, px + sx, py + 3, 6, 1.6, '#b9c3cb');
-    for (const ry of [8, 24, 38]) disc(g, px + sx + 3, py + ry, 1.2, '#c8d2da');
+  // Iron straps down the front face and riveted corner brackets on the rim.
+  for (const sx of [4, 39]) {
+    box(g, px + sx, py + 29, 5, 16, '#444a53', 1.5);
+    box(g, px + sx, py + 29, 1.3, 16, '#a9b4be');
+    disc(g, px + sx + 2.5, py + 37, 1.2, '#d6dee6');
+  }
+  for (const [bx, by] of [[3, 3], [37, 3], [3, 23], [37, 23]]) {
+    box(g, px + bx, py + by, 8, 8, '#3f454e', 2);
+    box(g, px + bx + 0.6, py + by + 0.6, 6.8, 1.4, '#dfe7ee', 0.7);
+    disc(g, px + bx + 4, py + by + 4.4, 1.3, '#d6dee6');
   }
 }
 
@@ -883,55 +1057,122 @@ function drawFurnaceLive(ctx: Ctx, game: Game) {
     box(ctx, x0, 20, m.w, 2.5, '#1b1112');
     ctx.restore();
   }
-  // Floor vents: a dim breath deep in the well that brightens to amber as the fight escalates.
+  drawFissureCuts(ctx, game);
+  // Floor vents: an opaque iron grate over a pit whose embers brighten as the fight escalates. Only
+  // the pit's colour changes between phases; the grate itself never fades or moves.
   for (let i = 0; i < VENTS.length; i++) {
     const [vx, vy] = VENTS[i];
-    const px = vx * T, py = vy * T;
     const lit = ig.vent[i];
-    const hot = Math.max(level, 0.8 * lit * ig.show);
-    const pulse = (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * (0.3 + 0.7 * lit);
-    ctx.globalAlpha = Math.min(1, 0.12 + 0.13 * lit + 0.3 * pulse + 0.25 * hot);
-    box(ctx, px + 11, py + 21, 26, 15, hot > 0.25 ? '#6a4a22' : '#3e3024', 4);
-    box(ctx, px + 15, py + 27, 18, 8, hot > 0.25 ? '#a8782e' : '#5a4632', 3);
-    if (hot > 0.25) box(ctx, px + 13, py + 14, 22, 8, hot > 0.6 ? '#7a5426' : '#5a3e20', 3);
-    ctx.globalAlpha = 1;
-    for (let n = 0; n < 5; n++) {
-      box(ctx, px + 11 + n * 6, py + 11, 2.8, 26, '#2a1f20', 1);
-      box(ctx, px + 11 + n * 6, py + 11, 2.8, 1.2, '#4f3d3a');
-    }
-    box(ctx, px + 9, py + 23, 30, 2.4, '#2a1f20', 1);
+    const hot = Math.max(level, 0.85 * lit * ig.show);
+    const pulse = 0.5 + 0.5 * Math.sin(t * (2 + heat * 2) + i * 1.7);
+    drawVentGrate(ctx, (vx + 0.5) * T, (vy + 0.5) * T, clamp01((0.16 + 0.3 * lit + 0.54 * hot) * (0.86 + 0.14 * pulse)));
   }
   drawVentSteam(ctx, game, level);
   drawBeacons(ctx, game, level, ig);
 }
 
+/** Opaque '#rrggbb' blend of two hex colours. */
+function mixHex(a: string, b: string, t: number) {
+  const A = hexRgb(a), B = hexRgb(b), k = clamp01(t);
+  return `rgb(${Math.round(lerp(A[0], B[0], k))},${Math.round(lerp(A[1], B[1], k))},${Math.round(lerp(A[2], B[2], k))})`;
+}
+
 /**
- * Steam jets from the floor vents: absent in phase 1, sputtering surges in phase 2, tall continuous
- * jets in phase 3. Drawn with the floor, so every telegraph and actor stays on top of it.
+ * A floor vent at (cx,cy): a round pit filled with embers (`heat` 0 = dull, 1 = white-hot amber) under
+ * a heavy cross-barred iron grate. Every fill is opaque, so it reads as a hole in the deck with fire
+ * below it, never as a translucent box.
+ */
+function drawVentGrate(ctx: Ctx, cx: number, cy: number, heat: number) {
+  const R = VENT_R;
+  const pit = ctx.createRadialGradient(cx, cy + 3, 1, cx, cy + 1, R);
+  pit.addColorStop(0, mixHex('#4a2414', '#ffe2a0', heat));
+  pit.addColorStop(0.5, mixHex('#2c140e', '#f59034', heat));
+  pit.addColorStop(1, mixHex('#0e0707', '#6e2a10', heat));
+  disc(ctx, cx, cy, R, pit);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.clip();
+  // Depth: the collar's shadow falls across the top of the pit.
+  ctx.fillStyle = 'rgba(8,4,4,0.8)';
+  ctx.beginPath(); ctx.arc(cx, cy, R + 1, 0, TAU); ctx.arc(cx, cy + 5.5, R + 0.5, 0, TAU, true); ctx.fill();
+  // Cross-barred grate: three bars each way over the pit.
+  const bar = '#271c1d', lip = '#6a524b';
+  for (const o of [-8, 0, 8]) {
+    box(ctx, cx + o - 1.7, cy - R, 3.4, 2 * R, bar);
+    box(ctx, cx - R, cy + o - 1.7, 2 * R, 3.4, bar);
+  }
+  for (const o of [-8, 0, 8]) {
+    box(ctx, cx - R, cy + o - 1.7, 2 * R, 1, lip);
+    box(ctx, cx + o - 1.7, cy - R, 0.9, 2 * R, '#4a3834');
+  }
+  ctx.restore();
+  // The lit far wall of the recess (its lower inside edge) and a dark lip on its upper edge.
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = mixHex('#5a443e', '#e0a060', heat * 0.7);
+  ctx.beginPath(); ctx.arc(cx, cy, R - 0.4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  ctx.strokeStyle = '#080404';
+  ctx.beginPath(); ctx.arc(cx, cy, R - 0.2, 1.1 * Math.PI, 1.9 * Math.PI); ctx.stroke();
+}
+
+/**
+ * Steam from the floor vents: a faint idle breath in phase 1, sputtering surges in phase 2, a strong
+ * continuous jet in phase 3. Each jet spills a low cloud round the grate, shoots a narrow bright plume
+ * up out of the bars and breaks into billows that drift off and thin out; a block right above a vent
+ * deflects its plume sideways instead of fogging the block. Drawn with the floor, so every telegraph
+ * and actor stays on top of it.
  */
 function drawVentSteam(ctx: Ctx, game: Game, level: number) {
-  if (level <= 0.01) return;
   const t = game.time;
   for (let v = 0; v < VENTS.length; v++) {
     const [vx, vy] = VENTS[v];
-    const cx = (vx + 0.5) * T, cy = (vy + 0.5) * T + 4;
-    // Surge envelope: on/off in phase 2, near-constant pressure in phase 3.
+    const cx = (vx + 0.5) * T, cy = (vy + 0.5) * T;
+    // Surge envelope: on/off in phase 2, near-constant pressure in phase 3, a lazy breath in phase 1.
     const cycle = (t * (0.45 + 0.35 * level) + v * 0.37) % 1;
-    const surge = level >= 0.99 ? 0.75 + 0.25 * Math.sin(t * 7 + v) : clamp01(Math.sin(cycle * Math.PI) * 1.6 - 0.35);
-    const env = surge * level;
+    const surge = level >= 0.99 ? 0.78 + 0.22 * Math.sin(t * 7 + v) : level > 0.01 ? clamp01(Math.sin(cycle * Math.PI) * 1.6 - 0.35) : 0;
+    const env = Math.max(surge * level, 0.2 * (0.6 + 0.4 * Math.sin(t * 1.3 + v * 2.1)));
     if (env <= 0.01) continue;
-    const n = 8, rise = 46 + 40 * level;
+    const blocked = game.board[vy - 1]?.[vx] !== 'floor';
+    const rise = blocked ? 14 + 6 * level : 40 + 40 * level;
+    // Spill: flattened vapour pooling round the collar and rolling out across the plates.
+    ctx.fillStyle = '#dfe7ea';
+    for (let i = 0; i < 6; i++) {
+      const u = (t * 0.7 + i / 6 + v * 0.13) % 1;
+      const side = i % 2 ? 1 : -1;
+      const rx = 7 + u * (9 + 5 * level);
+      ctx.globalAlpha = env * 0.3 * (1 - u) * clamp01(u / 0.12);
+      ctx.beginPath();
+      ctx.ellipse(cx + side * (13 + u * (14 + 6 * level)), cy + 11 - u * 5, rx, rx * 0.42, 0, 0, TAU);
+      ctx.fill();
+    }
+    // Jet: a narrow, bright plume leaving the bars, widening as it rises.
+    const sway = Math.sin(t * 3.1 + v * 1.7) * 2.5;
+    const jet = blocked ? 17 : rise * 0.6;
+    const jg = ctx.createLinearGradient(0, cy + 2, 0, cy - jet);
+    jg.addColorStop(0, `rgba(255,255,255,${Math.min(1, 0.4 * env)})`);
+    jg.addColorStop(0.25, `rgba(255,255,255,${Math.min(1, 0.62 * env)})`);
+    jg.addColorStop(0.55, `rgba(236,243,245,${Math.min(1, 0.3 * env)})`);
+    jg.addColorStop(1, 'rgba(226,236,239,0)');
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = jg;
+    ctx.beginPath();
+    ctx.moveTo(cx - 3, cy + 2);
+    ctx.quadraticCurveTo(cx - 4 + sway * 0.4, cy - jet * 0.5, cx - 10 + sway, cy - jet);
+    ctx.lineTo(cx + 10 + sway, cy - jet);
+    ctx.quadraticCurveTo(cx + 4 + sway * 0.4, cy - jet * 0.5, cx + 3, cy + 2);
+    ctx.closePath();
+    ctx.fill();
+    // Billows: break off the plume, drift and thin out (a block overhead pushes them out sideways).
+    const n = 7;
     for (let i = 0; i < n; i++) {
-      const u = (t * (1.1 + 0.5 * level) + i / n + hash(v, i, 7) * 0.06) % 1;
-      const x = cx + Math.sin(u * 5 + v + i) * 4 * u + (hash(v, i, 8) - 0.5) * 8 * u;
-      const y = cy - u * rise;
-      const r = 5 + u * (12 + 10 * level);
-      // Layered vector puffs (a sprite pass here stalls software rasterizers in the busiest scenes).
-      const a = env * (1 - u) ** 1.3 * clamp01(u / 0.08);
-      ctx.globalAlpha = a * 0.22;
-      disc(ctx, x, y, r, P.steam);
-      ctx.globalAlpha = a * 0.3;
-      disc(ctx, x - r * 0.12, y - r * 0.15, r * 0.62, '#f4f8f9');
+      const u = (t * (1.0 + 0.5 * level) + i / n + hash(v, i, 7) * 0.06) % 1;
+      const dir = hash(v, i, 9) < 0.5 ? -1 : 1;
+      const x = cx + sway * u + (hash(v, i, 8) - 0.5) * 10 * u + (blocked ? dir * u * 32 : Math.sin(u * 5 + v + i) * 5 * u);
+      const y = cy - jet * 0.6 - u * rise;
+      const r = 4 + u * (blocked ? 9 + 5 * level : 10 + 9 * level);
+      const a = env * (1 - u) ** 1.6 * clamp01(u / 0.08);
+      ctx.globalAlpha = a * 0.26;
+      disc(ctx, x, y + r * 0.12, r, '#c4ced2');
+      ctx.globalAlpha = a * 0.4;
+      disc(ctx, x - r * 0.15, y - r * 0.2, r * 0.6, '#f6fafb');
     }
   }
   ctx.globalAlpha = 1;
@@ -1102,34 +1343,36 @@ function starSprite(i: number): HTMLCanvasElement {
   return starSprites[i];
 }
 
-let lightMask: { key: string; floor: HTMLCanvasElement; room: HTMLCanvasElement } | null = null;
+let lightMask: { key: string; floor: HTMLCanvasElement; room: HTMLCanvasElement; edge: HTMLCanvasElement } | null = null;
 /**
  * Light masks (cached, half resolution): `floor` is every open floor cell, `room` adds the wall
- * frame. Fire and room light pool on these only, so block tops keep their own values (they warm at
- * the facing edge instead).
+ * frame, `edge` adds it at reduced strength. Fire and room light pool on these only, so block tops
+ * keep their own values (they warm at the facing edge instead).
  */
 function lightMasks(game: Game) {
   const key = boardKey(game, 'hs');
   if (!lightMask || lightMask.key !== key) {
     const s = 0.5;
-    const paint = (room: boolean) => {
-      const c = lightMask?.[room ? 'room' : 'floor'] ?? makeCanvas(ARENA_W * s, ARENA_H * s);
+    const paint = (kind: 'floor' | 'room' | 'edge') => {
+      const c = lightMask?.[kind] ?? makeCanvas(ARENA_W * s, ARENA_H * s);
       const g = c.getContext('2d')!;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, c.width, c.height);
       g.setTransform(s, 0, 0, s, 0, 0);
       g.fillStyle = '#fff';
-      if (room) {
+      if (kind !== 'floor') {
+        g.globalAlpha = kind === 'edge' ? 0.4 : 1;
         g.fillRect(0, 0, ARENA_W, T); g.fillRect(0, ARENA_H - T, ARENA_W, T);
         g.fillRect(0, T, T, ARENA_H - 2 * T); g.fillRect(ARENA_W - T, T, T, ARENA_H - 2 * T);
+        g.globalAlpha = 1;
       }
       for (let y = 1; y < C.rows - 1; y++) for (let x = 1; x < C.columns - 1; x++) {
         if (game.board[y][x] === 'floor') g.fillRect(x * T, y * T, T, T);
       }
       return c;
     };
-    const floor = paint(false), room = paint(true);
-    lightMask = { key, floor, room };
+    const floor = paint('floor'), room = paint('room'), edge = paint('edge');
+    lightMask = { key, floor, room, edge };
   }
   return lightMask;
 }
@@ -1160,18 +1403,70 @@ function drawBlockEdgeLight(ctx: Ctx, game: Game) {
     const d = key % 4, cell = Math.floor(key / 4), col = Math.floor(cell / 64), row = cell % 64;
     const px = col * T, py = row * T;
     const flick = 0.85 + 0.15 * Math.sin(game.time * 23 + cell);
-    const a = 0.62 * k * flick;
+    const a = 0.5 * k * flick;
+    // A narrow rim of firelight on the facing edge only; the block's top keeps its own value.
     let g: CanvasGradient, x = px + 2, y = py + 2, w = 44, h = 44;
-    if (d === 0) { g = ctx.createLinearGradient(px + 2, 0, px + 18, 0); w = 16; }
-    else if (d === 1) { g = ctx.createLinearGradient(px + 46, 0, px + 30, 0); x = px + 30; w = 16; }
-    else if (d === 2) { g = ctx.createLinearGradient(0, py + 2, 0, py + 15); h = 13; }
-    else { g = ctx.createLinearGradient(0, py + 46, 0, py + 27); y = py + 27; h = 19; }
+    if (d === 0) { g = ctx.createLinearGradient(px + 2, 0, px + 9, 0); w = 7; }
+    else if (d === 1) { g = ctx.createLinearGradient(px + 46, 0, px + 39, 0); x = px + 39; w = 7; }
+    else if (d === 2) { g = ctx.createLinearGradient(0, py + 2, 0, py + 8); h = 6; }
+    else { g = ctx.createLinearGradient(0, py + 46, 0, py + 33); y = py + 33; h = 13; }
     g.addColorStop(0, `rgba(255,156,74,${a})`);
     g.addColorStop(0.4, `rgba(255,124,52,${a * 0.38})`);
     g.addColorStop(1, 'rgba(255,110,40,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.roundRect(x, y, w, h, 5); ctx.fill();
   }
+}
+
+let fireClip: { key: string; path: Path2D } | null = null;
+/**
+ * Where fire and its light may draw: open floor (burning cells are open floor once their crates
+ * break). Hard blocks and standing crates are cut out, so no flame body or bloom washes over them.
+ */
+function fireRegion(game: Game): Path2D {
+  // Only the neighbourhood of recent fire matters (a small path keeps the clip cheap to rasterize).
+  let c0: number = C.columns, r0: number = C.rows, c1 = -1, r1 = -1;
+  for (const m of memory.flames.values()) for (const c of m.cells) {
+    c0 = Math.min(c0, c.col); c1 = Math.max(c1, c.col); r0 = Math.min(r0, c.row); r1 = Math.max(r1, c.row);
+  }
+  for (const f of game.flames) for (const c of f.cells) {
+    c0 = Math.min(c0, c.col); c1 = Math.max(c1, c.col); r0 = Math.min(r0, c.row); r1 = Math.max(r1, c.row);
+  }
+  c0 = Math.max(1, c0 - 2); r0 = Math.max(1, r0 - 2); c1 = Math.min(C.columns - 2, c1 + 2); r1 = Math.min(C.rows - 2, r1 + 2);
+  const key = `${boardKey(game, 'hs')}|${c0},${r0},${c1},${r1}`;
+  if (!fireClip || fireClip.key !== key) {
+    const path = new Path2D();
+    for (let y = r0; y <= r1; y++) {
+      // Merge each row's runs of open floor into single rects.
+      let run = -1;
+      for (let x = c0; x <= c1 + 1; x++) {
+        const open = x <= c1 && game.board[y][x] === 'floor';
+        if (open && run < 0) run = x;
+        if (!open && run >= 0) { path.rect(run * T, y * T, (x - run) * T, T); run = -1; }
+      }
+    }
+    fireClip = { key, path };
+  }
+  return fireClip.path;
+}
+
+let openClip: { key: string; path: Path2D } | null = null;
+/** Every open floor cell (no blocks, no standing crates), merged into row runs. */
+function openFloor(game: Game): Path2D {
+  const key = boardKey(game, 'hs');
+  if (!openClip || openClip.key !== key) {
+    const path = new Path2D();
+    for (let y = 1; y < C.rows - 1; y++) {
+      let run = -1;
+      for (let x = 1; x <= C.columns - 1; x++) {
+        const open = x < C.columns - 1 && game.board[y][x] === 'floor';
+        if (open && run < 0) run = x;
+        if (!open && run >= 0) { path.rect(run * T, y * T, (x - run) * T, T); run = -1; }
+      }
+    }
+    openClip = { key, path };
+  }
+  return openClip.path;
 }
 
 let floorClip: { key: string; path: Path2D } | null = null;
@@ -1212,9 +1507,10 @@ function drawScorch(ctx: Ctx, game: Game) {
 
 // =============================================================================================
 // Blast footprints: every live bomb paints its fire footprint from placement, all in ONE threat hue,
-// on a three-step urgency ramp that reads at a glance:
-//   calm (fuse > 1.0 s): thin outline + sparse dots · armed (0.55-1.0 s): marching hatch ·
-//   imminent (< 0.55 s or chained): solid hot fill, white rim, fast pulse · remote: dashed outline + dots.
+// on a three-step urgency ramp that reads at a glance. Every tier tints its cells (~19 %+ red) under a
+// bold (>= 2.2 px) rim, so even the calmest zone holds on a busy board:
+//   calm (fuse > 1.0 s): wash + sparse dots · armed (0.55-1.0 s): wash + marching hatch ·
+//   imminent (< 0.55 s or chained): solid hot fill, white rim, fast pulse · remote: dashed rim + dots.
 // Owner identity lives on the bomb's fuse ring only.
 // =============================================================================================
 
@@ -1273,19 +1569,20 @@ function footprintOf(game: Game, bomb: Game['bombs'][number]) {
   return { cells, keys: new Set(cells.map(c => c.col * 64 + c.row)) };
 }
 
-/** Rim of one footprint in its tier's style: hairline when calm, bold when armed, white-hot when imminent. */
+/** Rim of one footprint in its tier's style: bold rose when calm, hot pink when armed, white-hot when imminent. */
 function strokeRim(ctx: Ctx, game: Game, bomb: Game['bombs'][number], cells: Cell[], keys: Set<number>, appear: number) {
   const { remote, armed, hot } = bombUrgency(bomb);
   const pulse = 0.5 + 0.5 * Math.sin(game.time * (6 + 10 * armed + 22 * hot) + bomb.id);
   outline(ctx, cells, keys, 2);
   if (remote) ctx.setLineDash([7, 5]);
-  ctx.globalAlpha = appear * (0.7 + 0.2 * armed);
+  ctx.globalAlpha = appear * (0.8 + 0.15 * armed);
   ctx.strokeStyle = '#22050d';
-  ctx.lineWidth = 3 + 1.5 * armed + 1.5 * hot;
+  ctx.lineWidth = 4.4 + 0.8 * armed + 1.5 * hot;
   ctx.stroke();
   ctx.globalAlpha = appear;
+  // Every tier keeps a bold rim (>= 2.2 px) so even a calm footprint holds on a busy board.
   ctx.strokeStyle = hot > 0.5 ? (pulse > 0.4 ? '#ffffff' : '#ffd6de') : armed > 0.5 ? DANGER_HOT : DANGER_RIM;
-  ctx.lineWidth = 1.4 + 0.8 * armed + 1.2 * hot;
+  ctx.lineWidth = 2.2 + 0.4 * armed + 1.0 * hot;
   ctx.stroke();
   ctx.setLineDash([]);
 }
@@ -1302,11 +1599,13 @@ export function drawDangerPreview(ctx: Ctx, game: Game) {
     const appear = bomb.placedAt !== undefined ? clamp01((game.time - bomb.placedAt) / 0.18 + 0.35) : 1;
     ctx.beginPath();
     for (const c of cells) ctx.rect(c.col * T + 2, c.row * T + 2, T - 4, T - 4);
+    // Every tier tints its cells red (>= ~18 %), so the zone reads as a block of colour on any board;
+    // the tiers differ by what sits on that wash: dots -> marching hatch -> solid hot fill.
+    ctx.fillStyle = DANGER;
+    ctx.globalAlpha = appear * (1 - hot) * (0.19 + 0.05 * armed + (0.03 + 0.04 * armed) * pulse);
+    ctx.fill();
     if (armed > 0.01) {
-      // Armed: a faint wash under a marching hatch.
-      ctx.fillStyle = DANGER;
-      ctx.globalAlpha = appear * (armed * (1 - hot)) * (0.1 + 0.05 * pulse);
-      ctx.fill();
+      // Armed: a marching hatch over the wash.
       const shift = (game.time * (28 + 30 * hot)) % 16;
       pattern.setTransform(new DOMMatrix([1, 0, 0, 1, shift, 0]));
       ctx.fillStyle = pattern;
@@ -1325,7 +1624,7 @@ export function drawDangerPreview(ctx: Ctx, game: Game) {
       ctx.stroke();
     }
     if (calm > 0.01) {
-      // Calm: sparse dots (four per tile) mark the zone without filling it.
+      // Calm: sparse dots (four per tile) over the wash.
       ctx.beginPath();
       for (const c of cells) {
         const cx = (c.col + 0.5) * T, cy = (c.row + 0.5) * T;
@@ -1335,17 +1634,17 @@ export function drawDangerPreview(ctx: Ctx, game: Game) {
         }
       }
       ctx.fillStyle = '#22050d';
-      ctx.globalAlpha = appear * calm * 0.6;
+      ctx.globalAlpha = appear * calm * 0.7;
       ctx.fill();
       ctx.beginPath();
       for (const c of cells) {
         const cx = (c.col + 0.5) * T, cy = (c.row + 0.5) * T;
         for (const [ox, oy] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) {
-          ctx.moveTo(cx + ox + 1.7, cy + oy - 0.4);
-          ctx.arc(cx + ox, cy + oy - 0.4, 1.7, 0, TAU);
+          ctx.moveTo(cx + ox + 1.9, cy + oy - 0.4);
+          ctx.arc(cx + ox, cy + oy - 0.4, 1.9, 0, TAU);
         }
       }
-      ctx.fillStyle = DANGER_RIM;
+      ctx.fillStyle = DANGER_HOT;
       ctx.globalAlpha = appear * calm * (0.8 + 0.15 * pulse);
       ctx.fill();
     }
@@ -1382,8 +1681,8 @@ export function drawLethalOutline(ctx: Ctx, game: Game) {
 const FLAME_LAYERS = [
   { m: 1.2, lift: -1, color: '#1c0f0b', min: 0, alpha: 0.34, ragged: true, tongues: true },
   { m: 1.0, lift: 0, color: '#c8261a', min: 0, alpha: 0.97, ragged: true, tongues: true },
-  { m: 0.8, lift: 1.5, color: '#ff8024', min: 0.1, alpha: 1, ragged: true, tongues: true },
-  { m: 0.62, lift: 3, color: '#ffd23f', min: 0.28, alpha: 1, ragged: false, tongues: true },
+  { m: 0.78, lift: 1.5, color: '#ff8024', min: 0.1, alpha: 1, ragged: true, tongues: true },
+  { m: 0.5, lift: 3, color: '#ffd23f', min: 0.28, alpha: 1, ragged: false, tongues: true },
   { m: 0.34, lift: 4, color: '#fffbe8', min: 0.5, alpha: 1, ragged: false, tongues: false },
 ];
 
@@ -1422,6 +1721,9 @@ const frameCell = (col: number, row: number) => col <= 0 || row <= 0 || col >= C
 
 export function drawFlames(ctx: Ctx, game: Game) {
   if (game.flames.length === 0) return;
+  ctx.save();
+  // Fire burns on open floor only: blocks and standing crates stay crisp beside it.
+  ctx.clip(fireRegion(game));
   // Oldest first, so the freshest blast always reads on top.
   const order = game.flames.slice().sort((a, b) => b.age - a.age);
   // Shared silhouette: every flame's soot contour and red rim merge into one fire mass.
@@ -1431,6 +1733,7 @@ export function drawFlames(ctx: Ctx, game: Game) {
   for (const flame of order) for (let k = 2; k < FLAME_LAYERS.length; k++) drawFlameLayer(ctx, game.time, flame, k);
   ctx.globalAlpha = 1;
   drawFlameCores(ctx, game, order);
+  ctx.restore();
 }
 
 /** Tapered quad from (x0,y0) to (x1,y1), half-width w0 at the start and w1 at the end. */
@@ -1449,8 +1752,8 @@ function taper(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, w0: num
  * the fire is lethal, cooling from white to yellow, so each lane of a chain reads on its own.
  */
 function drawFlameCores(ctx: Ctx, game: Game, order: Flame[]) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  // Lines are painted (not added), so where the lanes of a chain cross they do not sum to white.
+  const beads = new Map<number, number>();
   for (const flame of order) {
     const a = flame.age;
     const core = a < C.lethalLife ? 1 : clamp01((C.flameLife - a) / (C.flameLife - C.lethalLife));
@@ -1462,33 +1765,50 @@ function drawFlameCores(ctx: Ctx, game: Game, order: Flame[]) {
     const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T - lift;
     const flick = 0.9 + 0.1 * Math.sin(game.time * (33 + (flame.id % 4) * 5) + flame.id);
     const hot = 0.55 + 0.45 * temp;
-    const bands: [number, number, string][] = [
-      [11, 7, `rgba(255,196,92,${0.34 * core})`],
-      [6, 3.8, ramp(CORE_RAMP, 0.5 + 0.5 * hot, 0.78 * core * flick)],
-      [2.6, 1.5, `rgba(255,255,255,${0.95 * core * hot})`],
-    ];
     const list = arms(flame);
-    for (const [w0, w1, color] of bands) {
+    // Thin warm core line down each lane, then white-hot only for the first stretch off the origin.
+    const bands: [number, number, string, number][] = [
+      [4.6, 2.6, ramp(CORE_RAMP, 0.15 + 0.35 * hot, 0.82 * core * flick), 1e9],
+      [2.4, 0.6, `rgba(255,253,240,${0.95 * core * hot})`, T * 0.85],
+    ];
+    for (const [w0, w1, color, cap] of bands) {
       ctx.fillStyle = color;
       ctx.beginPath();
       for (const arm of list) {
         if (arm.length === 0) continue;
         const walled = frameCell(o.col + arm.dx * (arm.length + 1), o.row + arm.dy * (arm.length + 1));
-        const D = (arm.length * T + (walled ? 2 : 9)) * ext;
+        const D = Math.min(cap, (arm.length * T + (walled ? 2 : 9)) * ext);
         taper(ctx, ox, oy, ox + arm.dx * D, oy + arm.dy * D, w0, w1);
       }
       ctx.fill();
     }
-    // A bead of heat on every burning cell: the grid of lethal tiles reads through a merged blaze.
+    // A bead of heat on every burning cell (one per cell, however many lanes cross it).
     for (let i = 1; i < flame.cells.length; i++) {
       const c = flame.cells[i];
       const cx = (c.col + 0.5) * T, cy = (c.row + 0.5) * T - lift;
       if (Math.abs(cx - ox) + Math.abs(cy - oy) > (Math.abs(c.col - o.col) + Math.abs(c.row - o.row)) * T * ext + 1) continue;
-      blob(ctx, cx, cy, 15, '#fff0c4', 0.42 * core * flick, 'glow');
+      const k = c.col * 64 + c.row;
+      beads.set(k, Math.max(beads.get(k) ?? 0, 0.3 * core * flick));
     }
-    // Searing origin.
-    blob(ctx, ox, oy, 34, '#ffe9b0', 0.55 * core, 'glow');
-    blob(ctx, ox, oy, 12 + 4 * temp, '#ffffff', 0.9 * core * hot, 'core');
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // One hot bead per burning cell: the eye can count the lethal tiles through a merged blaze.
+  for (const [k, a] of beads) {
+    const x = (Math.floor(k / 64) + 0.5) * T, y = (k % 64 + 0.5) * T - 3;
+    blob(ctx, x, y, 14, '#ffc870', a, 'glow');
+    blob(ctx, x, y, 5.5, '#fff0c0', a * 1.6, 'core');
+  }
+  // Searing origin: the one white-hot spot of each blast.
+  for (const flame of order) {
+    const a = flame.age;
+    const core = a < C.lethalLife ? 1 : clamp01((C.flameLife - a) / (C.flameLife - C.lethalLife));
+    if (core <= 0.02) continue;
+    const temp = flameTemp(a), heat = a < 0.2 ? 1 : clamp01((C.flameLife - a) / (C.flameLife - 0.2));
+    const o = flame.cells[0];
+    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T - 3 * heat;
+    blob(ctx, ox, oy, 24, '#ffe9b0', 0.5 * core, 'glow');
+    blob(ctx, ox, oy, 9 + 4 * temp, '#ffffff', 0.9 * core * (0.55 + 0.45 * temp), 'core');
   }
   ctx.restore();
 }
@@ -1503,7 +1823,7 @@ function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
   const seed = flame.id * 1.37;
   const swell = a < 0.12 ? 1.1 - a * 0.8 : 1;
   const W = 21 * (0.45 + 0.55 * heat) * swell;
-  let fireball = (a < 0.2 ? lerp(47, 27, (a / 0.2) ** 1.2) : 27) * (0.5 + 0.5 * heat);
+  let fireball = (a < 0.2 ? lerp(38, 25, (a / 0.2) ** 1.2) : 25) * (0.5 + 0.5 * heat);
   // Against the wall frame the fireball leans away from the wall and never spills over it.
   const reachR = fireball * 1.25 + 3;
   const left = ox - T, right = ARENA_W - T - ox, bottom = ARENA_H - T - oy, top = oy - T;
@@ -1530,12 +1850,14 @@ function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
     const g = ctx.createRadialGradient(ox, oy - lift, 0, ox, oy - lift, reach);
     if (k === 3) {
       g.addColorStop(0, ramp(BODY_RAMP, temp));
-      g.addColorStop(0.35, ramp(BODY_RAMP, temp * 0.82));
-      g.addColorStop(1, ramp(BODY_RAMP, temp * 0.42));
+      g.addColorStop(0.35, ramp(BODY_RAMP, temp * 0.7));
+      g.addColorStop(1, ramp(BODY_RAMP, temp * 0.3));
     } else {
+      // The white-hot body stays at the origin; the lanes run yellow-orange.
       g.addColorStop(0, ramp(CORE_RAMP, temp));
-      g.addColorStop(0.4, ramp(CORE_RAMP, temp * 0.85, 0.95));
-      g.addColorStop(1, ramp(CORE_RAMP, temp * 0.5, 0.25));
+      g.addColorStop(Math.min(0.5, 34 / reach), ramp(CORE_RAMP, temp * 0.8, 0.9));
+      g.addColorStop(Math.min(0.85, 58 / reach), ramp(CORE_RAMP, temp * 0.4, 0));
+      g.addColorStop(1, ramp(CORE_RAMP, temp * 0.4, 0));
     }
     ctx.fillStyle = g;
   } else ctx.fillStyle = L.color;
@@ -1576,7 +1898,7 @@ function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
         for (let j = 0; j <= n; j++) {
           const i = side > 0 ? j : n - j;
           const s = (i / n) * D, u = i / n;
-          const wv = w * (1 - 0.28 * u) * (1 + 0.1 * Math.sin(time * 31 + i * 1.9 + side * 2.2 + d + seed));
+          const wv = w * (1 - 0.28 * u) * (0.86 + 0.14 * Math.cos((s / T) * TAU)) * (1 + 0.1 * Math.sin(time * 31 + i * 1.9 + side * 2.2 + d + seed));
           const x = ax + dx * s + px * wv * side, y = ay + dy * s - lift + py * wv * side;
           if (side > 0 && j === 0) ctx.moveTo(ox + px * w, oy - lift + py * w);
           ctx.lineTo(x, y);
@@ -1602,11 +1924,15 @@ function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
     for (let i = 1; i <= n; i++) {
       const s = i * step;
       const u = s / Math.max(1, D);
-      const wi = w * (1 - 0.28 * u);
+      // Each burning cell swells at its centre and pinches at the joins, so the lane reads tile by tile.
+      const cell = 0.84 + 0.16 * Math.cos((s / T) * TAU);
+      const wi = w * (1 - 0.24 * u) * cell;
       const cx = ax + dx * s, cy = ay + dy * s - lift;
+      const ci = Math.round(s / T);
       for (const side of [1, -1]) {
-        const nz = Math.sin(time * 43 + i * 2.3 + side * 1.7 + d + seed + k);
-        const off = wi * 0.6, rr = wi * (0.46 + 0.14 * nz);
+        // Two-octave flicker, re-seeded per cell: the edge of every tile licks on its own.
+        const nz = 0.65 * Math.sin(time * 43 + i * 2.3 + side * 1.7 + d + seed + k) + 0.35 * Math.sin(time * 71 + ci * 5.1 + side * 3.3 + i * 0.7 + seed);
+        const off = wi * 0.6, rr = wi * (0.46 + 0.16 * nz);
         circle(ctx, cx + px * off * side, cy + py * off * side, rr);
       }
       if (i % 2 === 0) {
@@ -1653,7 +1979,7 @@ function billow(x: number, y: number, r: number, a: number, lit: number) {
  * body, a fire-lit underside (additive) and a pale crown, so smoke reads as rolling vapour with depth
  * instead of flat dark discs. Vector discs: sprite passes stall software rasterizers here.
  */
-function flushBillows(ctx: Ctx, two: boolean) {
+function flushBillows(ctx: Ctx, two: boolean, warmClip?: Path2D) {
   if (billows.length === 0) return;
   const pal = SMOKE[two ? 2 : 1];
   const pass = (color: string, alpha: (b: Billow) => number, dx: number, dy: number, scale: number) => {
@@ -1670,10 +1996,13 @@ function flushBillows(ctx: Ctx, two: boolean) {
   pass(pal.body, b => b.a * 0.12, 0, -0.04, 1.34);
   pass(pal.body, b => b.a * 0.2, 0, 0, 1.04);
   pass(pal.body, b => b.a * 0.3, 0.02, 0.05, 0.72);
+  // The fire-lit undersides are light: they glow over the burning floor, never over a block.
+  ctx.save();
+  if (warmClip) ctx.clip(warmClip);
   ctx.globalCompositeOperation = 'lighter';
   pass(pal.warm, b => b.a * b.lit * 0.26, 0.04, 0.34, 0.68);
   pass(pal.warm, b => b.a * b.lit * 0.22, 0.04, 0.44, 0.42);
-  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
   pass(pal.top, b => b.a * 0.22, -0.18, -0.34, 0.54);
   ctx.globalAlpha = 1;
   billows.length = 0;
@@ -1759,35 +2088,61 @@ export function drawSmoke(ctx: Ctx, game: Game, layer: 'under' | 'over') {
       }
     }
   }
-  flushBillows(ctx, two);
+  if (layer === 'under') {
+    // Ground smoke rolling off the lanes stays on the open floor, so blocks beside a blast stay crisp.
+    ctx.save();
+    ctx.clip(fireRegion(game));
+    flushBillows(ctx, two);
+    ctx.restore();
+  } else flushBillows(ctx, two, fireRegion(game));
 }
 
 export function drawDebris(ctx: Ctx, game: Game, theme: Theme) {
-  // The crate bursts apart: four quarters fly out and tumble for the first moments.
+  // The crate bursts apart: four quarters are blown outward at once (fast ease-out), spinning as
+  // they go and trailing motion smears, so even the blast's first frames read as an explosion.
   const two = game.stage === 2;
-  const top = two ? '#a8704a' : '#b57c4c', face = two ? '#7a4a2e' : '#7d4f34', light = two ? '#dca274' : '#dca570';
+  const top = two ? '#d2a070' : '#b57c4c', face = two ? '#8a5634' : '#7d4f34', light = two ? '#fbe3bc' : '#dca570';
+  const smear = two ? '255,220,170' : '255,214,160';
   for (const d of game.debris) {
-    const t = clamp01(d.age / 0.26);
+    const t = clamp01(d.age / 0.3);
     if (t >= 1) continue;
     const cx = (d.col + 0.5) * T, cy = (d.row + 0.5) * T;
-    ctx.globalAlpha = 1 - t * t;
+    const e = 1 - (1 - t) ** 2.4;
+    ctx.lineCap = 'round';
     for (let q = 0; q < 4; q++) {
       const sx = q % 2 ? 1 : -1, sy = q < 2 ? -1 : 1;
-      const dist = 6 + t * 30;
-      const lift = Math.sin(t * Math.PI) * 14;
+      const h = hash(d.col * 7 + q, d.row, 61);
+      const dist = 5 + e * (40 + 16 * h);
+      const lift = Math.sin(t * Math.PI) * (12 + 8 * h);
+      const x = cx + sx * dist, y = cy + sy * dist * 0.72 - lift;
+      // Motion smear back toward the burst centre, longest while the chunk is fastest.
+      const trail = (1 - t) ** 1.5;
+      if (trail > 0.05) {
+        const bx = cx + sx * (dist - 26 * trail), by = cy + sy * (dist - 26 * trail) * 0.72 - lift * 0.7;
+        ctx.globalAlpha = 0.5 * trail;
+        ctx.strokeStyle = `rgba(${smear},0.9)`;
+        ctx.lineWidth = 9 * (1 - t * 0.5);
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(x, y); ctx.stroke();
+        ctx.globalAlpha = 0.8 * trail;
+        ctx.strokeStyle = '#fff4dc';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(bx + sy * 5, by - sx * 3); ctx.lineTo(x + sy * 5, y - sx * 3); ctx.stroke();
+      }
+      ctx.globalAlpha = 1 - t * t;
       ctx.save();
-      ctx.translate(cx + sx * dist, cy + sy * dist * 0.7 - lift);
-      ctx.rotate(sx * sy * t * 2.4);
-      const s = 1 - t * 0.45;
+      ctx.translate(x, y);
+      ctx.rotate(sx * sy * e * (3.4 + 2.2 * h));
+      const s = 1 - t * 0.5;
       box(ctx, -11 * s, -9 * s, 22 * s, 18 * s, '#0c0706', 3);
       box(ctx, -10 * s, -8 * s, 20 * s, 12 * s, top, 2);
       box(ctx, -10 * s, 3 * s, 20 * s, 5 * s, face, 2);
       box(ctx, -9 * s, -7 * s, 18 * s, 2 * s, light, 1);
       ctx.restore();
     }
+    ctx.lineCap = 'butt';
     // Dust flash.
     ctx.globalAlpha = (1 - t) * 0.55;
-    blob(ctx, cx, cy, 22 + t * 26, theme.crateTopLight, (1 - t) * 0.5, 'puff');
+    blob(ctx, cx, cy, 22 + e * 30, theme.crateTopLight, (1 - t) * 0.5, 'puff');
   }
   ctx.globalAlpha = 1;
 }
@@ -1813,7 +2168,7 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
   const fire = game.flames.length > 0 || memory.scorch.size > 0;
   if (!fire && !two && game.bombs.length === 0) return;
   // The buffer is added at `strength`; additive layers are pre-divided so they land at full value.
-  const strength = two ? 0.62 : 0.9, add = 1 / strength;
+  const strength = two ? 0.62 : 1, add = 1 / strength;
   const g = beginLight(ctx, 0);
   // Capped pool: overlapping lanes saturate at the fire color instead of summing to white.
   for (const flame of game.flames) {
@@ -1821,12 +2176,15 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
     const o = flame.cells[0];
     const burst = clamp01(1 - a / 0.18);
     const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
-    glow(g, ox, oy, 168 + burst * 56, FIRE_POOL, 0.8 * life + 0.2 * burst);
+    // The pool grows with the blast: a longer reach throws light further across the deck.
+    let reach = 0;
+    for (const arm of arms(flame)) reach = Math.max(reach, arm.length);
+    glow(g, ox, oy, 118 + 40 * reach + burst * 50, FIRE_POOL, 0.9 * life + 0.1 * burst);
     for (let i = 1; i < flame.cells.length; i++) {
       const c = flame.cells[i];
-      glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T, 112, FIRE_LIGHT, 0.78 * life);
+      glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T, 104, FIRE_LIGHT, 0.86 * life);
     }
-    glow(g, ox, oy, 76, FIRE_HOT, 0.55 * life + 0.3 * burst);
+    glow(g, ox, oy, 70 + 10 * reach, FIRE_HOT, 0.6 * life + 0.3 * burst);
   }
   // Fresh scorch keeps glowing as it cools.
   for (const [k, sc] of memory.scorch) {
@@ -1853,7 +2211,9 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
   }
   if (two) drawRoomLight(g, game, alpha, add);
   drawBombLight(g, game, add);
-  maskLight(0, lightMasks(game).room, 0, 0, ARENA_W, ARENA_H);
+  // Fire light falls on the open floor; the wall frame only catches a little of it (the furnace room's
+  // own light still washes its walls).
+  maskLight(0, two ? lightMasks(game).room : lightMasks(game).edge, 0, 0, ARENA_W, ARENA_H);
   endLight(ctx, 0, strength);
   if (game.flames.length) {
     ctx.save();
@@ -1887,6 +2247,7 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
     ctx.globalAlpha = Math.min(1, (0.42 + 0.16 * heat + 0.08 * Math.sin(game.time * (2.2 + heat * 2.5))) * (0.3 + 0.7 * ig.cracks + 0.35 * flare));
     ctx.drawImage(molten, 0, 0, ARENA_W, ARENA_H);
     ctx.restore();
+    drawFissureGlow(ctx, game);
   }
 }
 
@@ -1992,6 +2353,8 @@ function drawBombLight(g: Ctx, game: Game, add: number) {
 export function drawFlameBloom(ctx: Ctx, game: Game) {
   if (game.flames.length === 0) return;
   ctx.save();
+  // Bloom lights the burning floor only; it never washes over a block beside the fire.
+  ctx.clip(fireRegion(game));
   ctx.globalCompositeOperation = 'lighter';
   for (const flame of game.flames) {
     const a = flame.age, life = flameLife(a);
@@ -1999,9 +2362,9 @@ export function drawFlameBloom(ctx: Ctx, game: Game) {
     const flick = 0.85 + 0.15 * Math.sin(game.time * (21 + (flame.id % 5) * 4) + flame.id * 2.7);
     const o = flame.cells[0];
     const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
-    glow(ctx, ox, oy - 5, 30 + 16 * fresh, '#ffb04a', (0.16 + 0.3 * fresh) * life * flick);
+    glow(ctx, ox, oy - 5, 24 + 12 * fresh, '#ffb04a', (0.13 + 0.24 * fresh) * life * flick);
   }
-  ctx.restore();
+  ctx.globalCompositeOperation = 'source-over';
   // White-hot origin flash: a searing disc that blooms out and burns off in ~0.08 s.
   for (const flame of game.flames) {
     const a = flame.age;
@@ -2009,9 +2372,10 @@ export function drawFlameBloom(ctx: Ctx, game: Game) {
     const k = a / 0.085;
     const o = flame.cells[0];
     const x = (o.col + 0.5) * T, y = (o.row + 0.5) * T - 4;
-    blob(ctx, x, y, 34 + 26 * k, '#fffdf2', (1 - k) ** 0.8, 'glow');
-    blob(ctx, x, y, 10 + 12 * k, '#ffffff', (1 - k) ** 0.6, 'core');
+    blob(ctx, x, y, 26 + 16 * k, '#fffdf2', 0.9 * (1 - k) ** 0.8, 'glow');
+    blob(ctx, x, y, 9 + 8 * k, '#ffffff', (1 - k) ** 0.6, 'core');
   }
+  ctx.restore();
 }
 
 /** Pass C, after the actors: embers, pickup glints, furnace air and the player's lens light. */
@@ -2039,6 +2403,32 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
       }
     }
   }
+  // Sparks spat up out of every blast (origin and lanes) that arc over and fall back under gravity,
+  // streaking along their path.
+  ctx.lineCap = 'round';
+  for (const m of memory.flames.values()) {
+    const age = game.time - m.born;
+    if (age <= 0 || age > 1.0) continue;
+    const n = 8 + Math.min(12, m.cells.length * 2);
+    for (let i = 0; i < n; i++) {
+      const h = hash(m.id, i, 41), h2 = hash(m.id, i, 42), h3 = hash(m.id, i, 43);
+      const life = 0.45 + h2 * 0.5;
+      const la = age - h3 * 0.05;
+      if (la <= 0 || la > life) continue;
+      const c = m.cells[i % m.cells.length];
+      const x0 = (c.col + 0.5) * T + (h - 0.5) * 22, y0 = (c.row + 0.5) * T - 6;
+      const vx = (h - 0.5) * 320, vy = -(160 + h2 * 240), grav = 780;
+      const x = x0 + vx * la, y = y0 + vy * la + 0.5 * grav * la * la;
+      const pt = Math.max(0, la - 0.035);
+      const px = x0 + vx * pt, py = y0 + vy * pt + 0.5 * grav * pt * pt;
+      if (x < T + 3 || x > ARENA_W - T - 3 || y < T + 3 || y > ARENA_H - T - 3) continue;
+      ctx.globalAlpha = (1 - la / life) * (0.75 + 0.25 * Math.sin(game.time * 37 + i));
+      ctx.strokeStyle = h3 > 0.5 ? '#ffe39a' : '#ffa040';
+      ctx.lineWidth = 1.3 + h * 1.2;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
+    }
+  }
+  ctx.lineCap = 'butt';
   ctx.globalAlpha = 1;
   for (const pickup of game.pickups) {
     if (!pickup.visible) continue;
@@ -2060,22 +2450,36 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
       const s = 1.4 + h2 * 1.6;
       ctx.fillRect(x - s / 2, y - s / 2, s, s);
     }
-    // Heavier fall: sparks spilling out of the fireboxes and drifting down across the room.
-    const fall = Math.round(30 * level);
+    // Ember rain: sparks pouring out of the furnace windows and falling in arcs across the room,
+    // streaking as they fall (a trickle in phase 2, a downpour in phase 3).
+    const fall = Math.round(54 * level * level);
+    const pos = (m: typeof MOUTHS[number], h: number, h2: number, u: number) => ({
+      x: m.x + (h - 0.5) * m.w * 1.2 + (h2 - 0.5) * 220 * u,
+      y: 34 + u * u * (240 + 300 * h),
+    });
+    ctx.lineCap = 'round';
     for (let i = 0; i < fall; i++) {
       const h = hash(i, 11, 71), h2 = hash(i, 12, 71), h3 = hash(i, 13, 71);
       const m = MOUTHS[i % MOUTHS.length];
-      const life = 2.2 + h2 * 1.6;
+      const life = 1.5 + h2 * 1.3;
       const u = ((game.time + h3 * life) % life) / life;
-      const x = m.x + (h - 0.5) * m.w * 1.6 + (h2 - 0.5) * 140 * u + Math.sin(game.time * 2 + i) * 6 * u;
-      const y = 36 + u * u * (220 + 260 * h);
-      const fl = 0.55 + 0.45 * Math.sin(game.time * (11 + h * 7) + i);
-      ctx.globalAlpha = (1 - u) * fl * level;
-      ctx.fillStyle = h3 > 0.5 ? '#ffd27a' : '#ffa040';
-      const s = 1.6 + h2 * 1.8;
-      ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      const a = pos(m, h, h2, u), b = pos(m, h, h2, Math.max(0, u - 0.035));
+      if (a.y > ARENA_H - T - 4) continue;
+      const fl = 0.6 + 0.4 * Math.sin(game.time * (11 + h * 7) + i);
+      const k = (1 - u * u) * fl * Math.min(1, level * 1.2);
+      ctx.strokeStyle = h3 > 0.55 ? '#ffd88a' : '#ffa040';
+      ctx.globalAlpha = k * 0.45;
+      ctx.lineWidth = 2.6 + h2 * 1.4;
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(a.x, a.y); ctx.stroke();
+      ctx.globalAlpha = k;
+      ctx.fillStyle = '#ffe9b4';
+      const s = 1.8 + h2 * 1.6;
+      ctx.fillRect(a.x - s / 2, a.y - s / 2, s, s);
     }
+    // The windows glow where the embers spill over their sills.
+    if (level > 0.01) for (const m of MOUTHS) glow(ctx, m.x, 40, m.w * 0.9, '#ffb050', 0.22 * level * (0.8 + 0.2 * Math.sin(game.time * 9 + m.x)));
     ctx.globalAlpha = 1;
+    ctx.lineCap = 'butt';
     drawHeatShimmer(ctx, game.time, heat, level);
     const b = game.boss;
     if (b) {

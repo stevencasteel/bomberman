@@ -121,6 +121,9 @@ export class Effects {
   private world: World | null = null;
   private observer: (() => void) | null = null;
   private seed = 77;
+  /** Separate stream for garnish sparks, so adding them never reshuffles the main effects. */
+  private garnishSeed = 911;
+  private garnish = false;
 
   /**
    * Render binds the live game each frame: hit sparks pick up the struck rival's accent, and the
@@ -132,6 +135,10 @@ export class Effects {
   }
 
   private random() {
+    if (this.garnish) {
+      this.garnishSeed = (Math.imul(this.garnishSeed, 1664525) + 1013904223) >>> 0;
+      return this.garnishSeed / 4294967296;
+    }
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
     return this.seed / 4294967296;
   }
@@ -237,6 +244,16 @@ export class Effects {
         this.emit('spark', x + dx * n * 48, y + dy * n * 48, 2, ['#fff3c4', '#ffc35a'], { speed: [240, 420], angle: [a - 0.35, a + 0.35], life: [0.16, 0.3], size: [1.5, 2.2], drag: 3, gravity: 200 });
       }
     }
+    // More hot embers tossed up out of the blast and its lanes that arc over and fall back.
+    this.garnish = true;
+    this.emit('spark', x, y - 6, Math.round(7 * scale), ['#ffe08a', '#ffb04a', '#ff8a3c'], { speed: [80, 240], life: [0.55, 0.95], size: [1.4, 2.4], drag: 0.9, gravity: 620, up: 230 });
+    if (flame) {
+      for (const c of flame.cells) {
+        if (c.col === col && c.row === row) continue;
+        this.emit('spark', (c.col + 0.5) * 48, (c.row + 0.5) * 48 - 4, 1, ['#ffe08a', '#ff9a3c'], { speed: [30, 110], life: [0.45, 0.75], size: [1.4, 2], drag: 0.8, gravity: 640, up: 190, spread: 10 });
+      }
+    }
+    this.garnish = false;
     this.emit('ember', x, y, Math.round(5 * scale), ['#ffcf6a', '#ff8a2a'], { speed: [20, 70], life: [0.6, 1.1], size: [1.6, 2.6], gravity: -50, drag: 1.5, spread: 10 });
     // Smoke is delayed until the fire core has cooled.
     this.emit('puff', x, y - 6, Math.round(4 * scale), ['#5a6368', '#6d777c'], { speed: [8, 26], life: [0.7, 1.1], size: [16, 22], gravity: -26, drag: 1.5, grow: 26, delay: [0.34, 0.42], spread: 8, opacity: 0.4 });
@@ -329,16 +346,16 @@ export class Effects {
           // The crate bursts into long planks, short boards, splinters, nails and band scraps that
           // tumble, bounce and settle, plus a dust puff. All of it lives on the ground layer (drawn
           // before the actors), so crate debris never covers a character.
-          this.emit('chunk', e.x, e.y, 5, WOOD, { shape: 'plank', speed: [50, 130], life: [0.8, 1.2], size: [15, 22], vz: [150, 300], spin: 11, aspect: [0.2, 0.28], spread: 10, drag: 1.2, ground: true });
-          this.emit('chunk', e.x, e.y, 4, WOOD, { shape: 'plank', speed: [60, 150], life: [0.7, 1.0], size: [8, 12], vz: [160, 320], spin: 16, aspect: [0.3, 0.42], spread: 8, drag: 1.2, ground: true });
-          this.emit('chunk', e.x, e.y, 6, ['#f0cc96', '#c98d58', '#e2b27a'], { shape: 'splinter', speed: [90, 210], life: [0.5, 0.8], size: [6, 10], vz: [120, 260], spin: 20, spread: 8, ground: true });
+          this.emit('chunk', e.x, e.y, 5, WOOD, { shape: 'plank', speed: [190, 340], life: [0.8, 1.2], size: [15, 22], vz: [170, 320], spin: 20, aspect: [0.2, 0.28], spread: 8, ring: 6, drag: 3.4, ground: true });
+          this.emit('chunk', e.x, e.y, 4, WOOD, { shape: 'plank', speed: [220, 380], life: [0.7, 1.0], size: [8, 12], vz: [180, 340], spin: 26, aspect: [0.3, 0.42], spread: 6, ring: 6, drag: 3.4, ground: true });
+          this.emit('chunk', e.x, e.y, 6, ['#f0cc96', '#c98d58', '#e2b27a'], { shape: 'splinter', speed: [260, 480], life: [0.5, 0.8], size: [6, 10], vz: [140, 280], spin: 30, spread: 6, ring: 4, drag: 3.6, ground: true });
           if (this.world?.stage === 2) {
             // Furnace ore bins spill their ore and burst their iron bands.
-            this.emit('chunk', e.x, e.y, 6, ['#a4643a', '#c4884e', '#7c4a2e', '#2c2426'], { shape: 'ore', speed: [50, 150], life: [0.7, 1.1], size: [6, 10], vz: [140, 300], spin: 10, spread: 8, aspect: [0.2, 1], ground: true });
-            this.emit('chunk', e.x, e.y, 2, ['#3b3f46', '#8f99a3'], { speed: [40, 120], life: [0.7, 1.0], size: [10, 14], vz: [160, 280], spin: 14, aspect: [0.22, 0.3], ground: true });
+            this.emit('chunk', e.x, e.y, 6, ['#a4643a', '#c4884e', '#7c4a2e', '#2c2426'], { shape: 'ore', speed: [160, 320], life: [0.7, 1.1], size: [6, 10], vz: [150, 300], spin: 16, spread: 6, ring: 5, aspect: [0.2, 1], drag: 3, ground: true });
+            this.emit('chunk', e.x, e.y, 2, ['#3b3f46', '#8f99a3'], { speed: [140, 260], life: [0.7, 1.0], size: [10, 14], vz: [170, 290], spin: 20, aspect: [0.22, 0.3], drag: 3, ground: true });
           } else {
-            this.emit('chunk', e.x, e.y, 3, ['#aab4b8', '#d4dcde'], { shape: 'nail', speed: [70, 170], life: [0.6, 0.9], size: [5, 7], vz: [180, 320], spin: 22, ground: true });
-            this.emit('chunk', e.x, e.y, 2, ['#3d4448', '#5b6468'], { speed: [30, 100], life: [0.7, 1.0], size: [8, 12], vz: [140, 260], spin: 12, aspect: [0.3, 0.4], ground: true });
+            this.emit('chunk', e.x, e.y, 3, ['#aab4b8', '#d4dcde'], { shape: 'nail', speed: [220, 400], life: [0.6, 0.9], size: [5, 7], vz: [190, 330], spin: 30, drag: 3.5, ground: true });
+            this.emit('chunk', e.x, e.y, 2, ['#3d4448', '#5b6468'], { speed: [120, 260], life: [0.7, 1.0], size: [8, 12], vz: [150, 270], spin: 20, aspect: [0.3, 0.4], drag: 3, ground: true });
           }
           this.emit('spark', e.x, e.y, 4, ['#f2cf9a', '#dca570'], { speed: [120, 260], life: [0.1, 0.2], size: [1.2, 1.8], drag: 4, gravity: 200, ground: true });
           this.emit('puff', e.x, e.y + 4, 4, ['#b49477', '#9a8068'], { speed: [24, 70], life: [0.5, 0.8], size: [14, 22], grow: 26, drag: 3, gravity: -12, opacity: 0.45, ground: true });
@@ -604,6 +621,20 @@ export class Effects {
       ctx.fill();
     }
     this.drawPuffs(ctx, true);
+    // Motion streaks behind fast-flying debris (the speed it is thrown at reads from the first frame).
+    ctx.lineCap = 'round';
+    for (const p of this.particles) {
+      if (p.delay > 0 || p.kind !== 'chunk' || !p.ground) continue;
+      const sx = p.vx, sy = p.vy - p.vz, speed = Math.hypot(sx, sy);
+      if (speed < 140) continue;
+      const k = Math.min(1, (speed - 140) / 200) * this.edge(p.x, p.y, 4);
+      const len = Math.min(0.05, 14 / speed);
+      ctx.globalAlpha = 0.42 * k;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = Math.max(2, p.size * 0.42);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y - p.z); ctx.lineTo(p.x - sx * len, p.y - p.z - sy * len); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
     for (const p of this.particles) {
       if (p.delay > 0 || p.kind !== 'chunk' || !p.ground) continue;
       const t = p.age / p.life;
@@ -653,7 +684,7 @@ export class Effects {
       if (r.style === 'shock') {
         const radius = r.radius * (0.1 + 0.9 * (1 - (1 - t) ** 3));
         ctx.strokeStyle = '#ffa850';
-        ctx.globalAlpha = 0.32 * (1 - t) ** 1.5;
+        ctx.globalAlpha = (r.radius >= 125 ? 0.32 : 0.16) * (1 - t) ** 1.5;
         ctx.lineWidth = r.width * 2.6 * (1 - 0.4 * t);
         ctx.beginPath();
         ctx.arc(r.x, r.y, Math.max(0.1, radius), 0, Math.PI * 2);
@@ -1050,5 +1081,7 @@ export class Effects {
     this.flash = { age: 1, life: 1, peak: 0, x: 360, y: 312 };
     this.time = 0;
     this.seed = 77;
+    this.garnishSeed = 911;
+    this.garnish = false;
   }
 }
