@@ -14,13 +14,13 @@ export type Feedback = { cue: Cue; x: number; y: number; variant?: number };
 export const FX = { particles: 500, voices: 20, shake: 10 } as const;
 
 /**
- * spark: additive streak along its velocity · chunk: tumbling debris with height, bounce and shadow ·
- * puff: soft smoke/steam sprite · ember: additive rising mote · fire: additive fireball bloom ·
- * dot: small solid speck.
+ * spark: additive streak along its velocity · streak: long tapered radial spark (big blasts) ·
+ * chunk: tumbling debris with height, bounce and shadow · puff: soft smoke/steam sprite ·
+ * ember: additive rising mote · fire: additive fireball bloom · dot: small solid speck.
  */
-type Kind = 'spark' | 'chunk' | 'puff' | 'ember' | 'fire' | 'dot';
+type Kind = 'spark' | 'streak' | 'chunk' | 'puff' | 'ember' | 'fire' | 'dot';
 /** Chunk silhouettes: plain splinter/plate, or recognizable machine parts for the King's wreck. */
-type Shape = 'rect' | 'pipe' | 'gauge' | 'gear' | 'rivet' | 'plate' | 'crown' | 'plank' | 'splinter' | 'nail';
+type Shape = 'rect' | 'pipe' | 'gauge' | 'gear' | 'rivet' | 'plate' | 'crown' | 'plank' | 'splinter' | 'nail' | 'ore';
 type Particle = {
   kind: Kind; x: number; y: number; z: number; vx: number; vy: number; vz: number;
   gravity: number; drag: number; age: number; life: number; delay: number;
@@ -33,9 +33,21 @@ type RingStyle = 'glow' | 'ink' | 'shock';
 type Ring = { x: number; y: number; age: number; life: number; radius: number; width: number; color: string; style: RingStyle; delay: number };
 type Impulse = { age: number; life: number; strength: number; delay: number };
 type Popup = { x: number; y: number; tx: number; ty: number; ox: number; oy: number; age: number; life: number; count: number; bump: number; below: boolean };
-type World = { rivals: { id: number; x: number; y: number }[]; flames?: { cells: { col: number; row: number }[]; age?: number }[] };
+type World = {
+  rivals: { id: number; x: number; y: number }[];
+  flames?: { cells: { col: number; row: number }[]; age?: number }[];
+  /** Tile grid ('floor' is open): the chain plate looks for open floor near the fire. */
+  board?: readonly (readonly string[])[];
+  stage?: number;
+  /** Characters the chain plate must not cover. */
+  player?: { x: number; y: number };
+  minions?: readonly { x: number; y: number; dead: boolean }[];
+};
 const UI_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
-const PLATE_H = 34;
+const PLATE_H = 42;
+/** Half extents of the chain plate used for placement: its widest count at the pop peak, plus rays. */
+const PLATE_HALF_W = 104;
+const PLATE_HALF_H = 36;
 /** Inner playfield (arena world units): effects fade out before the wall frame instead of being sliced by it. */
 const FIELD = { x0: 48, y0: 48, x1: 672, y1: 576 } as const;
 const smoothstep = (a: number, b: number, v: number) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -227,7 +239,7 @@ export class Effects {
     }
     this.emit('ember', x, y, Math.round(5 * scale), ['#ffcf6a', '#ff8a2a'], { speed: [20, 70], life: [0.6, 1.1], size: [1.6, 2.6], gravity: -50, drag: 1.5, spread: 10 });
     // Smoke is delayed until the fire core has cooled.
-    this.emit('puff', x, y - 6, Math.round(4 * scale), ['#3c4549', '#4d585d'], { speed: [8, 26], life: [0.7, 1.1], size: [16, 22], gravity: -26, drag: 1.5, grow: 26, delay: [0.34, 0.42], spread: 8, opacity: 0.55 });
+    this.emit('puff', x, y - 6, Math.round(4 * scale), ['#5a6368', '#6d777c'], { speed: [8, 26], life: [0.7, 1.1], size: [16, 22], gravity: -26, drag: 1.5, grow: 26, delay: [0.34, 0.42], spread: 8, opacity: 0.4 });
     this.shock(x, y, 104 * scale, 0.38, 5);
   }
 
@@ -260,8 +272,9 @@ export class Effects {
     this.emit('spark', x, y, final ? 60 : 18, ['#ffffff', '#fff0b0', '#ffc35a', '#ff8a3c'], {
       speed: final ? [260, 720] : [180, 460], life: [0.3, 0.7], size: [1.8, 3.2], drag: 2.4, gravity: 160, priority: true,
     });
-    this.emit('puff', x, y - 10, final ? 22 : 6, [P.steam, '#c9d4d8', '#8f999d'], {
-      speed: final ? [240, 400] : [30, 80], life: final ? [1.6, 2.6] : [1.1, 1.6], size: final ? [20, 30] : [18, 28], grow: final ? 30 : 40, gravity: -40, drag: 1.8, opacity: final ? 0.26 : 0.6, delay: final ? [0.05, 0.25] : [0.05, 0.15], priority: true,
+    // Thin, translucent steam wisps (never a grey disc over the wreck).
+    this.emit('puff', x, y - 10, final ? 12 : 4, [P.steam, '#c9d4d8'], {
+      speed: final ? [260, 420] : [40, 90], life: final ? [1.0, 1.6] : [0.8, 1.2], size: final ? [14, 20] : [12, 18], grow: final ? 26 : 26, gravity: -40, drag: 1.8, opacity: final ? 0.14 : 0.2, delay: final ? [0.05, 0.25] : [0.05, 0.15], priority: true,
     });
     this.emit('ember', x, y, final ? 60 : 14, ['#ffe39a', '#ffab4a', '#ff7a2a'], { speed: [40, 200], life: [0.9, 1.8], size: [1.8, 3], gravity: -60, drag: 1.2, priority: true });
     this.ring(x, y, final ? 560 : 120 * k + 60, final ? 0.95 : 0.42, '#fff1c8', final ? 16 : 8);
@@ -273,8 +286,13 @@ export class Effects {
       this.shock(x, y, 430, 1.0, 7, 0.1, '#ffe2b0');
       this.shock(x, y, 270, 0.85, 6, 0.2, '#ffd08a');
       this.flashScreen(1, 0.55, x, y);
-      this.emit('puff', x, y - 6, 10, ['#2a1d1b', '#3a2a26', '#1f1615'], {
-        speed: [300, 440], life: [1.4, 2.2], size: [20, 30], grow: 30, drag: 2.2, gravity: -26, opacity: 0.45, delay: [0.12, 0.3], priority: true,
+      // Radial spark streaks: long white-hot needles racing out of the blast, still flying as the
+      // victory panel lands.
+      this.emit('streak', x, y, 52, ['#ffffff', '#fff3c4', '#ffd36b', '#ffb04a'], {
+        speed: [560, 980], life: [0.7, 1.15], size: [1.8, 3.4], drag: 1.15, gravity: 30, ring: 18, priority: true,
+      });
+      this.emit('streak', x, y, 16, ['#fff3c4', '#ffc35a'], {
+        speed: [380, 620], life: [0.6, 1.0], size: [1.4, 2.4], drag: 1.3, gravity: 60, delay: [0.08, 0.2], ring: 40, priority: true,
       });
       this.shakeImpulse(9, 0.75);
       this.shakeImpulse(3.5, 1.8);
@@ -314,8 +332,14 @@ export class Effects {
           this.emit('chunk', e.x, e.y, 5, WOOD, { shape: 'plank', speed: [50, 130], life: [0.8, 1.2], size: [15, 22], vz: [150, 300], spin: 11, aspect: [0.2, 0.28], spread: 10, drag: 1.2, ground: true });
           this.emit('chunk', e.x, e.y, 4, WOOD, { shape: 'plank', speed: [60, 150], life: [0.7, 1.0], size: [8, 12], vz: [160, 320], spin: 16, aspect: [0.3, 0.42], spread: 8, drag: 1.2, ground: true });
           this.emit('chunk', e.x, e.y, 6, ['#f0cc96', '#c98d58', '#e2b27a'], { shape: 'splinter', speed: [90, 210], life: [0.5, 0.8], size: [6, 10], vz: [120, 260], spin: 20, spread: 8, ground: true });
-          this.emit('chunk', e.x, e.y, 3, ['#aab4b8', '#d4dcde'], { shape: 'nail', speed: [70, 170], life: [0.6, 0.9], size: [5, 7], vz: [180, 320], spin: 22, ground: true });
-          this.emit('chunk', e.x, e.y, 2, ['#3d4448', '#5b6468'], { speed: [30, 100], life: [0.7, 1.0], size: [8, 12], vz: [140, 260], spin: 12, aspect: [0.3, 0.4], ground: true });
+          if (this.world?.stage === 2) {
+            // Furnace ore bins spill their ore and burst their iron bands.
+            this.emit('chunk', e.x, e.y, 6, ['#a4643a', '#c4884e', '#7c4a2e', '#2c2426'], { shape: 'ore', speed: [50, 150], life: [0.7, 1.1], size: [6, 10], vz: [140, 300], spin: 10, spread: 8, aspect: [0.2, 1], ground: true });
+            this.emit('chunk', e.x, e.y, 2, ['#3b3f46', '#8f99a3'], { speed: [40, 120], life: [0.7, 1.0], size: [10, 14], vz: [160, 280], spin: 14, aspect: [0.22, 0.3], ground: true });
+          } else {
+            this.emit('chunk', e.x, e.y, 3, ['#aab4b8', '#d4dcde'], { shape: 'nail', speed: [70, 170], life: [0.6, 0.9], size: [5, 7], vz: [180, 320], spin: 22, ground: true });
+            this.emit('chunk', e.x, e.y, 2, ['#3d4448', '#5b6468'], { speed: [30, 100], life: [0.7, 1.0], size: [8, 12], vz: [140, 260], spin: 12, aspect: [0.3, 0.4], ground: true });
+          }
           this.emit('spark', e.x, e.y, 4, ['#f2cf9a', '#dca570'], { speed: [120, 260], life: [0.1, 0.2], size: [1.2, 1.8], drag: 4, gravity: 200, ground: true });
           this.emit('puff', e.x, e.y + 4, 4, ['#b49477', '#9a8068'], { speed: [24, 70], life: [0.5, 0.8], size: [14, 22], grow: 26, drag: 3, gravity: -12, opacity: 0.45, ground: true });
           break;
@@ -371,7 +395,7 @@ export class Effects {
           this.emit('spark', e.x, e.y, 40, ['#ffffff', P.bossCrownLight, P.bossCrown], { speed: [200, 560], life: [0.3, 0.7], size: [2, 3.2], drag: 2.2, gravity: 140, priority: true });
           this.emit('chunk', e.x, e.y, 5, [P.bossCrown, P.bossCrownLight], { speed: [80, 220], life: [0.9, 1.4], size: [9, 13], vz: [200, 380], spin: 16, priority: true, shape: 'crown' });
           this.emit('chunk', e.x, e.y, 5, BOSS_PLATES, { speed: [80, 220], life: [0.9, 1.4], size: [8, 12], vz: [200, 380], spin: 16, aspect: [0.5, 0.9], priority: true, shape: 'plate' });
-          this.emit('puff', e.x, e.y, 10, P.steam, { speed: [30, 90], life: [1.0, 1.6], size: [18, 28], gravity: -30, drag: 1.5, grow: 30, opacity: 0.55, priority: true });
+          this.emit('puff', e.x, e.y, 6, P.steam, { speed: [40, 110], life: [0.8, 1.2], size: [14, 20], gravity: -30, drag: 1.5, grow: 24, opacity: 0.18, priority: true });
           this.ring(e.x, e.y, 150, 0.5, '#fff1c8', 8);
           this.flashScreen(0.55, 0.3, e.x, e.y);
           this.shakeImpulse(2, 1.45);
@@ -502,34 +526,66 @@ export class Effects {
   }
 
   /**
-   * Chain popup placement: a plate beside the burning lanes, never over them. It sits above the
-   * bounding box of nearby fire (below it when the top wall is too close, beside it as a last resort).
+   * Chain plate placement: over open floor beside the burning lanes, never over them. Candidate spots
+   * around the fire are scored by how much burning tile, block and wall they would cover and by how far
+   * they sit from the chain; the plate then glides to the best one.
    */
   private placePopup(p: Popup, snap: boolean) {
-    const W = 720, H = 624, T = 48, halfW = 66, halfH = PLATE_H / 2;
+    const W = 720, H = 624, T = 48, hw = PLATE_HALF_W, hh = PLATE_HALF_H;
+    const burning = new Set<number>();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const f of this.world?.flames ?? []) for (const c of f.cells) {
       const cx = (c.col + 0.5) * T, cy = (c.row + 0.5) * T;
       if (Math.abs(cx - p.ox) > 300 || Math.abs(cy - p.oy) > 300) continue;
+      burning.add(c.col * 64 + c.row);
       x0 = Math.min(x0, cx - T / 2); x1 = Math.max(x1, cx + T / 2);
       y0 = Math.min(y0, cy - T / 2); y1 = Math.max(y1, cy + T / 2);
     }
     if (!Number.isFinite(x0)) { x0 = p.ox - T / 2; x1 = p.ox + T / 2; y0 = p.oy - T / 2; y1 = p.oy + T / 2; }
-    let tx = Math.max(T + halfW + 4, Math.min(W - T - halfW - 4, (x0 + x1) / 2));
-    let ty = y0 - 14 - halfH;
-    p.below = false;
-    if (ty - halfH < T + 6) {
-      ty = y1 + 14 + halfH;
-      p.below = true;
-      if (ty + halfH > H - T - 6) {
-        // No room above or below: tuck it beside the fire on the roomier side.
-        ty = Math.max(T + halfH + 6, Math.min(H - T - halfH - 6, (y0 + y1) / 2));
-        tx = x0 - T > W - T - x1 ? x0 - 12 - halfW : x1 + 12 + halfW;
-        tx = Math.max(T + halfW + 4, Math.min(W - T - halfW - 4, tx));
+    const board = this.world?.board;
+    // Area (in tiles) of the plate rect that lands on burning tiles / blocks.
+    const cover = (cx: number, cy: number) => {
+      let fire = 0, block = 0;
+      const c0 = Math.floor((cx - hw) / T), c1 = Math.floor((cx + hw) / T), r0 = Math.floor((cy - hh) / T), r1 = Math.floor((cy + hh) / T);
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const ox = Math.max(0, Math.min(cx + hw, (c + 1) * T) - Math.max(cx - hw, c * T));
+        const oy = Math.max(0, Math.min(cy + hh, (r + 1) * T) - Math.max(cy - hh, r * T));
+        const a = (ox * oy) / (T * T);
+        if (a <= 0) continue;
+        if (burning.has(c * 64 + r)) fire += a;
+        else if (board && board[r]?.[c] !== 'floor') block += a;
+      }
+      return { fire, block };
+    };
+    // Characters (body box ~ +-22 x, -40..+16 y around their feet point).
+    const bodies: { x: number; y: number }[] = [];
+    if (this.world?.player) bodies.push(this.world.player);
+    for (const r of this.world?.rivals ?? []) bodies.push(r);
+    for (const m of this.world?.minions ?? []) if (!m.dead) bodies.push(m);
+    const hits = (cx: number, cy: number) => {
+      let n = 0;
+      for (const b of bodies) {
+        const ox = Math.max(0, Math.min(cx + hw, b.x + 22) - Math.max(cx - hw, b.x - 22));
+        const oy = Math.max(0, Math.min(cy + hh, b.y + 16) - Math.max(cy - hh, b.y - 40));
+        n += (ox * oy) / (44 * 56);
+      }
+      return n;
+    };
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    let best = { x: mx, y: y0 - hh - 8, score: Infinity, below: false };
+    for (let cy = T + hh + 4; cy <= H - T - hh - 4; cy += 12) {
+      for (let cx = T + hw + 4; cx <= W - T - hw - 4; cx += 12) {
+        // Gap between the plate and the fire's bounding box (0 when touching or overlapping).
+        const gx = Math.max(0, x0 - (cx + hw), (cx - hw) - x1), gy = Math.max(0, y0 - (cy + hh), (cy - hh) - y1);
+        const gap = Math.hypot(gx, gy);
+        if (gap > 150) continue;
+        const { fire, block } = cover(cx, cy);
+        const score = fire * 900 + hits(cx, cy) * 500 + block * 70 + gap * 0.9 + Math.hypot(cx - mx, cy - my) * 0.25 + (cy > my ? 12 : 0);
+        if (score < best.score) best = { x: cx, y: cy, score, below: cy > my };
       }
     }
-    p.tx = tx; p.ty = ty;
-    if (snap) { p.x = tx; p.y = ty; }
+    p.tx = best.x; p.ty = best.y; p.below = best.below;
+    if (snap) { p.x = p.tx; p.y = p.ty; }
   }
 
   /**
@@ -658,6 +714,19 @@ export class Effects {
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - p.vx * len, p.y - p.vy * len);
         ctx.stroke();
+      } else if (p.kind === 'streak') {
+        // Long needle: a soft wide tail under a hot thin head.
+        const len = 0.075 + 0.05 * (1 - t);
+        const a = (1 - t * t) * this.edge(p.x, p.y, 24);
+        if (a <= 0.01) continue;
+        ctx.globalAlpha = a * 0.35;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size * 2.6;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * len, p.y - p.vy * len); ctx.stroke();
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = '#fffaf0';
+        ctx.lineWidth = p.size * (1 - t * 0.4);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * len * 0.6, p.y - p.vy * len * 0.6); ctx.stroke();
       } else if (p.kind === 'ember') {
         const fl = 0.65 + 0.35 * Math.sin(this.time * 30 + p.angle * 7);
         ctx.globalAlpha = (1 - t) * fl;
@@ -769,6 +838,24 @@ export class Effects {
         ctx.beginPath(); ctx.moveTo(-w / 2, -h); ctx.lineTo(w / 2, 0); ctx.lineTo(-w / 2, h); ctx.closePath(); ctx.fill();
         break;
       }
+      case 'ore': {
+        // A lump of ore: an irregular rock with a lit facet.
+        const r = s * 0.5;
+        const pts = 7;
+        const lump = (k: number) => {
+          ctx.beginPath();
+          for (let i = 0; i < pts; i++) {
+            const a = (i / pts) * Math.PI * 2, rr = (r + k) * (0.78 + 0.22 * Math.sin(i * 2.7 + p.aspect * 9));
+            ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.85);
+          }
+          ctx.closePath();
+        };
+        lump(1.2); ctx.fill();
+        ctx.fillStyle = p.color; lump(0); ctx.fill();
+        ctx.fillStyle = 'rgba(255,214,160,0.45)';
+        ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.3, r * 0.38, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
       case 'nail': {
         const w = s;
         ctx.fillRect(-w / 2 - 0.8, -1.5, w + 1.6, 3);
@@ -821,7 +908,7 @@ export class Effects {
       const k = smoothstep(0.2, 0.6, t) * (1 - smoothstep(0.82, 1, t));
       if (k <= 0.02) continue;
       const r = p.size * (1.0 + 0.7 * t);
-      ctx.globalAlpha = k * 0.75 * this.edge(p.x, p.y, r * 0.8);
+      ctx.globalAlpha = k * 0.32 * this.edge(p.x, p.y, r * 0.8);
       ctx.drawImage(soot, p.x - r, p.y - r - t * 10, r * 2, r * 2);
     }
     ctx.save();
@@ -847,55 +934,110 @@ export class Effects {
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * The chain set piece: a slanted hex plate with a hot ember gradient and a glowing edge, a big
+   * heat-ramped count, short spark rays bursting off it; it scale-pops on every new link, then rises.
+   */
   private drawPopup(ctx: CanvasRenderingContext2D, p: Popup) {
     const t = p.age / p.life;
-    const pop = p.bump < 0.16 ? 1.32 - 0.32 * (p.bump / 0.16) + Math.sin((p.bump / 0.16) * Math.PI) * 0.1 : 1;
-    const enter = Math.min(1, p.age / 0.1);
-    const rise = Math.min(1, p.age / 0.45) * 6 + p.age * 5;
+    const b = p.bump / 0.2;
+    const pop = b < 1 ? 1 + 0.32 * (1 - b) ** 2 - Math.sin(b * Math.PI) * 0.06 : 1;
+    const enter = Math.min(1, p.age / 0.08);
+    const rise = Math.min(1, p.age / 0.45) * 8 + p.age * 7;
     const n = p.count;
-    const accent = n >= 4 ? '#ff6a3c' : n === 3 ? '#ff9a3c' : '#ffc552';
+    const heat = Math.min(1, (n - 2) / 3);
     const label = 'CHAIN', value = `×${n}`;
     ctx.save();
-    ctx.globalAlpha = (t > 0.72 ? (1 - t) / 0.28 : 1) * enter;
+    ctx.globalAlpha = (t > 0.74 ? (1 - t) / 0.26 : 1) * enter;
+    const fade = ctx.globalAlpha;
     ctx.translate(p.x, p.y - rise);
     ctx.scale(pop, pop);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     // Measure: letter-spaced caption + the count.
-    ctx.font = `800 12px ${UI_FONT}`;
-    const track = 2.2;
+    ctx.font = `800 13px ${UI_FONT}`;
+    const track = 2.4;
     const glyphs = [...label].map(ch => ctx.measureText(ch).width);
-    const capW = glyphs.reduce((a, b) => a + b, 0) + track * (glyphs.length - 1);
-    ctx.font = `800 22px ${UI_FONT}`;
+    const capW = glyphs.reduce((a, c) => a + c, 0) + track * (glyphs.length - 1);
+    const numSize = 26 + Math.round(4 * heat);
+    ctx.font = `800 ${numSize}px ${UI_FONT}`;
     const valW = ctx.measureText(value).width;
-    const w = Math.round(capW + valW + 34), h = PLATE_H, x = -w / 2, y = -h / 2;
-    // Plate: drop shadow, dark panel, accent stroke and top bar (the HUD banner language) + pointer.
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath(); ctx.roundRect(x, y + 3, w, h, 5); ctx.fill();
-    ctx.fillStyle = '#0b141bf2';
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 5); ctx.fill();
-    const tip = p.below ? y : y + h;
-    ctx.beginPath(); ctx.moveTo(-7, tip); ctx.lineTo(0, tip + (p.below ? -7 : 7)); ctx.lineTo(7, tip); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = accent; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5, 4.5); ctx.stroke();
-    ctx.fillStyle = accent;
-    ctx.beginPath(); ctx.roundRect(x, y, w, 3, [5, 5, 0, 0]); ctx.fill();
-    // Divider tick between caption and count.
-    const divX = x + 12 + capW + 8;
-    ctx.fillStyle = '#ffffff22'; ctx.fillRect(divX, y + 9, 1, h - 14);
-    // Caption.
-    ctx.font = `800 12px ${UI_FONT}`;
-    ctx.fillStyle = '#ffe0b2';
-    let cx = x + 12;
-    for (let i = 0; i < glyphs.length; i++) { ctx.fillText(label[i], cx, 2); cx += glyphs[i] + track; }
-    // Count with a dark outline in the accent color.
-    ctx.font = `800 22px ${UI_FONT}`;
+    const h = PLATE_H, nose = h * 0.42, w = Math.round(capW + valW + 30 + nose * 2);
+    const x = -w / 2, y = -h / 2;
+    // Spark rays bursting off the plate (additive), longest at the pop.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    const burst = 0.45 + 0.55 * Math.max(0, 1 - p.bump / 0.35);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.26 + Math.sin(i * 7.3) * 0.12;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      // Start on the plate's rim (an ellipse round the hex), reach out a short flickering length.
+      const r0x = w / 2 + 2, r0y = h / 2 + 2;
+      const len = (8 + 10 * (0.5 + 0.5 * Math.sin(this.time * 31 + i * 2.1))) * burst * (i % 2 ? 0.7 : 1);
+      const sx = ca * r0x, sy = sa * r0y;
+      ctx.globalAlpha = fade * (0.55 + 0.35 * burst);
+      ctx.strokeStyle = i % 3 ? '#ffc15a' : '#fff3c4';
+      ctx.lineWidth = i % 2 ? 1.6 : 2.4;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + ca * len, sy + sa * len * 0.8); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = fade;
+    // Slanted hex plate.
+    ctx.save();
+    ctx.transform(1, 0, -0.2, 1, 0, 0);
+    const hex = () => {
+      ctx.beginPath();
+      ctx.moveTo(x, 0); ctx.lineTo(x + nose, y); ctx.lineTo(x + w - nose, y); ctx.lineTo(x + w, 0);
+      ctx.lineTo(x + w - nose, y + h); ctx.lineTo(x + nose, y + h); ctx.closePath();
+    };
+    // Drop shadow, then the outer glow of the edge.
+    ctx.save(); ctx.translate(2, 4); hex(); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill(); ctx.restore();
+    hex();
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = n >= 4 ? '#ff6a2c' : '#ff8a3c';
+    ctx.globalAlpha = fade * 0.45;
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.restore();
+    // Hot ember fill: dark at the top, burning orange-red along the bottom.
+    const fill = ctx.createLinearGradient(0, y, 0, y + h);
+    fill.addColorStop(0, '#24090a');
+    fill.addColorStop(0.5, '#4a1308');
+    fill.addColorStop(0.82, n >= 4 ? '#a2280e' : '#8a3210');
+    fill.addColorStop(1, n >= 4 ? '#e0501a' : '#c8601e');
+    ctx.fillStyle = fill;
+    ctx.fill();
+    // Glowing edge: hot outer line and a thin pale inner line.
+    ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2.2; ctx.lineJoin = 'miter';
+    ctx.stroke();
+    ctx.save(); ctx.translate(0, 0); ctx.scale((w - 7) / w, (h - 7) / h); hex(); ctx.restore();
+    ctx.strokeStyle = 'rgba(255,226,170,0.35)'; ctx.lineWidth = 1;
+    ctx.stroke();
+    // Divider notch between caption and count.
+    const divX = x + nose + capW + 10;
+    ctx.fillStyle = 'rgba(255,190,110,0.5)';
+    ctx.beginPath(); ctx.moveTo(divX + 3, y + 8); ctx.lineTo(divX + 5, y + 8); ctx.lineTo(divX - 1, y + h - 8); ctx.lineTo(divX - 3, y + h - 8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // Caption (on the slant's centre line, so it sits inside the plate).
+    ctx.font = `800 13px ${UI_FONT}`;
+    ctx.fillStyle = '#ffe6c0';
+    let cx = x + nose + 2;
+    for (let i = 0; i < glyphs.length; i++) { ctx.fillText(label[i], cx, 1); cx += glyphs[i] + track; }
+    // Count: heat-ramped numeral (white-hot top -> yellow -> orange) with a dark outline.
+    ctx.font = `800 ${numSize}px ${UI_FONT}`;
+    const vx = divX + 9;
+    const ramp = ctx.createLinearGradient(0, -numSize / 2, 0, numSize / 2);
+    ramp.addColorStop(0, '#fffbe8');
+    ramp.addColorStop(0.45, '#ffd84a');
+    ramp.addColorStop(1, n >= 4 ? '#ff6a22' : '#ff9a2c');
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#04080b';
-    ctx.strokeText(value, divX + 8, 2.5);
-    ctx.fillStyle = accent;
-    ctx.fillText(value, divX + 8, 2.5);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#1a0603';
+    ctx.strokeText(value, vx, 2);
+    ctx.fillStyle = ramp;
+    ctx.fillText(value, vx, 2);
     ctx.restore();
   }
 

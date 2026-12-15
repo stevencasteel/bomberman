@@ -5,7 +5,7 @@ import type { Input } from './input';
 import { type Ctx, ARENA_W, ARENA_H, clamp01, lerp, clipPlayfield } from './render/draw';
 import {
   beginWorldFrame, observeWorld, drawFloor, drawDangerPreview, drawLethalOutline, drawBlocks, drawFlames, drawSmoke,
-  drawFlameHalos, drawFlameBloom, drawAftermath, drawDebris, drawFloorLight, drawLighting, drawVignette, drawDeathWash,
+  drawFlameBloom, drawAftermath, drawDebris, drawFloorLight, drawLighting, drawVignette,
 } from './render/world';
 import { drawActors, drawPickup, drawBossFloorWarnings, drawBossOverlays } from './render/actors';
 import { drawHud, drawFooter, drawOverlays } from './render/hud';
@@ -121,14 +121,12 @@ export function render(
   ctx.save();
   clipPlayfield(ctx);
   drawSmoke(ctx, game, 'under');
-  drawFlameHalos(ctx, game);
   drawFlames(ctx, game);
   drawFlameBloom(ctx, game);
   drawSmoke(ctx, game, 'over');
   drawDebris(ctx, game, theme);
   effects.drawGround(ctx);
   ctx.restore();
-  drawDeathWash(ctx, game, alpha);
   // Characters draw after all fire light so anyone standing in a blast stays crisp.
   drawActors(ctx, game, alpha);
   ctx.save();

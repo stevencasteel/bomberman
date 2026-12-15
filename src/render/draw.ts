@@ -171,6 +171,21 @@ export function beginLight(ctx: Ctx, slot = 0, res = 0.5): Ctx {
   return g;
 }
 
+/**
+ * Keeps only the parts of light buffer `slot` where `mask` is opaque. The mask is drawn at (x,y,w,h)
+ * in the buffer's mirrored world transform, so a cached world-space mask lines up with the scene.
+ */
+export function maskLight(slot: number, mask: CanvasImageSource, x: number, y: number, w: number, h: number) {
+  const buf = lightBuffers[slot];
+  if (!buf) return;
+  const g = buf.g;
+  g.save();
+  g.globalCompositeOperation = 'destination-in';
+  g.globalAlpha = 1;
+  g.drawImage(mask, x, y, w, h);
+  g.restore();
+}
+
 /** Adds the light buffer from `beginLight` onto ctx (respecting ctx's current clip). */
 export function endLight(ctx: Ctx, slot = 0, strength = 1) {
   const buf = lightBuffers[slot];
