@@ -16,6 +16,8 @@ export const CONFIG = {
   blastLength: 2,
   bombCapacity: 2,
   chainDelay: 0.055,
+  /** A flame-triggered bomb continues its chain combo if the previous link blew this recently. */
+  comboWindow: 0.3,
   flameLife: 0.43,
   lethalLife: 0.34,
   respawnDelay: 0.78,

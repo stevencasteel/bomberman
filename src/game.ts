@@ -1,12 +1,14 @@
 import { type Feedback, type Cue } from './feedback';
-import { BOSS, createBoss, bossBoard, updateBoss, type Boss } from './boss';
+import { BOSS, BOSS_BURSTS, createBoss, bossBoard, updateBoss, type Boss } from './boss';
 import { createRivals, dangerMap, timedRoutes, travelRival, footprint, occupied, key, RIVAL, type Rival } from './rivals';
 import { createMinions, updateMinion } from './ai';
-import { CONFIG as C, DIRECTIONS, type Direction } from './config';
+import { CONFIG as C, STAGING, DIRECTIONS, type Direction } from './config';
 import { createBoard, sweep, overlapsTile, type Body } from './collision';
 import type { Input } from './input';
-export type Bomb = { id: number; owner: number; escape: number[]; col: number; row: number; fuse: number; initialFuse?: number; kickSpeed?: number; pass: boolean; direction: Direction | null; travel: number; remote: boolean; range: number; minionEscape?: number[]; chained?: boolean; placedAt?: number };
-export type Flame = { id: number; cells: { col: number; row: number }[]; age: number };
+export type Bomb = { id: number; owner: number; escape: number[]; col: number; row: number; fuse: number; initialFuse?: number; kickSpeed?: number; pass: boolean; direction: Direction | null; travel: number; remote: boolean; range: number; minionEscape?: number[]; chained?: boolean; placedAt?: number; combo?: Combo };
+export type Flame = { id: number; cells: { col: number; row: number }[]; age: number; combo?: Combo };
+/** One chain reaction shared by its bombs and flames: links so far and when the last one blew. */
+export type Combo = { count: number; at: number };
 type PickupKind = 'bomb' | 'fire' | 'speed' | 'heart' | 'remote';
 export type Pickup = { col: number; row: number; kind: PickupKind; visible: boolean; revealedAt?: number };
 const pickupLayout = (): Pickup[] => [
@@ -24,7 +26,7 @@ export class Game {
   kickAge=1;
   private stepDistance=0;
   emit(cue:Cue,x:number,y:number,variant?:number){if(this.events.length<128)this.events.push({cue,x,y,variant});}
-  private trigger(b:Bomb){if(!b.chained){b.chained=true;const p=this.bombPosition(b);this.emit('chain',p.x,p.y);}b.fuse=Math.min(b.fuse,C.chainDelay);}
+  private trigger(b:Bomb,combo?:Combo){if(!b.chained){b.chained=true;const p=this.bombPosition(b);this.emit('chain',p.x,p.y);}if(combo&&!b.combo)b.combo=combo;b.fuse=Math.min(b.fuse,C.chainDelay);}
 
   board = createBoard();
   minions = createMinions();
@@ -99,12 +101,14 @@ export class Game {
       input.endTick(); return;
     }
     if (this.clearAge >= 0) {
-      this.clearAge += C.step;
+      const before=this.clearAge;this.clearAge += C.step;
+      // The King's death sequence: staggered bursts around the body, then the final blast at its heart.
+      if(this.stage===2&&this.boss)BOSS_BURSTS.forEach(([at,dx,dy],i)=>{if(before<at&&this.clearAge>=at)this.emit('bossBurst',this.boss!.x+dx,this.boss!.y+dy,i);});
       if(this.clearAge>=.25)for (const f of this.flames) f.age += C.step;
       this.flames = this.flames.filter(f => f.age < C.flameLife);
-      this.notice = this.stage===1 ? 'ARENA CLEAR' : 'SLICE CLEAR'; this.noticeUntil = this.time + 1;
+      this.notice = this.stage===1 ? 'ARENA CLEAR' : 'BOILER KING DEFEATED'; this.noticeUntil = this.time + 1;
       if(this.stage===1&&this.clearAge>=1.1){this.startBoss();input.clear();return;}
-      if(this.stage===2&&this.clearAge>=1.8){this.reset();input.clear();return;}
+      if(this.stage===2&&this.clearAge>=STAGING.victoryHold){this.reset();input.clear();return;}
       if (this.clearAge >= .25) { this.player.moving = false; this.sync(); input.endTick(); return; }
     }
     this.protection = Math.max(0, this.protection - C.step);
@@ -181,12 +185,12 @@ export class Game {
     if(this.boss&&this.boss.hp>0&&this.boss.invulnerability<=0){
       const b=this.boss; b.hitIds=new Set([...b.hitIds].filter(id=>this.flames.some(f=>f.id===id)));
       const hit=this.flames.find(f=>f.age<C.lethalLife&&!b.hitIds.has(f.id)&&f.cells.some(c=>overlapsTile(b.x,b.y,c.col,c.row,BOSS.radius)));
-      if(hit){b.hitIds.add(hit.id);b.hp--;this.emit(b.hp===0?'bossDefeat':'bossHit',b.x,b.y);if(b.hp===0)this.hitStop=.07;b.invulnerability=BOSS.invulnerability;if(b.hp===8||b.hp===4){b.phaseFlash=.35;this.emit('phase',b.x,b.y);}if(b.hp===0)b.state='defeated';}
+      if(hit){b.hitIds.add(hit.id);b.hp--;this.emit(b.hp===0?'bossDefeat':'bossHit',b.x,b.y);if(b.hp===0)this.hitStop=Math.max(this.hitStop,.12);b.invulnerability=BOSS.invulnerability;if(b.hp===8||b.hp===4){b.phaseFlash=.35;this.emit('phase',b.x,b.y);}if(b.hp===0)b.state='defeated';}
     }
     if(this.protection===0&&bossContact)this.die();
     if (this.protection === 0 && this.minions.some(m => !m.dead && Math.hypot(m.x-p.x,m.y-p.y) < C.radius * 2)) this.die();
     for (const flame of this.flames) if (this.clearAge < 0 && flame.age < C.lethalLife) {
-      for (const bomb of this.bombs) if (flame.cells.some(c => c.col === bomb.col && c.row === bomb.row)) this.trigger(bomb);
+      for (const bomb of this.bombs) if (flame.cells.some(c => c.col === bomb.col && c.row === bomb.row)) this.trigger(bomb, flame.combo);
       if (this.protection === 0 && flame.cells.some(c => overlapsTile(p.x, p.y, c.col, c.row))) { this.die(); break; }
     }
     if (!this.dead) this.updatePickups();
@@ -198,7 +202,7 @@ export class Game {
         this.newBest = this.bestTime === null || this.time < this.bestTime;
         if (this.newBest) this.bestTime = this.time;
       } this.bombs = []; // All remaining hazards become visual-only after the damage tick.
-      this.notice = this.stage===1?'ARENA CLEAR':'SLICE CLEAR'; this.noticeUntil = this.time + 2;
+      this.notice = this.stage===1?'ARENA CLEAR':'BOILER KING DEFEATED'; this.noticeUntil = this.time + 2;
     }
     input.endTick();
   }
@@ -207,7 +211,9 @@ export class Game {
     this.pickups=[];
     if(this.capacity<4)this.pickups.push({col:5,row:10,kind:'bomb',visible:false});
     if(this.range<5)this.pickups.push({col:9,row:10,kind:'fire',visible:false});
-    Object.assign(this.player,{x:72,y:552,moving:false});this.protection=C.protection;this.sync();this.hintStarted=this.time;this.notice='BOMB THE BOSS';this.noticeUntil=this.time+3;this.stageStartedAt=this.time;
+    // Protection outlasts the intro hold so the opening beat is never a cheap hit.
+    Object.assign(this.player,{x:72,y:552,moving:false});this.protection=Math.max(C.protection,STAGING.bossIntro+.5);this.sync();this.hintStarted=this.time;this.notice='BOMB THE BOSS';this.noticeUntil=this.time+3;this.stageStartedAt=this.time;
+    this.emit('bossIntro',this.boss.x,this.boss.y);
   }
   private updateRivals() {
     for (const r of this.rivals) {
@@ -374,7 +380,8 @@ export class Game {
         }
       }
       // Trigger against every reserved tile so a moving bomb cannot cross a live flame unnoticed.
-      if (this.flames.some(f => f.age < C.lethalLife && f.cells.some(c => c.col === b.col && c.row === b.row || b.direction && c.col === b.col + DIRECTIONS[b.direction][0] && c.row === b.row + DIRECTIONS[b.direction][1]))) this.trigger(b);
+      const hot = this.flames.find(f => f.age < C.lethalLife && f.cells.some(c => c.col === b.col && c.row === b.row || b.direction && c.col === b.col + DIRECTIONS[b.direction][0] && c.row === b.row + DIRECTIONS[b.direction][1]));
+      if (hot) this.trigger(b, hot.combo);
     }
   }
   private placeBomb() {
@@ -383,7 +390,11 @@ export class Game {
     this.bombs.push({ id: this.nextId++, owner: 0, placedAt:this.time, escape: this.rivals.filter(r=>r.hp>0&&overlapsTile(r.x,r.y,col,row)).map(r=>r.id), col, row, fuse: this.remote ? Infinity : C.bombFuse, remote: this.remote, range: this.range, pass: true, direction: null, travel: 0 }); this.placed = true;this.placementAge=0;this.emit('place',(col+.5)*48,(row+.5)*48);
   }
   private detonate(bomb: Bomb) {
-    this.emit('explode',(bomb.col+.5)*48,(bomb.row+.5)*48,bomb.id%5);
+    const x=(bomb.col+.5)*48,y=(bomb.row+.5)*48;
+    this.emit('explode',x,y,bomb.id%5);
+    // A flame-triggered bomb extends its chain if the previous link blew within the window; otherwise it starts one.
+    const combo:Combo=bomb.combo&&this.time-bomb.combo.at<=C.comboWindow?bomb.combo:{count:0,at:0};
+    combo.count++;combo.at=this.time;if(combo.count>=2)this.emit('combo',x,y,combo.count);
     this.bombs = this.bombs.filter(b => b.id !== bomb.id);
     const cells = [{ col: bomb.col, row: bomb.row }];
     for (const [dx, dy] of Object.values(DIRECTIONS)) for (let n = 1; n <= bomb.range; n++) {
@@ -396,9 +407,9 @@ export class Game {
         break;
       }
       const hit = this.bombs.find(b => occupied(b).some(c=>c.col===col&&c.row===row));
-      if (hit) { this.trigger(hit); break; }
+      if (hit) { this.trigger(hit, combo); break; }
     }
-    this.flames.push({ id: this.nextId++, cells, age: 0 });
+    this.flames.push({ id: this.nextId++, cells, age: 0, combo });
   }
   private respawn() {
     const pockets = [[1,11],[13,11],[1,1],[13,1]].filter(([col,row]) => {
