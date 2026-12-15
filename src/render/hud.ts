@@ -1,11 +1,11 @@
 import {
-  CONFIG as C, LABELS, PALETTE as P, type Direction, type Theme,
+  CONFIG as C, LABELS, PALETTE as P, STAGING, type Direction, type Theme,
 } from '../config';
 import type { Game } from '../game';
 import type { Input } from '../input';
+import type { Boss } from '../boss';
 import { BOSS } from '../boss';
-import { type Ctx, ARENA_W, ARENA_H, FOOTER_Y, box, disc, text, clamp01 } from './draw';
-import { drawPickupIcon, bossPhase } from './actors';
+import { type Ctx, ARENA_W, ARENA_H, FOOTER_Y, box, disc, poly, clamp01, lerp, TAU } from './draw';
 
 export function formatTime(seconds: number): string {
   const total = Math.max(0, seconds);
@@ -15,139 +15,1016 @@ export function formatTime(seconds: number): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// HUD, footer and overlays
+// Shared look: one banner system (dark panel, accent stroke + top bar, uppercase monospace).
 // ---------------------------------------------------------------------------------------------
 
-function drawHelmet(ctx: Ctx, x: number, y: number, filled: boolean, alarm: number) {
-  if (filled) {
-    box(ctx, x - 8, y - 7, 16, 14, P.playerShade, 6);
-    box(ctx, x - 8, y - 8, 16, 13, P.player, 5);
-    box(ctx, x - 5, y - 4, 10, 5, P.playerVisor, 2);
-    disc(ctx, x, y - 10, 2.2, P.playerTrim);
-  } else {
-    ctx.strokeStyle = alarm > 0 ? `rgba(255,90,60,${0.5 + 0.5 * alarm})` : P.hudSlot;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x - 7, y - 7, 14, 13, 5);
-    ctx.stroke();
+const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+const PANEL = '#0b141bf0';
+const INK = '#04080b';
+const ARENA_TOP = C.hud;
+const ARENA_BOTTOM = FOOTER_Y;
+const MID = ARENA_W / 2;
+const STAGE_ACCENT = { 1: '#5fd4c8', 2: '#ff8a3c' } as const;
+const PHASE_COLORS = {
+  1: { top: '#ffe7a3', mid: '#ffc552', low: '#c9832a', label: '#ffd27d' },
+  2: { top: '#ffc08a', mid: '#ff8a3c', low: '#c24e1c', label: '#ffab6b' },
+  3: { top: '#ff9b84', mid: '#ff4b33', low: '#a51f17', label: '#ff7a62' },
+} as const;
+/** Character colors shared with the in-arena designs (Stoker, valve-imp minions, rivals). */
+const COPPER = '#c9773a', COPPER_DARK = '#8e4a24', COPPER_LIGHT = '#f4bf86', LENS = '#2fd8f5', LENS_RIM = '#0a5a73';
+const BRASS = '#ffcc66', TEAL = '#22aba1';
+const MINION_ICON = ['#ff5470', '#ff4fb4'], MINION_ICON_DARK = ['#b02643', '#a3226f'];
+const RIVAL_ICON = {
+  1: { accent: '#ffb547', dark: '#c46f22', light: '#ffd38a' },
+  2: { accent: '#ad7bff', dark: '#6b45c8', light: '#d9c4ff' },
+} as const;
+const X_RED = '#ff5a4a';
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const easeIn = (t: number) => t * t * t;
+const easeOutBack = (t: number) => { const c = 1.9; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
+const span = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
+const phaseOf = (hp: number) => (hp > 8 ? 1 : hp > 4 ? 2 : 3);
+
+function setFont(ctx: Ctx, size: number, weight: number, spacing: number) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.letterSpacing = `${spacing}px`;
+}
+
+/** Letter-spaced label. Trailing spacing is compensated so centered/right text sits true. */
+function say(
+  ctx: Ctx, label: string, x: number, y: number, size: number, color: string | CanvasGradient,
+  align: CanvasTextAlign = 'left', weight = 700, spacing = 1,
+) {
+  setFont(ctx, size, weight, spacing);
+  ctx.textAlign = align;
+  ctx.fillStyle = color;
+  ctx.fillText(label, align === 'center' ? x + spacing / 2 : align === 'right' ? x + spacing : x, y);
+}
+
+function measure(ctx: Ctx, label: string, size: number, weight = 700, spacing = 1) {
+  setFont(ctx, size, weight, spacing);
+  return ctx.measureText(label).width - spacing;
+}
+
+/** Display title: drop shadow, heavy outline, gradient face. */
+function headline(
+  ctx: Ctx, label: string, x: number, y: number, size: number, face: string | CanvasGradient,
+  spacing = 2, outline = INK, outlineWidth = Math.max(3, size * 0.16),
+) {
+  setFont(ctx, size, 800, spacing);
+  ctx.textAlign = 'center';
+  const ax = x + spacing / 2;
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = '#000000a0';
+  ctx.fillText(label, ax, y + Math.max(2, size * 0.09));
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = outlineWidth;
+  ctx.strokeText(label, ax, y);
+  ctx.fillStyle = face;
+  ctx.fillText(label, ax, y);
+}
+
+/** A diagonal light sweep across an already-drawn centered headline. p runs 0 -> 1. */
+function sweep(ctx: Ctx, label: string, x: number, y: number, size: number, spacing: number, p: number, strength = 0.85) {
+  if (p <= 0 || p >= 1) return;
+  const w = measure(ctx, label, size, 800, spacing);
+  const cx = x - w / 2 - 40 + p * (w + 80);
+  const g = ctx.createLinearGradient(cx - 26, y - size, cx + 26, y);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.5, `rgba(255,255,255,${strength})`);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillText(label, x + spacing / 2, y);
+}
+
+function vgrad(ctx: Ctx, y0: number, y1: number, stops: [number, string][]) {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  for (const [o, c] of stops) g.addColorStop(o, c);
+  return g;
+}
+
+const gradients = new Map<string, CanvasGradient>();
+/** Gradients at fixed positions are built once. */
+function cachedGradient(ctx: Ctx, key: string, build: () => CanvasGradient) {
+  let g = gradients.get(key);
+  if (!g) { g = build(); gradients.set(key, g); }
+  return g;
+}
+
+/**
+ * Offscreen layers for the HUD, footer and big panels. Each repaints only when its state key changes
+ * (animations tick at 30 Hz), so a steady frame costs one drawImage instead of hundreds of small ops.
+ * Layers are sized in device pixels from the canvas transform, so the blit is 1:1 and stays crisp.
+ */
+type Layer = { canvas: HTMLCanvasElement; ctx: Ctx; key: string; scale: number };
+const layers = new Map<string, Layer>();
+function cachedLayer(
+  main: Ctx, name: string, x: number, y: number, w: number, h: number, key: string, paint: (c: Ctx) => void,
+  blitX = x, blitY = y,
+) {
+  const m = main.getTransform();
+  const scale = Math.abs(m.a) || 1;
+  const pw = Math.ceil(w * scale), ph = Math.ceil(h * scale);
+  let layer = layers.get(name);
+  if (!layer || layer.scale !== scale || layer.canvas.width !== pw || layer.canvas.height !== ph) {
+    const canvas = document.createElement('canvas');
+    canvas.width = pw;
+    canvas.height = ph;
+    layer = { canvas, ctx: canvas.getContext('2d')!, key: '', scale };
+    layers.set(name, layer);
+    gradients.clear();
   }
+  if (layer.key !== key) {
+    layer.key = key;
+    const c = layer.ctx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, pw, ph);
+    c.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
+    c.save();
+    paint(c);
+    c.restore();
+    c.letterSpacing = '0px';
+  }
+  // Snap the blit to whole device pixels so cached text stays as crisp as direct drawing.
+  const dx = (Math.round(blitX * scale + m.e) - m.e) / scale;
+  const dy = (Math.round(blitY * scale + m.f) - m.f) / scale;
+  main.drawImage(layer.canvas, dx, dy, pw / scale, ph / scale);
+}
+
+function strokeRound(ctx: Ctx, x: number, y: number, w: number, h: number, r: number | number[], color: string, width: number) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.stroke();
+}
+
+/** The shared banner: #0b141b ~94%, 1.5px inner accent stroke, 3px accent top bar, radius 6. */
+function banner(ctx: Ctx, x: number, y: number, w: number, h: number, accent: string, radius: number | number[] = 6, bar = true) {
+  box(ctx, x, y + 4, w, h, '#00000070', radius);
+  box(ctx, x, y, w, h, PANEL, radius);
+  const r = typeof radius === 'number' ? Math.max(0, radius - 0.75) : radius.map(v => Math.max(0, v - 0.75));
+  strokeRound(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r, accent, 1.5);
+  if (bar) {
+    const top = typeof radius === 'number' ? [radius, radius, 0, 0] : [radius[0], radius[1], 0, 0];
+    box(ctx, x, y, w, 3, accent, top);
+  }
+}
+
+/** Inset gauge well used by HUD groups and readouts. */
+function well(ctx: Ctx, x: number, y: number, w: number, h: number, r = 5) {
+  box(ctx, x, y, w, h, '#050a0e', r);
+  box(ctx, x + 1, y + 1, w - 2, 2, '#00000088', [r, r, 0, 0]);
+  strokeRound(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r, '#1d2c35', 1);
+}
+
+function sparkle(ctx: Ctx, x: number, y: number, r: number, color: string) {
+  poly(ctx, [x, y - r, x + r * 0.28, y - r * 0.28, x + r, y, x + r * 0.28, y + r * 0.28, x, y + r, x - r * 0.28, y + r * 0.28, x - r, y, x - r * 0.28, y - r * 0.28], color);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Icons (procedural, shared by HUD groups)
+// ---------------------------------------------------------------------------------------------
+
+/** Simplified Stoker head: copper boiler dome, one cyan porthole lens, chimney nub with pilot flame. */
+function stokerHead(ctx: Ctx, x: number, y: number, state: 'full' | 'empty' | 'lost', time: number, alarm = 0) {
+  if (state === 'empty') {
+    box(ctx, x - 9, y - 6, 18, 15, '#0f1a21', 6);
+    box(ctx, x + 2.5, y - 10, 5, 5, '#0f1a21', 1.5);
+    strokeRound(ctx, x - 8.5, y - 5.5, 17, 14, 5.5, alarm > 0 ? `rgba(255,90,74,${0.45 + 0.55 * alarm})` : '#2a3c47', 1.5);
+    disc(ctx, x - 1, y + 1.5, 3.2, '#16242c');
+    return;
+  }
+  const lost = state === 'lost';
+  // Outline silhouette.
+  box(ctx, x - 10, y - 7, 20, 17, INK, 7);
+  box(ctx, x + 1.5, y - 11.5, 7, 6, INK, 2);
+  // Chimney nub + pilot flame.
+  box(ctx, x + 2.75, y - 10.25, 4.5, 4.5, '#4a3a33', 1);
+  if (!lost) {
+    const f = 0.85 + 0.15 * Math.sin(time * 19 + x * 0.3);
+    poly(ctx, [x + 5, y - 10 - 6 * f, x + 7.4, y - 11, x + 5, y - 9.6, x + 2.6, y - 11], '#ffae4a');
+    poly(ctx, [x + 5, y - 10 - 3.8 * f, x + 6.3, y - 10.8, x + 5, y - 9.9, x + 3.7, y - 10.8], '#6fd2ff');
+  }
+  // Boiler dome.
+  box(ctx, x - 8.5, y - 5.5, 17, 14, lost ? '#5a6a72' : COPPER, 5.5);
+  box(ctx, x - 8.5, y + 3, 17, 5.5, lost ? '#3b474e' : COPPER_DARK, [0, 0, 5.5, 5.5]);
+  box(ctx, x - 6.5, y - 4.5, 8, 2, lost ? '#8b9aa1' : COPPER_LIGHT, 1);
+  // Teal collar.
+  box(ctx, x - 5.5, y + 7, 11, 2.5, lost ? '#2c4048' : TEAL, 1.2);
+  // Porthole lens: brass ring, dark rim, glowing cyan.
+  disc(ctx, x, y + 1, 5.1, INK);
+  disc(ctx, x, y + 1, 4.3, lost ? '#7c8a90' : BRASS);
+  disc(ctx, x, y + 1, 3.3, lost ? '#1b262c' : LENS_RIM);
+  disc(ctx, x + 0.2, y + 1.2, 2.6, lost ? '#1b262c' : LENS);
+  if (!lost) disc(ctx, x - 1.1, y - 0.1, 1, '#ffffff');
+}
+
+/** Valve-imp head: coral/magenta soot gremlin with a brass valve-wheel crest and one big eye. */
+function minionIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
+  const body = alive ? MINION_ICON[i % 2] : '#3a4a53';
+  const dark = alive ? MINION_ICON_DARK[i % 2] : '#2a363d';
+  const bob = alive ? Math.sin(time * 6 + i * 1.7) * 0.8 : 0;
+  y += bob;
+  // Valve stem + wheel.
+  box(ctx, x - 1.5, y - 9, 3, 4, INK, 1);
+  disc(ctx, x, y - 10, 3.8, INK);
+  ctx.strokeStyle = alive ? BRASS : '#4a5a63';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(x, y - 10, 2.5, 0, TAU);
+  const a = alive ? time * 4 + i : 0;
+  ctx.moveTo(x + Math.cos(a) * 2.5, y - 10 + Math.sin(a) * 2.5);
+  ctx.lineTo(x - Math.cos(a) * 2.5, y - 10 - Math.sin(a) * 2.5);
+  ctx.stroke();
+  // Body.
+  box(ctx, x - 8.5, y - 6.5, 17, 15, INK, [8, 8, 6, 6]);
+  box(ctx, x - 7.2, y - 5.2, 14.4, 12.4, body, [7, 7, 5, 5]);
+  box(ctx, x - 7.2, y + 3, 14.4, 4.2, dark, [0, 0, 5, 5]);
+  if (alive) {
+    disc(ctx, x, y - 0.5, 3.6, INK);
+    disc(ctx, x, y - 0.5, 2.9, '#fff4cf');
+    disc(ctx, x + 0.5, y - 0.2, 1.5, '#1a0a10');
+    poly(ctx, [x - 4.5, y - 5, x + 4.5, y - 5, x + 3.5, y - 3.2, x - 3.5, y - 3.2], dark);
+    poly(ctx, [x - 2.5, y + 3.6, x - 1.2, y + 5.6, x, y + 3.6], '#ffeccc');
+    poly(ctx, [x, y + 3.6, x + 1.2, y + 5.6, x + 2.5, y + 3.6], '#ffeccc');
+  } else {
+    disc(ctx, x, y - 0.5, 2.6, '#222e35');
+  }
+}
+
+/** Rival heads: A is the amber welder (mask + glowing slit + swept fin), B the violet hood (horns, twin eyes). */
+function rivalIcon(ctx: Ctx, x: number, y: number, id: number, alive: boolean) {
+  const look = RIVAL_ICON[id === 1 ? 1 : 2];
+  const body = alive ? look.accent : '#3a4a53';
+  const dark = alive ? look.dark : '#2a363d';
+  const light = alive ? look.light : '#4a5a63';
+  if (id === 1) {
+    poly(ctx, [x - 1, y - 7, x + 1, y - 14.5, x + 8, y - 12, x + 5.5, y - 7], INK);
+    poly(ctx, [x + 0.6, y - 8, x + 1.8, y - 12.6, x + 6.2, y - 11, x + 4.4, y - 8], light);
+    const mask = [x - 8, y - 8, x + 8, y - 8, x + 10, y, x + 6, y + 8, x - 6, y + 8, x - 10, y];
+    poly(ctx, mask.map((v, k) => (k % 2 ? y + (v - y) * 1.16 : x + (v - x) * 1.16)), INK);
+    poly(ctx, mask, body);
+    poly(ctx, [x - 9.4, y + 1.5, x + 9.4, y + 1.5, x + 6, y + 8, x - 6, y + 8], dark);
+    box(ctx, x - 7, y - 3.2, 14, 4.6, alive ? '#1a1006' : '#141d22', 1.5);
+    if (alive) box(ctx, x - 5.4, y - 1.8, 10.8, 1.8, '#fff2a6', 0.9);
+  } else {
+    ctx.lineJoin = 'round';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(x + s * 5, y - 6);
+      ctx.quadraticCurveTo(x + s * 13.5, y - 6.5, x + s * 12.5, y - 15);
+      ctx.quadraticCurveTo(x + s * 9.5, y - 10, x + s * 2, y - 9);
+      ctx.closePath();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.fillStyle = alive ? '#5b3fa8' : '#2f3d45';
+      ctx.fill();
+    }
+    disc(ctx, x - 12, y - 14, 1.4, light);
+    disc(ctx, x + 12, y - 14, 1.4, light);
+    const cowl = [x - 9, y + 8, x - 10, y - 1, x - 6, y - 8, x, y - 11, x + 6, y - 8, x + 10, y - 1, x + 9, y + 8];
+    poly(ctx, cowl.map((v, k) => (k % 2 ? y + (v - y) * 1.15 : x + (v - x) * 1.15)), INK);
+    poly(ctx, cowl, body);
+    poly(ctx, [x + 3, y - 9, x + 6, y - 8, x + 10, y - 1, x + 9, y + 8, x + 5, y + 8], dark);
+    disc(ctx, x, y + 1.5, 5.6, alive ? '#120a20' : '#141d22');
+    if (alive) {
+      poly(ctx, [x - 4.6, y, x - 1.2, y + 1.4, x - 1.6, y + 2.4, x - 4.6, y + 1.2], '#ffd6ff');
+      poly(ctx, [x + 4.6, y, x + 1.2, y + 1.4, x + 1.6, y + 2.4, x + 4.6, y + 1.2], '#ffd6ff');
+    }
+  }
+}
+
+function crossOut(ctx: Ctx, x: number, y: number, r: number) {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r);
+  ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r);
+  ctx.stroke();
+  ctx.strokeStyle = X_RED;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+}
+
+function bombGlyph(ctx: Ctx, x: number, y: number, lit: boolean, time: number) {
+  disc(ctx, x - 0.5, y + 1.5, 7.3, INK);
+  disc(ctx, x - 0.5, y + 1.5, 6, lit ? '#24394a' : '#1a262e');
+  box(ctx, x - 6.5, y + 0.2, 12, 2.6, lit ? '#27b8b8' : '#24373f', 0.5);
+  disc(ctx, x - 3, y - 1.3, 1.6, lit ? '#d7eef2' : '#3b4e57');
+  box(ctx, x + 1.5, y - 7, 4, 3.5, INK, 1);
+  ctx.strokeStyle = lit ? '#ffbc69' : '#4b5b63';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + 3.5, y - 6.5);
+  ctx.quadraticCurveTo(x + 5.5, y - 10, x + 7.5, y - 9.5);
+  ctx.stroke();
+  if (lit) sparkle(ctx, x + 7.8, y - 9.8, 2.6 + Math.sin(time * 24) * 0.6, '#fff3b0');
+}
+
+function flameGlyph(ctx: Ctx, x: number, y: number, time: number) {
+  const f = 1 + Math.sin(time * 13) * 0.05;
+  ctx.fillStyle = INK;
+  flamePath(ctx, x, y, 1.25 * f); ctx.fill();
+  ctx.fillStyle = '#ff7a32';
+  flamePath(ctx, x, y, 1.0 * f); ctx.fill();
+  ctx.fillStyle = '#ffc04a';
+  flamePath(ctx, x, y + 2.2, 0.62); ctx.fill();
+  ctx.fillStyle = '#fff4c4';
+  flamePath(ctx, x, y + 3.6, 0.32); ctx.fill();
+}
+
+function flamePath(ctx: Ctx, x: number, y: number, s: number) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - 9 * s);
+  ctx.quadraticCurveTo(x + 8 * s, y - 1 * s, x + 5.5 * s, y + 4.5 * s);
+  ctx.quadraticCurveTo(x, y + 9.5 * s, x - 5.5 * s, y + 4.5 * s);
+  ctx.quadraticCurveTo(x - 8 * s, y - 1 * s, x, y - 9 * s);
+  ctx.closePath();
+}
+
+function speedGlyph(ctx: Ctx, x: number, y: number) {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [w, c] of [[5, INK], [2.6, '#f2ef7a']] as const) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    for (const off of [-3.5, 3]) {
+      ctx.beginPath();
+      ctx.moveTo(x + off - 3, y - 6);
+      ctx.lineTo(x + off + 3, y);
+      ctx.lineTo(x + off - 3, y + 6);
+      ctx.stroke();
+    }
+  }
+}
+
+function remoteGlyph(ctx: Ctx, x: number, y: number, lit: boolean, time: number) {
+  const body = lit ? '#9ef0c4' : '#2a3b44';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 3, y - 3); ctx.lineTo(x + 5, y - 9); ctx.stroke();
+  ctx.strokeStyle = lit ? '#cfe7dc' : '#3c4f58';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  disc(ctx, x + 5, y - 9.5, 2, lit ? (Math.sin(time * 9) > 0 ? '#ff6a4a' : '#ffd2a0') : '#3c4f58');
+  box(ctx, x - 6.5, y - 4.5, 13, 12, INK, 3);
+  box(ctx, x - 5.3, y - 3.3, 10.6, 9.6, body, 2.2);
+  disc(ctx, x, y + 1.5, 2.6, lit ? '#e8553c' : '#1b272e');
+}
+
+function crownGlyph(ctx: Ctx, x: number, y: number, color: string) {
+  poly(ctx, [x - 8, y + 4, x - 8.5, y - 5, x - 4, y - 1, x, y - 7.5, x + 4, y - 1, x + 8.5, y - 5, x + 8, y + 4], INK);
+  poly(ctx, [x - 6.5, y + 2.8, x - 6.8, y - 2.6, x - 3.6, y + 0.4, x, y - 5, x + 3.6, y + 0.4, x + 6.8, y - 2.6, x + 6.5, y + 2.8], color);
+  disc(ctx, x, y + 0.8, 1.2, '#ff5a4a');
+}
+
+function arrowGlyph(ctx: Ctx, cx: number, cy: number, dir: Direction, s: number, color: string) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate({ right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir]);
+  poly(ctx, [s * 0.62, 0, -s * 0.02, -s * 0.52, -s * 0.02, -s * 0.18, -s * 0.6, -s * 0.18, -s * 0.6, s * 0.18, -s * 0.02, s * 0.18, -s * 0.02, s * 0.52], color);
+  ctx.restore();
+}
+
+/** Polished keycap: drop shadow, darker rim, lit face, top highlight; pressed caps sink. */
+function keycap(
+  ctx: Ctx, x: number, y: number, w: number, h: number, lit: boolean,
+  glyph: string | Direction, size = 13,
+) {
+  const sink = lit ? 1.5 : 0;
+  box(ctx, x, y + 2.5, w, h, '#020507', 4);
+  box(ctx, x, y + sink, w, h, lit ? '#2b9c8f' : '#18262e', 4);
+  box(ctx, x + 1, y + sink + 0.5, w - 2, h - 3, lit ? '#96f0da' : '#30454f', 3.5);
+  box(ctx, x + 3, y + sink + 1.5, w - 6, 1.5, lit ? '#e8fff9' : '#4c6670', 1);
+  const cx = x + w / 2, cy = y + sink + (h - 3) / 2 + 0.5;
+  const ink = lit ? '#0c2a2c' : '#e6f1f4';
+  if (glyph === 'up' || glyph === 'down' || glyph === 'left' || glyph === 'right') arrowGlyph(ctx, cx, cy, glyph, Math.min(w, h) * 0.62, ink);
+  else say(ctx, glyph, cx, cy + size * 0.36, size, ink, 'center', 800, 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Top HUD band
+// ---------------------------------------------------------------------------------------------
+
+let pageStage = '';
+/** Lets the page backdrop (style.css) follow the stage: cool steel, then furnace glow. */
+function syncPageFrame(ctx: Ctx, stage: number) {
+  const s = String(stage);
+  if (s === pageStage) return;
+  pageStage = s;
+  const canvas = ctx.canvas as HTMLCanvasElement;
+  if (canvas && 'dataset' in canvas) canvas.dataset.stage = s;
+}
+
+function bandBackground(ctx: Ctx, y: number, top: boolean, stage: 1 | 2, heat = 0) {
+  const accent = STAGE_ACCENT[stage];
+  ctx.fillStyle = cachedGradient(ctx, `band${y}`, () => vgrad(ctx, y, y + C.hud, top
+    ? [[0, '#14222b'], [0.55, '#0d171e'], [1, '#0a1218']]
+    : [[0, '#0a1218'], [0.45, '#0d171e'], [1, '#111e26']]));
+  ctx.fillRect(0, y, C.size, C.hud);
+  if (heat > 0) {
+    // Furnace heat bleeding into the band from the arena side.
+    const edge = top ? y + C.hud : y;
+    ctx.globalAlpha = heat;
+    ctx.fillStyle = cachedGradient(ctx, `heat${y}`, () => vgrad(ctx, top ? edge - 22 : edge, top ? edge : edge + 22, top
+      ? [[0, 'rgba(255,96,36,0)'], [1, 'rgba(255,96,36,0.16)']]
+      : [[0, 'rgba(255,96,36,0.16)'], [1, 'rgba(255,96,36,0)']]));
+    ctx.fillRect(0, top ? edge - 22 : edge, C.size, 22);
+    ctx.globalAlpha = 1;
+  }
+  // Fine machined grain.
+  ctx.fillStyle = '#ffffff06';
+  for (let gx = 0; gx < C.size; gx += 6) ctx.fillRect(gx, y + (top ? 3 : 4), 1, C.hud - 8);
+  // Edge trim toward the arena.
+  const edge = top ? y + C.hud - 3 : y;
+  box(ctx, 0, edge, C.size, 3, '#05090c');
+  box(ctx, 0, top ? edge + 1 : edge + 1, C.size, 1.5, accent);
+  // Rivets in the corners.
+  for (const rx of [6, C.size - 6]) for (const ry of top ? [8, 38] : [12, 41]) {
+    disc(ctx, rx, y + ry, 2.2, '#04080b');
+    disc(ctx, rx - 0.3, y + ry - 0.3, 1.5, '#3a4b53');
+  }
+}
+
+/** Stage 2 runs hotter as the King loses pressure phases. */
+function furnaceHeat(game: Game) {
+  if (game.stage !== 2 || !game.boss) return 0;
+  const phase = phaseOf(Math.max(1, game.boss.hp));
+  const flicker = 0.08 * Math.sin(game.time * (phase === 3 ? 9 : 3));
+  return clamp01(0.45 + (phase - 1) * 0.25 + flicker);
+}
+
+function stageBadge(ctx: Ctx, x: number, y: number, stage: 1 | 2, theme: Theme) {
+  const accent = STAGE_ACCENT[stage];
+  const pts: number[] = [];
+  for (let i = 0; i < 6; i++) { const a = TAU * i / 6 + TAU / 12; pts.push(x + Math.cos(a) * 16.5, y + Math.sin(a) * 16.5); }
+  poly(ctx, pts, INK);
+  const inner: number[] = [];
+  for (let i = 0; i < 6; i++) { const a = TAU * i / 6 + TAU / 12; inner.push(x + Math.cos(a) * 14.5, y + Math.sin(a) * 14.5); }
+  poly(ctx, inner, accent);
+  const core: number[] = [];
+  for (let i = 0; i < 6; i++) { const a = TAU * i / 6 + TAU / 12; core.push(x + Math.cos(a) * 12.5, y + Math.sin(a) * 12.5); }
+  poly(ctx, core, '#0c171e');
+  say(ctx, stage === 1 ? '01' : '02', x, y + 5, 14, theme.title, 'center', 800, 0);
+}
+
+function enemiesGroup(ctx: Ctx, game: Game, x: number, w: number) {
+  const alive = game.minions.filter(m => !m.dead).length + game.rivals.filter(r => r.hp > 0).length;
+  say(ctx, 'ENEMIES', x, 16, 10, '#8fa9ae', 'left', 700, 2);
+  say(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x + w, 16, 11, alive === 0 ? P.notice : '#e3eeea', 'right', 800, 1);
+  let ix = x + 9;
+  game.minions.forEach((m, i) => {
+    minionIcon(ctx, ix, 33, !m.dead, game.time, i);
+    if (m.dead) crossOut(ctx, ix, 33, 5);
+    ix += 22;
+  });
+  box(ctx, ix - 5, 23, 1, 20, '#24353f');
+  ix += 12;
+  for (const r of game.rivals) {
+    const alive = r.hp > 0;
+    const hurt = alive && r.invulnerability > 0 && Math.sin(game.time * 40) > 0;
+    rivalIcon(ctx, ix, 33, r.id, alive);
+    if (hurt) strokeRound(ctx, ix - 12, 21, 24, 23, 6, RIVAL_ICON[r.id === 1 ? 1 : 2].accent, 2);
+    if (!alive) crossOut(ctx, ix, 33, 6);
+    ix += 31;
+  }
+}
+
+function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number) {
+  const stageAge = game.time - game.stageStartedAt;
+  const intro = game.clearAge < 0 && stageAge < STAGING.bossIntro;
+  const phase = phaseOf(Math.max(1, b.hp));
+  const colors = PHASE_COLORS[phase];
+  crownGlyph(ctx, x + 8, 13, P.bossCrown);
+  say(ctx, 'BOILER KING', x + 21, 17, 12, '#ffe2b0', 'left', 800, 1.5);
+  let status: string, statusColor: string;
+  if (b.hp <= 0) { status = 'DEFEATED'; statusColor = P.gold; }
+  else if (intro) { status = 'POWERING UP'; statusColor = '#ffab6b'; }
+  else { status = `PHASE ${phase}/3`; statusColor = colors.label; }
+  say(ctx, status, x + w, 17, 11, statusColor, 'right', 800, 1);
+
+  // Segmented bar: 12 slanted cells, thresholds notched between phases.
+  const n = BOSS.hp, gap = 2, h = 13, y = 25, skew = 3;
+  const cell = (w - skew - gap * (n - 1)) / n;
+  const pulse = phase === 3 && b.hp > 0 && !intro ? 0.5 + 0.5 * Math.sin(game.time * 11) : 0;
+  well(ctx, x - 3, y - 3, w + 6, h + 6, 4);
+  if (pulse > 0) {
+    ctx.globalAlpha = 0.35 + 0.45 * pulse;
+    strokeRound(ctx, x - 3.5, y - 3.5, w + 7, h + 7, 4.5, colors.mid, 1.5);
+    ctx.globalAlpha = 1;
+  }
+  const fill = intro ? clamp01((stageAge - 0.15) / 0.8) * n : b.hp;
+  const face = cachedGradient(ctx, `boss${phase}`, () => vgrad(ctx, y, y + h, [[0, colors.top], [0.45, colors.mid], [1, colors.low]]));
+  for (let i = 0; i < n; i++) {
+    const sx = x + i * (cell + gap);
+    const pts = [sx + skew, y, sx + cell + skew, y, sx + cell, y + h, sx, y + h];
+    const lit = i < Math.floor(fill);
+    if (lit) {
+      ctx.fillStyle = face;
+      ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      for (let k = 2; k < pts.length; k += 2) ctx.lineTo(pts[k], pts[k + 1]);
+      ctx.closePath();
+      ctx.fill();
+      poly(ctx, [sx + skew, y, sx + cell + skew, y, sx + cell + skew * 0.85, y + 2, sx + skew * 0.85, y + 2], '#ffffff66');
+      if (pulse > 0) { ctx.globalAlpha = 0.25 * pulse; poly(ctx, pts, '#fff2d0'); ctx.globalAlpha = 1; }
+    } else {
+      poly(ctx, pts, '#151f26');
+      poly(ctx, [sx + skew, y, sx + cell + skew, y, sx + cell + skew * 0.85, y + 2, sx + skew * 0.85, y + 2], '#1e2b33');
+    }
+    // Leading cell during the intro fill flashes in.
+    if (intro && i === Math.floor(fill) && fill < n) {
+      ctx.globalAlpha = fill - Math.floor(fill);
+      poly(ctx, pts, '#fff6dc');
+      ctx.globalAlpha = 1;
+    }
+  }
+  // Just-lost cell: white flash fading over the boss's hit window.
+  if (b.invulnerability > 0 && b.hp > 0 && b.hp < n && !intro) {
+    const k = clamp01(b.invulnerability / BOSS.invulnerability);
+    const sx = x + b.hp * (cell + gap);
+    ctx.globalAlpha = k;
+    poly(ctx, [sx + skew, y - 2 * k, sx + cell + skew, y - 2 * k, sx + cell, y + h + 2 * k, sx, y + h + 2 * k], '#ffffff');
+    ctx.globalAlpha = 1;
+  }
+  // Final blow: the whole frame flashes and the bar cracks.
+  if (b.hp <= 0 && game.clearAge >= 0) {
+    const k = 1 - span(game.clearAge, 0, 0.6);
+    if (k > 0) { ctx.globalAlpha = k; strokeRound(ctx, x - 3, y - 3, w + 6, h + 6, 4, '#fff2c8', 2); ctx.globalAlpha = 1; }
+  }
+  // Phase thresholds (between hp 4|5 and 8|9).
+  for (const t of [4, 8]) {
+    const tx = x + t * (cell + gap) - gap / 2 + skew / 2;
+    box(ctx, tx - 1, y - 5, 2, h + 10, '#05090c');
+    box(ctx, tx - 0.5, y - 5, 1, 3, '#ffe2b0');
+    box(ctx, tx - 0.5, y + h + 2, 1, 3, '#ffe2b0');
+  }
+}
+
+/** Pickup currently being announced, so its loadout slot can flare in sync with the toast. */
+function noticeFlare(game: Game, kind: string) {
+  const text = { bomb: 'BOMB CAPACITY UP', fire: 'FLAME RANGE UP', speed: 'SPEED UP', remote: 'REMOTE READY · C DETONATES', heart: 'LIFE RESTORED' }[kind];
+  if (game.notice !== text || game.time >= game.noticeUntil) return 0;
+  const age = game.time - (game.noticeUntil - 2);
+  return clamp01(1 - age / 1.2);
+}
+
+function loadoutSlot(ctx: Ctx, x: number, w: number, flare: number, accent: string) {
+  well(ctx, x, 11, w, 28, 5);
+  if (flare > 0) {
+    ctx.globalAlpha = flare;
+    strokeRound(ctx, x + 0.75, 11.75, w - 1.5, 26.5, 5, accent, 1.5);
+    box(ctx, x + 2, 13, w - 4, 24, `${accent}26`, 4);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** Everything the HUD band shows, so its layer repaints exactly when something visible changes. */
+function hudKey(game: Game) {
+  const parts: (string | number | boolean)[] = [
+    game.stage, Math.floor(game.time * 30), game.lives, game.dead, game.capacity, game.range, game.speed, game.remote,
+    game.bombs.filter(b => b.owner === 0).length, game.notice, game.time < game.noticeUntil, game.clearAge >= 0,
+  ];
+  for (const m of game.minions) parts.push(m.dead ? 0 : 1);
+  for (const r of game.rivals) parts.push(r.hp, r.invulnerability > 0);
+  if (game.boss) parts.push(game.boss.hp, game.boss.invulnerability > 0);
+  return parts.join('|');
 }
 
 export function drawHud(ctx: Ctx, game: Game, theme: Theme) {
-  box(ctx, 0, 0, C.size, C.hud, P.hud);
-  box(ctx, 0, C.hud - 2, C.size, 2, theme.accent);
-  const boss = game.stage === 2;
-  text(ctx, boss ? 'BOILER KING' : 'BOILERWORKS', 18, 24, 17, theme.title);
-  text(ctx, boss ? '02 / THE FURNACE' : '01 / CLEAR THE FLOOR', 19, 38, 9, theme.subtitle);
+  syncPageFrame(ctx, game.stage);
+  ctx.save();
+  // Soft shadow the HUD casts onto the arena.
+  ctx.fillStyle = cachedGradient(ctx, 'hudShadow', () => vgrad(ctx, ARENA_TOP, ARENA_TOP + 12, [[0, 'rgba(0,0,0,0.5)'], [1, 'rgba(0,0,0,0)']]));
+  ctx.fillRect(0, ARENA_TOP, ARENA_W, 12);
+  cachedLayer(ctx, 'hud', 0, 0, C.size, C.hud, hudKey(game), c => paintHud(c, game, theme));
+  ctx.restore();
+  ctx.letterSpacing = '0px';
+}
 
-  if (game.boss) {
-    const b = game.boss;
-    const phase = bossPhase(b);
-    text(ctx, 'PRESSURE', 268, 21, 9, theme.subtitle);
-    for (let i = 0; i < BOSS.hp; i++) {
-      const x = 268 + i * 15;
-      box(ctx, x, 26, 13, 12, P.hudSlot, 3);
-      if (i < b.hp) box(ctx, x + 1, 27, 11, 10, phase === 3 ? P.bossFurnaceHot : phase === 2 ? P.bossFurnace : P.bossCrown, 2);
-    }
-  } else {
-    const minions = game.minions.filter(m => !m.dead).length;
-    const rivals = game.rivals.filter(r => r.hp > 0).length;
-    text(ctx, 'ENEMIES', 268, 21, 9, theme.subtitle);
-    for (let i = 0; i < game.minions.length; i++) {
-      disc(ctx, 274 + i * 16, 32, 5.5, P.hudSlot);
-      if (i < minions) disc(ctx, 274 + i * 16, 32, 4.5, P.minionA);
-    }
-    for (let i = 0; i < game.rivals.length; i++) {
-      const alive = i < rivals;
-      const x = 274 + (game.minions.length + i) * 16 + 4;
-      box(ctx, x - 6, 26, 12, 12, P.hudSlot, 4);
-      if (alive) box(ctx, x - 5, 27, 10, 10, i === 0 ? P.rivalA : P.rivalB, 3);
-    }
+function paintHud(ctx: Ctx, game: Game, theme: Theme) {
+  bandBackground(ctx, 0, true, game.stage, furnaceHeat(game));
+
+  // Left: stage badge, place name and the one-line goal.
+  stageBadge(ctx, 29, 23, game.stage, theme);
+  const boss = game.stage === 2;
+  const name = boss ? 'THE FURNACE' : 'BOILERWORKS';
+  say(ctx, name, 53, 23.5, 17, '#000000aa', 'left', 800, 1.5);
+  say(ctx, name, 53, 22, 17, cachedGradient(ctx, `title${game.stage}`, () => vgrad(ctx, 10, 23, boss
+    ? [[0, '#fff6ea'], [0.55, theme.title], [1, '#ffc79a']]
+    : [[0, '#ffffff'], [0.55, theme.title], [1, '#a9d6d8']])), 'left', 800, 1.5);
+  say(ctx, boss ? 'BOMB THE BOSS' : 'CLEAR THE FLOOR', 54, 38, 11, STAGE_ACCENT[game.stage], 'left', 700, 1.5);
+
+  // Middle: enemy roster or the boss health bar.
+  if (game.boss) bossGroup(ctx, game, game.boss, 196, 232);
+  else enemiesGroup(ctx, game, 196, 232);
+
+  // Right: lives as Stoker heads.
+  const alarm = game.dead && game.lives === 0 ? 0.5 + 0.5 * Math.sin(game.time * 22) : 0;
+  well(ctx, 438, 8, 76, 32, 6);
+  for (let i = 0; i < 3; i++) {
+    const state = i < game.lives ? 'full' : game.dead && i === game.lives ? 'lost' : 'empty';
+    stokerHead(ctx, 455 + i * 21, 25, state, game.time + i * 0.37, alarm);
   }
 
-  const alarm = game.dead && game.lives === 0 ? 0.5 + 0.5 * Math.sin(game.time * 22) : 0;
-  for (let i = 0; i < 3; i++) drawHelmet(ctx, 498 + i * 21, 26, i < game.lives, alarm);
+  // Loadout: bombs ready / capacity, flame range, speed level, remote.
+  const ready = game.capacity - game.bombs.filter(b => b.owner === 0).length;
+  const sw = 46, sx = 520;
+  loadoutSlot(ctx, sx, sw, noticeFlare(game, 'bomb'), P.pickupBomb);
+  bombGlyph(ctx, sx + 12, 25, ready > 0, game.time);
+  say(ctx, `${Math.max(0, ready)}/${game.capacity}`, sx + 22, 30, 13, ready > 0 ? '#eef6f2' : P.alert, 'left', 800, 0);
 
-  const available = game.capacity - game.bombs.filter(b => b.owner === 0).length;
-  drawPickupIcon(ctx, 'bomb', 576, 24, P.pickupBomb, 0.75);
-  text(ctx, `${available}/${game.capacity}`, 588, 29, 12, P.text);
-  drawPickupIcon(ctx, game.remote ? 'remote' : 'fire', 640, 24, game.remote ? P.pickupRemote : P.pickupFire, 0.75);
-  text(ctx, game.remote ? `${game.range}·C` : `${game.range}`, 652, 29, 12, P.text);
+  const fx = sx + sw + 3;
+  loadoutSlot(ctx, fx, sw, noticeFlare(game, 'fire'), P.pickupFire);
+  flameGlyph(ctx, fx + 12, 25, game.time);
+  say(ctx, String(game.range), fx + 24, 30, 13, '#eef6f2', 'left', 800, 0);
+
+  const px = fx + sw + 3;
+  loadoutSlot(ctx, px, sw, noticeFlare(game, 'speed'), P.pickupSpeed);
+  speedGlyph(ctx, px + 12, 25);
+  const level = Math.max(1, Math.min(4, Math.round((game.speed - C.speed) / 12) + 1));
+  for (let i = 0; i < 4; i++) {
+    const bh = 5 + i * 3;
+    box(ctx, px + 24 + i * 5, 33 - bh, 3.5, bh, i < level ? '#f2ef7a' : '#1f2c33', 1);
+  }
+
+  const rx = px + sw + 3;
+  const remoteW = C.size - 8 - rx;
+  loadoutSlot(ctx, rx, remoteW, noticeFlare(game, 'remote'), P.pickupRemote);
+  remoteGlyph(ctx, rx + 12, 26, game.remote, game.time);
+  if (game.remote) {
+    box(ctx, rx + 23, 17, 15, 15, '#1d5a48', 3);
+    box(ctx, rx + 23, 16, 15, 14, P.pickupRemote, 3);
+    say(ctx, LABELS.detonate, rx + 30.5, 27.5, 11, '#0c2a22', 'center', 800, 0);
+  } else {
+    box(ctx, rx + 24, 24, 12, 2.5, '#2a3a43', 1);
+  }
 }
 
-function keycap(ctx: Ctx, label: string, x: number, y: number, lit: boolean, w = 26) {
-  box(ctx, x, y + 2, w, 25, '#0a1218', 5);
-  box(ctx, x, y, w, 25, lit ? P.keycapLit : P.keycap, 5);
-  text(ctx, label, x + w / 2, y + 18, 15, lit ? P.keycapTextLit : P.keycapText, 'center');
-}
+// ---------------------------------------------------------------------------------------------
+// Footer: controls, run clock, system keys
+// ---------------------------------------------------------------------------------------------
 
 export function drawFooter(ctx: Ctx, game: Game, input: Input, theme: Theme) {
+  void theme;
+  ctx.save();
   const y = FOOTER_Y;
-  box(ctx, 0, y, C.size, C.hud, P.hud);
-  box(ctx, 0, y, C.size, 2, theme.accent);
+  ctx.fillStyle = cachedGradient(ctx, 'footShadow', () => vgrad(ctx, y - 12, y, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.5)']]));
+  ctx.fillRect(0, y - 12, ARENA_W, 12);
+  const keys = (['up', 'left', 'down', 'right', 'bomb', 'detonate'] as const).map(a => (input.down(a) ? 1 : 0)).join('');
+  const teach = clamp01((game.moved && game.placed ? 5 : 10) - (game.time - game.hintStarted));
+  const key = [
+    game.stage, keys, Math.round(teach * 30), game.remote, game.soundEnabled, formatTime(game.finalTime ?? game.time),
+    game.bestTime === null ? '-' : formatTime(game.bestTime), Math.round(furnaceHeat(game) * 30),
+  ].join('|');
+  cachedLayer(ctx, 'footer', 0, y, C.size, C.hud, key, c => paintFooter(c, game, input));
+  ctx.restore();
+  ctx.letterSpacing = '0px';
+}
+
+function paintFooter(ctx: Ctx, game: Game, input: Input) {
+  const y = FOOTER_Y;
+  bandBackground(ctx, y, false, game.stage, furnaceHeat(game));
+
+  // Controls: full brightness while teaching, then a quiet legend (H brings it back up).
   const age = game.time - game.hintStarted;
   const teach = clamp01((game.moved && game.placed ? 5 : 10) - age);
-  if (teach > 0) {
-    ctx.globalAlpha = teach;
-    const dirs: Direction[] = ['left', 'up', 'down', 'right'];
-    dirs.forEach((d, i) => keycap(ctx, LABELS[d], 14 + i * 29, y + 10, input.down(d)));
-    text(ctx, 'MOVE', 134, y + 28, 11, P.textMuted);
-    keycap(ctx, LABELS.bomb, 178, y + 10, input.down('bomb'));
-    text(ctx, 'BOMB', 210, y + 28, 11, P.textMuted);
-    ctx.globalAlpha = 1;
-  }
+  ctx.globalAlpha = lerp(0.42, 1, teach);
+  const kx = 12, ky = y + 6;
+  keycap(ctx, kx + 22, ky, 20, 17, input.down('up'), 'up');
+  keycap(ctx, kx, ky + 19, 20, 17, input.down('left'), 'left');
+  keycap(ctx, kx + 22, ky + 19, 20, 17, input.down('down'), 'down');
+  keycap(ctx, kx + 44, ky + 19, 20, 17, input.down('right'), 'right');
+  const legend = teach > 0 ? '#d6e5e4' : '#9fb4b8';
+  say(ctx, 'MOVE', kx + 72, y + 30, 12, legend, 'left', 800, 1);
+  keycap(ctx, kx + 116, y + 10, 28, 26, input.down('bomb'), LABELS.bomb, 15);
+  say(ctx, 'BOMB', kx + 150, y + 30, 12, legend, 'left', 800, 1);
+  ctx.globalAlpha = 1;
   if (game.remote) {
-    keycap(ctx, LABELS.detonate, 258, y + 10, input.down('detonate'));
-    text(ctx, 'DETONATE', 290, y + 28, 11, P.pickupRemote);
+    keycap(ctx, kx + 198, y + 10, 28, 26, input.down('detonate'), LABELS.detonate, 15);
+    say(ctx, 'DETONATE', kx + 232, y + 30, 11, P.pickupRemote, 'left', 800, 0.5);
   }
+
+  // Run clock (and best, once there is one).
   const time = game.finalTime ?? game.time;
-  text(ctx, 'TIME', 392, y + 22, 9, P.textMuted);
-  text(ctx, formatTime(time), 392, y + 37, 14, P.text);
+  const tx = 318;
+  well(ctx, tx, y + 8, 92, 34, 5);
+  say(ctx, 'TIME', tx + 8, y + 20, 9, '#7f989e', 'left', 700, 2);
+  say(ctx, formatTime(time), tx + 84, y + 36, 17, '#f2f7f4', 'right', 800, 0.5);
   if (game.bestTime !== null) {
-    text(ctx, 'BEST', 466, y + 22, 9, P.textMuted);
-    text(ctx, formatTime(game.bestTime), 466, y + 37, 14, P.gold);
+    const bx = tx + 98;
+    well(ctx, bx, y + 8, 92, 34, 5);
+    crownGlyph(ctx, bx + 13, y + 17, P.gold);
+    say(ctx, 'BEST', bx + 24, y + 20, 9, '#b39a68', 'left', 700, 2);
+    say(ctx, formatTime(game.bestTime), bx + 84, y + 36, 17, P.gold, 'right', 800, 0.5);
   }
-  text(ctx, 'H HELP', 560, y + 30, 10, P.textMuted);
-  text(ctx, game.soundEnabled ? 'M SOUND' : 'M MUTED', 614, y + 30, 10, game.soundEnabled ? P.textMuted : P.alert);
-  text(ctx, 'R RESET', 706, y + 30, 10, P.textMuted, 'right');
+
+  // System keys, right-aligned.
+  const sys: [string, string, string][] = [
+    [LABELS.hint, 'HELP', '#9fb4b8'],
+    [LABELS.mute, game.soundEnabled ? 'SOUND' : 'MUTED', game.soundEnabled ? '#9fb4b8' : P.alert],
+    [LABELS.restart, 'RESET', '#9fb4b8'],
+  ];
+  let sx = C.size - 10;
+  for (let i = sys.length - 1; i >= 0; i--) {
+    const [key, label, color] = sys[i];
+    sx -= measure(ctx, label, 10, 700, 0.5);
+    say(ctx, label, sx, y + 30, 10, color, 'left', 700, 0.5);
+    sx -= 22;
+    keycap(ctx, sx, y + 15, 18, 18, key === LABELS.mute && !game.soundEnabled, key, 11);
+    sx -= 11;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Overlays: boss intro, death letterbox, clear/victory panels, notices, respawn
+// ---------------------------------------------------------------------------------------------
+
+function letterbox(ctx: Ctx, h: number, accent: string) {
+  if (h <= 0.5) return;
+  ctx.fillStyle = cachedGradient(ctx, 'lbTop', () => vgrad(ctx, ARENA_TOP, ARENA_TOP + 60, [[0, '#020406'], [0.82, '#05090c'], [1, '#0a1116']]));
+  ctx.fillRect(0, ARENA_TOP, ARENA_W, h);
+  ctx.fillStyle = cachedGradient(ctx, 'lbBottom', () => vgrad(ctx, ARENA_BOTTOM - 60, ARENA_BOTTOM, [[0, '#0a1116'], [0.18, '#05090c'], [1, '#020406']]));
+  ctx.fillRect(0, ARENA_BOTTOM - h, ARENA_W, h);
+  // Hairline glow at the inner edges.
+  const edge = cachedGradient(ctx, `lbEdge${accent}`, () => {
+    const g = ctx.createLinearGradient(0, 0, ARENA_W, 0);
+    g.addColorStop(0, `${accent}00`); g.addColorStop(0.5, `${accent}cc`); g.addColorStop(1, `${accent}00`);
+    return g;
+  });
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, ARENA_TOP + h - 1.5, ARENA_W, 1.5);
+  ctx.fillRect(0, ARENA_BOTTOM - h, ARENA_W, 1.5);
+}
+
+function bossTitleCard(ctx: Ctx, game: Game, stageAge: number) {
+  const inT = span(stageAge, 0.08, 0.5);
+  const outT = span(stageAge, 1.22, STAGING.bossIntro - 0.04);
+  if (inT <= 0 || outT >= 1) return;
+  const wipe = easeOut(inT);
+  const fade = 1 - easeIn(outT);
+  const cy = 452;
+  const spacing = lerp(18, 4, easeOut(span(stageAge, 0.08, 0.62)));
+  const shine = span(stageAge, 0.45, 1.05);
+  ctx.save();
+  ctx.globalAlpha = fade;
+  const half = ARENA_W / 2 * wipe;
+  ctx.beginPath();
+  ctx.rect(MID - half, cy - 74, half * 2, 148);
+  ctx.clip();
+  cachedLayer(ctx, 'titleCard', 0, cy - 74, ARENA_W, 148, `${Math.round(spacing * 8)}|${Math.round(shine * 45)}`,
+    c => paintTitleCard(c, cy, spacing, shine));
+  ctx.restore();
+  void game;
+}
+
+function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number) {
+  ctx.fillStyle = cachedGradient(ctx, 'cardBand', () => vgrad(ctx, cy - 74, cy + 74, [
+    [0, 'rgba(4,7,10,0)'], [0.2, 'rgba(4,7,10,0.82)'], [0.5, 'rgba(6,9,12,0.9)'], [0.8, 'rgba(4,7,10,0.82)'], [1, 'rgba(4,7,10,0)'],
+  ]));
+  ctx.fillRect(0, cy - 74, ARENA_W, 148);
+  const hair = cachedGradient(ctx, 'cardHair', () => {
+    const g = ctx.createLinearGradient(0, 0, ARENA_W, 0);
+    g.addColorStop(0, 'rgba(255,138,60,0)'); g.addColorStop(0.5, 'rgba(255,138,60,0.9)'); g.addColorStop(1, 'rgba(255,138,60,0)');
+    return g;
+  });
+  ctx.fillStyle = hair;
+  ctx.fillRect(0, cy - 58, ARENA_W, 1.5);
+  ctx.fillRect(0, cy + 57, ARENA_W, 1.5);
+
+  // Kicker with flanking rules.
+  const kicker = 'STAGE 02 · THE FURNACE';
+  const kw = measure(ctx, kicker, 12, 800, 4);
+  say(ctx, kicker, MID, cy - 32, 12, '#ffb07a', 'center', 800, 4);
+  for (const s of [-1, 1]) {
+    const x0 = MID + s * (kw / 2 + 14), x1 = MID + s * (kw / 2 + 96);
+    box(ctx, Math.min(x0, x1), cy - 37, Math.abs(x1 - x0), 1.5, '#ff8a3c99');
+    poly(ctx, [x0, cy - 40.5, x0 + s * 3.5, cy - 36.25, x0, cy - 32, x0 - s * 3.5, cy - 36.25], '#ff8a3c');
+  }
+
+  // The name, tracking in from wide spacing.
+  const face = vgrad(ctx, cy - 30, cy + 8, [[0, '#fff8de'], [0.35, '#ffd06a'], [0.7, '#ff7a2e'], [1, '#c2321c']]);
+  headline(ctx, 'THE BOILER KING', MID, cy + 8, 42, face, spacing, '#1a0804', 7);
+  sweep(ctx, 'THE BOILER KING', MID, cy + 8, 42, spacing, shine, 0.7);
+
+  // Call to action chip.
+  const cta = 'BOMB THE BOSS';
+  const cw = measure(ctx, cta, 12, 800, 2.5) + 50;
+  const chipY = cy + 22;
+  banner(ctx, MID - cw / 2, chipY, cw, 26, '#ff8a3c', 5);
+  keycap(ctx, MID - cw / 2 + 8, chipY + 5, 18, 17, false, LABELS.bomb, 11);
+  say(ctx, cta, MID - cw / 2 + 34, chipY + 18, 12, '#ffe6cf', 'left', 800, 2.5);
+}
+
+type PanelSpec = {
+  accent: string; kicker: string; title: string; face: (c: Ctx, y: number) => CanvasGradient; subtitle: string;
+  subtitleColor: string; bottomGap: number; t: number; shine: number; sash?: number;
+};
+const PANEL_W = 520, PANEL_H = 150;
+
+/** Clear/victory panel: slides up in the lower arena so the upper-middle stays visible. */
+function resultPanel(
+  ctx: Ctx, game: Game, spec: PanelSpec, stats: (c: Ctx, x: number, y: number, w: number) => void, statsKey: string,
+) {
+  if (spec.t <= 0) return;
+  const w = PANEL_W, h = PANEL_H;
+  const x = MID - w / 2;
+  const rest = ARENA_BOTTOM - spec.bottomGap - h;
+  const slide = (1 - easeOutBack(spec.t)) * 56;
+  const key = [
+    Math.round(spec.shine * 45), spec.sash === undefined ? -1 : Math.round(spec.sash * 45),
+    spec.sash === undefined ? 0 : Math.floor(game.time * 15), statsKey,
+  ].join('|');
+  ctx.save();
+  ctx.globalAlpha = clamp01(spec.t * 3);
+  cachedLayer(ctx, `panel:${spec.title}`, x - 14, rest - 14, w + 28, h + 30, key,
+    c => paintPanel(c, game, spec, stats, x, rest, w, h), x - 14, rest - 14 + slide);
+  ctx.restore();
+}
+
+function paintPanel(
+  ctx: Ctx, game: Game, spec: PanelSpec, stats: (c: Ctx, x: number, y: number, w: number) => void,
+  x: number, y: number, w: number, h: number,
+) {
+  // Outer glow in the accent.
+  ctx.globalAlpha = 0.35;
+  strokeRound(ctx, x - 3, y - 3, w + 6, h + 6, 9, spec.accent, 2);
+  ctx.globalAlpha = 1;
+  banner(ctx, x, y, w, h, spec.accent, 6);
+  // Corner rivets.
+  for (const [cx, cy] of [[x + 9, y + 11], [x + w - 9, y + 11], [x + 9, y + h - 9], [x + w - 9, y + h - 9]]) {
+    disc(ctx, cx, cy, 2.2, '#04080b');
+    disc(ctx, cx - 0.3, cy - 0.3, 1.4, `${spec.accent}aa`);
+  }
+  // Kicker flanked by sparkles.
+  const kw = measure(ctx, spec.kicker, 11, 800, 5);
+  say(ctx, spec.kicker, MID, y + 24, 11, spec.accent, 'center', 800, 5);
+  sparkle(ctx, MID - kw / 2 - 14, y + 20, 4.5, spec.accent);
+  sparkle(ctx, MID + kw / 2 + 14, y + 20, 4.5, spec.accent);
+  // Title.
+  const ty = y + 58;
+  headline(ctx, spec.title, MID, ty, 31, spec.face(ctx, ty), 2, '#05090c', 6);
+  sweep(ctx, spec.title, MID, ty, 31, 2, spec.shine, 0.75);
+  // Subtitle with rules.
+  const sw = measure(ctx, spec.subtitle, 12, 800, 4);
+  say(ctx, spec.subtitle, MID, y + 81, 12, spec.subtitleColor, 'center', 800, 4);
+  for (const s of [-1, 1]) box(ctx, MID + s * (sw / 2 + 12) - (s < 0 ? 60 : 0), y + 76, 60, 1.5, `${spec.accent}66`);
+  stats(ctx, x, y + 98, w);
+  if (spec.sash !== undefined) cornerSash(ctx, x, y, w, h, spec.sash, game.time);
+}
+
+/** NEW BEST: a gold sash across the panel's top-right corner. */
+function cornerSash(ctx: Ctx, x: number, y: number, w: number, h: number, pop: number, time: number) {
+  if (pop <= 0) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.clip();
+  ctx.translate(x + w, y);
+  ctx.rotate(Math.PI / 4);
+  const d = 35 + (1 - easeOutBack(pop)) * -28;
+  ctx.globalAlpha *= clamp01(pop * 3);
+  box(ctx, -90, d - 11, 180, 22, '#00000080');
+  box(ctx, -90, d - 10, 180, 20, vgrad(ctx, d - 10, d + 10, [[0, '#fff3c4'], [0.45, '#ffd27d'], [1, '#d38f2c']]));
+  box(ctx, -90, d - 10, 180, 1.5, '#fffbe8');
+  box(ctx, -90, d + 8.5, 180, 1.5, '#7a4a12');
+  say(ctx, 'NEW BEST', 0, d + 4, 11, '#3a2306', 'center', 800, 1);
+  sweep(ctx, 'NEW BEST', 0, d + 4, 11, 1, (time * 0.7) % 1.6, 0.8);
+  ctx.restore();
+  const tw = time * 5;
+  sparkle(ctx, x + w - 58, y + 10, 3.6 + Math.sin(tw) * 1.2, '#fff6cf');
+  sparkle(ctx, x + w - 10, y + 60, 3 + Math.cos(tw * 1.3) * 1.1, '#fff6cf');
+}
+
+function statWell(ctx: Ctx, x: number, y: number, w: number, label: string, value: string, color: string, labelColor: string) {
+  well(ctx, x, y, w, 36, 5);
+  say(ctx, label, x + 10, y + 14, 9, labelColor, 'left', 700, 2);
+  say(ctx, value, x + w - 10, y + 30, 19, color, 'right', 800, 0.5);
+}
+
+function noticeColor(notice: string) {
+  if (notice.startsWith('RIVAL A')) return P.rivalA;
+  if (notice.startsWith('RIVAL B')) return P.rivalB;
+  if (notice.startsWith('BOMB CAPACITY')) return P.pickupBomb;
+  if (notice.startsWith('FLAME')) return P.pickupFire;
+  if (notice.startsWith('SPEED')) return P.pickupSpeed;
+  if (notice.startsWith('LIFE')) return P.pickupHeart;
+  if (notice.startsWith('REMOTE')) return P.pickupRemote;
+  if (notice.includes('BOSS')) return STAGE_ACCENT[2];
+  return P.notice;
+}
+
+/** A tab that drops out from under the HUD band; never over the arena's bottom wall. */
+function hudTab(ctx: Ctx, label: string, accent: string, drop: number, alpha: number, progress = -1, textColor = '#eef6f2') {
+  if (alpha <= 0 || drop <= 0) return;
+  const tw = measure(ctx, label, 12, 800, 1.5);
+  const w = tw + 36, h = progress >= 0 ? 32 : 28;
+  const x = MID - w / 2;
+  const y = ARENA_TOP - h + h * easeOut(drop);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, ARENA_TOP, ARENA_W, ARENA_H);
+  ctx.clip();
+  ctx.globalAlpha = alpha;
+  banner(ctx, x, y, w, h, accent, [0, 0, 6, 6]);
+  sparkle(ctx, x + 12, y + 16, 4, accent);
+  say(ctx, label, x + 22, y + 19.5, 12, textColor, 'left', 800, 1.5);
+  if (progress >= 0) {
+    box(ctx, x + 10, y + h - 7, w - 20, 3, '#1b2830', 1.5);
+    box(ctx, x + 10, y + h - 7, (w - 20) * clamp01(progress), 3, accent, 1.5);
+  }
+  ctx.restore();
 }
 
 export function drawOverlays(ctx: Ctx, game: Game, suspended: boolean) {
-  const cy = C.hud + ARENA_H / 2;
+  ctx.save();
+  const stageAge = game.time - game.stageStartedAt;
+  const introLive = game.stage === 2 && !!game.boss && game.clearAge < 0 && stageAge < STAGING.bossIntro;
+
+  // Boss intro: letterbox + title card.
+  if (introLive) {
+    const bar = 46 * easeOut(span(stageAge, 0, 0.3)) * (1 - easeIn(span(stageAge, 1.28, STAGING.bossIntro)));
+    letterbox(ctx, bar, STAGE_ACCENT[2]);
+    bossTitleCard(ctx, game, stageAge);
+  }
+
   if (game.clearAge >= 0) {
-    const t = clamp01(game.clearAge / 0.25);
-    const slide = (1 - t) * 16;
-    ctx.globalAlpha = t;
-    const tall = game.stage === 2;
-    const h = tall ? 112 : 78;
-    box(ctx, 160, cy - h / 2 + slide, 400, h, '#0c161ef2', 10);
-    box(ctx, 160, cy - h / 2 + slide, 400, 3, game.stage === 2 ? P.bossFurnace : P.notice, [10, 10, 0, 0]);
-    if (game.stage === 1) {
-      text(ctx, 'ARENA CLEAR', 360, cy - 2 + slide, 26, P.text, 'center', 800);
-      text(ctx, 'THE BOILER KING AWAITS', 360, cy + 22 + slide, 11, P.textMuted, 'center');
+    if (game.stage === 2) {
+      // Death sequence framed in letterbox, then the victory panel in the lower arena.
+      letterbox(ctx, 30 * easeOut(span(game.clearAge, 0, 0.35)), P.gold);
+      const t = span(game.clearAge, STAGING.victoryBanner, STAGING.victoryBanner + 0.24);
+      const runTime = game.finalTime ?? game.time;
+      const best = game.bestTime ?? runTime;
+      const left = clamp01((game.clearAge - STAGING.victoryBanner) / (STAGING.victoryHold - STAGING.victoryBanner));
+      resultPanel(ctx, game, {
+        accent: P.gold,
+        kicker: 'VICTORY',
+        title: 'BOILER KING DEFEATED',
+        face: (c, y) => vgrad(c, y - 26, y + 4, [[0, '#fffbe8'], [0.4, '#ffe08a'], [0.75, '#f0a43a'], [1, '#b8661c']]),
+        subtitle: 'FURNACE COOLED',
+        subtitleColor: '#ffe0b2',
+        bottomGap: 40, t,
+        shine: span(game.clearAge, STAGING.victoryBanner + 0.12, STAGING.victoryBanner + 0.75),
+        sash: game.newBest ? span(game.clearAge, STAGING.victoryBanner + 0.08, STAGING.victoryBanner + 0.3) : undefined,
+      }, (c, x, y, w) => {
+        statWell(c, x + 22, y, 166, 'RUN TIME', formatTime(runTime), '#f4f8f5', '#8ea7ad');
+        statWell(c, x + 196, y, 166, 'BEST', formatTime(best), P.gold, '#b39a68');
+        if (game.newBest) strokeRound(c, x + 196.5, y + 0.5, 165, 35, 5, P.gold, 1.5);
+        // Next run countdown with the instant-restart key.
+        const kx = x + 378;
+        keycap(c, kx, y + 4, 22, 20, false, LABELS.restart, 12);
+        say(c, 'NEW RUN', kx + 30, y + 18, 11, '#c6d6d8', 'left', 800, 1.5);
+        box(c, kx, y + 30, w - (kx - x) - 20, 3, '#1b2830', 1.5);
+        box(c, kx, y + 30, (w - (kx - x) - 20) * left, 3, P.gold, 1.5);
+      }, `${formatTime(runTime)}|${formatTime(best)}|${game.newBest}|${Math.round(left * 120)}`);
     } else {
-      text(ctx, 'SLICE CLEAR', 360, cy - 18 + slide, 26, P.text, 'center', 800);
-      text(ctx, `TIME ${formatTime(game.finalTime ?? game.time)}`, 360, cy + 10 + slide, 15, P.text, 'center');
-      const best = game.newBest ? 'NEW BEST' : game.bestTime !== null ? `BEST ${formatTime(game.bestTime)}` : '';
-      text(ctx, best, 360, cy + 34 + slide, 12, P.gold, 'center');
+      const t = span(game.clearAge, 0.02, 0.26);
+      const go = clamp01(game.clearAge / 1.1);
+      resultPanel(ctx, game, {
+        accent: STAGE_ACCENT[1],
+        kicker: 'STAGE 01 COMPLETE',
+        title: 'ARENA CLEAR',
+        face: (c, y) => vgrad(c, y - 26, y + 4, [[0, '#ffffff'], [0.45, '#c9fbf0'], [1, '#5fd4c8']]),
+        subtitle: 'THE BOILER KING AWAITS',
+        subtitleColor: '#ffb07a',
+        bottomGap: 24, t,
+        shine: span(game.clearAge, 0.15, 0.8),
+      }, (c, x, y, w) => {
+        statWell(c, x + 22, y, 166, 'TIME', formatTime(game.time), '#f4f8f5', '#8ea7ad');
+        const kx = x + 206;
+        say(c, 'NEXT · THE FURNACE', kx, y + 16, 11, '#ffb07a', 'left', 800, 1.5);
+        box(c, kx, y + 24, w - (kx - x) - 20, 4, '#1b2830', 2);
+        box(c, kx, y + 24, (w - (kx - x) - 20) * go, 4, '#ff8a3c', 2);
+      }, `${formatTime(game.time)}|${Math.round(go * 120)}`);
     }
-    ctx.globalAlpha = 1;
-  } else if (game.time < game.noticeUntil) {
-    const fade = clamp01((game.noticeUntil - game.time) / 0.25);
-    ctx.globalAlpha = fade;
-    box(ctx, 160, C.hud + ARENA_H - 50, 400, 34, '#0c161eee', 8);
-    text(ctx, game.notice, 360, C.hud + ARENA_H - 28, 14, P.notice, 'center');
-    ctx.globalAlpha = 1;
+  } else if (game.dead) {
+    const out = game.lives === 0;
+    const k = clamp01(game.deathAge / C.respawnDelay);
+    const pulse = out && Math.sin(game.time * 22) > 0;
+    hudTab(ctx, out ? 'OUT OF LIVES · NEW RUN' : 'RESPAWNING', out ? X_RED : P.alert, span(game.deathAge, 0, 0.12), 1, k, out ? (pulse ? '#ffffff' : '#ffb4a8') : '#ffe6c8');
+  } else if (game.time < game.noticeUntil && game.notice && !introLive) {
+    const duration = game.notice === 'BOMB THE BOSS' ? 3 : 2;
+    let start = game.noticeUntil - duration;
+    if (game.stage === 2 && game.notice === 'BOMB THE BOSS') start = Math.max(start, game.stageStartedAt + STAGING.bossIntro);
+    const drop = span(game.time - start, 0, 0.2);
+    const fade = clamp01((game.noticeUntil - game.time) / 0.3);
+    hudTab(ctx, game.notice, noticeColor(game.notice), drop, fade);
   }
-  if (game.dead) {
-    box(ctx, 262, C.hud + 10, 196, 30, '#0c161eee', 6);
-    text(ctx, game.lives ? 'RESPAWNING' : 'OUT OF LIVES · NEW RUN', 360, C.hud + 30, 12, P.alert, 'center');
-  }
+
   if (suspended) {
-    ctx.fillStyle = '#060b10b0';
-    ctx.fillRect(0, C.hud, ARENA_W, ARENA_H);
-    box(ctx, 220, cy - 38, 280, 76, '#0c161ef5', 10);
-    text(ctx, 'PAUSED', 360, cy - 4, 24, P.text, 'center', 800);
-    text(ctx, 'CLICK TO RETURN TO THE ARENA', 360, cy + 22, 11, P.textMuted, 'center');
+    ctx.fillStyle = '#060b10b8';
+    ctx.fillRect(0, ARENA_TOP, ARENA_W, ARENA_H);
+    const cy = ARENA_TOP + ARENA_H / 2;
+    banner(ctx, MID - 160, cy - 44, 320, 88, P.notice, 6);
+    headline(ctx, 'PAUSED', MID, cy + 2, 28, '#eef6f2', 4, '#05090c', 5);
+    say(ctx, 'CLICK TO RETURN TO THE ARENA', MID, cy + 28, 11, '#a9bfc3', 'center', 700, 1.5);
   }
+  ctx.restore();
+  ctx.letterSpacing = '0px';
 }

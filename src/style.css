@@ -1,4 +1,95 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
-body { display: grid; place-items: center; background: radial-gradient(ellipse at center, #26343a 0%, #101921 62%, #090e14 100%); }
-canvas { display: block; width: min(100vw, 100dvh); height: min(100vw, 100dvh); outline: none; touch-action: none; box-shadow: 0 0 0 1px #415057, 0 24px 80px #050a0ddd; }
+html { background: #06090c; color-scheme: dark; }
+
+/*
+ * The page is the boiler-room wall the game screen is bolted into: riveted steel plates, copper
+ * feed pipes beside the screen and the screen's own light spilling onto the wall. The renderer sets
+ * canvas[data-stage] so the wall warms up for the furnace stage. Nothing here changes the canvas's
+ * square size (main.ts owns sizing).
+ */
+body {
+  --glow: 79, 214, 200;
+  --heat: 0;
+  --plate-top: #121c22;
+  --plate-bottom: #0a1014;
+  --rivet: #3a4c55;
+  --seam: rgba(0, 0, 0, 0.6);
+  --seam-light: rgba(170, 210, 220, 0.06);
+  --pipe-hi: #f0c08c;
+  --pipe-mid: #b77442;
+  --pipe-lo: #4a2a17;
+  --bezel: #1a252b;
+  --bezel-edge: #4a5b62;
+  display: grid;
+  place-items: center;
+  background-color: var(--plate-bottom);
+  background-image:
+    linear-gradient(0deg, rgba(var(--glow), var(--heat)), transparent 45%),
+    radial-gradient(ellipse min(64vw, 96vh) min(80vh, 64vw) at 50% 50%, rgba(var(--glow), 0.2), rgba(var(--glow), 0.07) 52%, transparent 80%),
+    radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.66) 100%),
+    radial-gradient(circle at 16px 10px, var(--rivet) 0 1.7px, rgba(0, 0, 0, 0.65) 2.3px, transparent 3px),
+    linear-gradient(180deg, var(--seam) 0 2px, var(--seam-light) 2px 3px, transparent 3px),
+    linear-gradient(90deg, var(--seam) 0 2px, var(--seam-light) 2px 3px, transparent 3px),
+    linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
+  background-size: auto, auto, auto, 32px 96px, 100% 96px, 192px 100%, 100% 96px;
+  background-position: center;
+}
+
+body:has(#game[data-stage="2"]) {
+  --glow: 255, 112, 48;
+  --heat: 0.13;
+  --plate-top: #1a1416;
+  --plate-bottom: #0f0b0c;
+  --rivet: #5a443c;
+  --seam-light: rgba(255, 170, 120, 0.06);
+  --bezel: #261b1a;
+  --bezel-edge: #6a4a3e;
+}
+
+/* Copper feed pipes running down either side of the screen. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 20px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(180deg,
+      transparent 0 150px,
+      rgba(0, 0, 0, 0.6) 150px 152px,
+      rgba(255, 226, 190, 0.45) 152px 153px,
+      rgba(0, 0, 0, 0.18) 153px 164px,
+      rgba(255, 226, 190, 0.3) 164px 165px,
+      rgba(0, 0, 0, 0.6) 165px 167px,
+      transparent 167px 192px),
+    linear-gradient(90deg, var(--pipe-lo) 0%, var(--pipe-mid) 24%, var(--pipe-hi) 44%, #ffe2bf 50%, var(--pipe-mid) 66%, var(--pipe-lo) 92%);
+  background-position: center;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 6px 0 18px rgba(0, 0, 0, 0.55), -6px 0 18px rgba(0, 0, 0, 0.55);
+  opacity: 0.82;
+}
+body::before { left: calc(50% - min(50vw, 50dvh) - 58px); }
+body::after { right: calc(50% - min(50vw, 50dvh) - 58px); }
+
+canvas {
+  display: block;
+  position: relative;
+  z-index: 1;
+  width: min(100vw, 100dvh);
+  height: min(100vw, 100dvh);
+  outline: none;
+  touch-action: none;
+  /* Bolted bezel: dark gap, steel lip, frame, outer edge, then shadow and the screen's light. */
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 0 3px var(--bezel-edge),
+    0 0 0 4px #05080a,
+    0 0 0 13px var(--bezel),
+    0 0 0 14px var(--bezel-edge),
+    0 0 0 16px #030506,
+    0 0 70px 18px rgba(0, 0, 0, 0.75),
+    0 0 160px 30px rgba(var(--glow), 0.16);
+}
