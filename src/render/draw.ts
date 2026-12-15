@@ -65,17 +65,75 @@ export function rgb(hex: string): string {
   return value;
 }
 
-/** Soft radial light. Call inside an additive ('lighter') pass. */
+/** Soft radial light. Call inside an additive ('lighter') pass. Backed by a cached sprite. */
 export function glow(ctx: Ctx, x: number, y: number, radius: number, hex: string, strength: number) {
   if (strength <= 0.003) return;
-  const c = rgb(hex);
-  const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-  g.addColorStop(0, `rgba(${c},${Math.min(1, strength)})`);
-  g.addColorStop(0.45, `rgba(${c},${Math.min(1, strength) * 0.35})`);
-  g.addColorStop(1, `rgba(${c},0)`);
-  ctx.fillStyle = g;
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  blob(ctx, x, y, radius, hex, strength, 'glow');
 }
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+// ---------------------------------------------------------------------------------------------
+// Cached sprites and deterministic noise (no Math.random in render code)
+// ---------------------------------------------------------------------------------------------
+
+export function makeCanvas(w: number, h: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(w));
+  c.height = Math.max(1, Math.ceil(h));
+  return c;
+}
+
+/** Stable pseudo-random value in [0,1) for integer-ish inputs. */
+export function hash(a: number, b = 0, c = 0): number {
+  let h = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x7f4a7c15, 0xc2b2ae35) ^ Math.imul((c | 0) + 0x165667b1, 0x27d4eb2f);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+const spriteCache = new Map<string, HTMLCanvasElement>();
+/**
+ * Radial sprite (cached per color/profile). 'glow' is the light falloff used by additive passes,
+ * 'puff' a soft smoke/steam blob, 'core' a hot disc with a short soft edge.
+ */
+export function sprite(hex: string, kind: 'glow' | 'puff' | 'core' = 'glow'): HTMLCanvasElement {
+  const id = `${kind}:${hex}`;
+  let s = spriteCache.get(id);
+  if (!s) {
+    const size = 128, r = size / 2;
+    s = makeCanvas(size, size);
+    const g = s.getContext('2d')!;
+    const c = rgb(hex);
+    const grad = g.createRadialGradient(r, r, 0, r, r, r);
+    if (kind === 'glow') {
+      grad.addColorStop(0, `rgba(${c},1)`);
+      grad.addColorStop(0.2, `rgba(${c},0.62)`);
+      grad.addColorStop(0.45, `rgba(${c},0.3)`);
+      grad.addColorStop(0.75, `rgba(${c},0.08)`);
+      grad.addColorStop(1, `rgba(${c},0)`);
+    } else if (kind === 'puff') {
+      grad.addColorStop(0, `rgba(${c},0.95)`);
+      grad.addColorStop(0.5, `rgba(${c},0.7)`);
+      grad.addColorStop(0.8, `rgba(${c},0.22)`);
+      grad.addColorStop(1, `rgba(${c},0)`);
+    } else {
+      grad.addColorStop(0, `rgba(${c},1)`);
+      grad.addColorStop(0.6, `rgba(${c},1)`);
+      grad.addColorStop(0.85, `rgba(${c},0.45)`);
+      grad.addColorStop(1, `rgba(${c},0)`);
+    }
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    spriteCache.set(id, s);
+  }
+  return s;
+}
+
+/** Draw a cached radial sprite centred on (x,y). Respects the current composite mode. */
+export function blob(ctx: Ctx, x: number, y: number, radius: number, hex: string, alpha: number, kind: 'glow' | 'puff' | 'core' = 'glow') {
+  if (alpha <= 0.003 || radius <= 0.2) return;
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(sprite(hex, kind), x - radius, y - radius, radius * 2, radius * 2);
+  ctx.globalAlpha = 1;
+}
