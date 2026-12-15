@@ -1,9 +1,11 @@
-import { CONFIG as C, DIRECTIONS, type Direction } from './config';
+import { CONFIG as C, STAGING, DIRECTIONS, type Direction } from './config';
 import { clearCircle, overlapsTile, type Tile } from './collision';
 import type { Game } from './game';
 import { occupied } from './rivals';
 export type Attack='forge'|'kick'|'charge';
 export const BOSS={radius:30,hp:12,invulnerability:.36,forgeWarning:.55,flight:.28,forgeRecovery:.35,kickWarning:.38,kickSpeed:430,kickRush:240,kickRecovery:.3,chargeWarning:.62,chargeSpeed:288,chargeRecovery:.5} as const;
+/** Death sequence on clearAge: [at, dx, dy] around the King's center; index = bossBurst variant, the last is the final blast. */
+export const BOSS_BURSTS=[[.12,-26,-18],[.32,30,-8],[.52,-14,24],[.72,22,28],[.95,0,0]] as const;
 export type Boss={anchorX:number;anchorY:number;x:number;y:number;previousX:number;previousY:number;hp:number;invulnerability:number;hitIds:Set<number>;state:'move'|'telegraph'|'flight'|'rush'|'recover'|'defeated';attack:Attack;timer:number;cadence:number;direction:Direction;target:{x:number;y:number}|null;marks:{col:number;row:number}[];kickId:number;distance:number;firstDrop:boolean;lastCell:{col:number;row:number}|null;fromCell:{col:number;row:number}|null;lastAttack:Attack|null;repeats:number;phaseFlash:number};
 export function createBoss():Boss{return{anchorX:360,anchorY:168,x:360,y:168,previousX:360,previousY:168,hp:12,invulnerability:0,hitIds:new Set(),state:'move',attack:'forge',timer:0,cadence:1.5,direction:'down',target:null,marks:[],kickId:-1,distance:0,firstDrop:false,lastCell:null,fromCell:null,lastAttack:null,repeats:0,phaseFlash:0};}
 export function bossBoard():Tile[][]{
@@ -26,6 +28,8 @@ function recovery(b:Boss,time:number){b.state='recover';b.timer=time;b.target={x
 export function updateBoss(g:Game,random:()=>number){
  const b=g.boss!;b.previousX=b.x;b.previousY=b.y;b.invulnerability=Math.max(0,b.invulnerability-C.step);b.phaseFlash=Math.max(0,b.phaseFlash-C.step);
  if(b.hp<=0)return;
+ // Intro: the King powers up in place, holding movement and attacks until the title beat ends.
+ if(g.time-g.stageStartedAt<STAGING.bossIntro)return;
  const phase=b.hp>8?1:b.hp>4?2:3;
  const recoverCharge=()=>{if(b.lastCell)spawn(g,b.lastCell.col,b.lastCell.row,1.35,3);recovery(b,.5);};
  if(b.state==='recover'){b.timer-=C.step;if(b.timer<=0){b.state='move';b.cadence=(phase===1?1.35:phase===2?1.15:.95)+random()*.3;}return;}
