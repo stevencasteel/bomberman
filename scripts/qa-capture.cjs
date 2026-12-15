@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..', 'dist');
+const root = path.resolve(process.env.QA_DIST || path.join(__dirname, '..', 'dist'));
 const outDir = path.resolve(process.argv[2] || path.join(__dirname, '..', 'qa-output'));
 const viewport = { width: 1280, height: 800 };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
