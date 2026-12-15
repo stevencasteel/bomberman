@@ -74,35 +74,60 @@
       <circle cy="1.5" r="5.6" fill="#120a20"/>
       <path class="glow" d="M-4.6 0-1.2 1.4-1.6 2.4-4.6 1.2Z M4.6 0 1.2 1.4 1.6 2.4 4.6 1.2Z" fill="#ffd6ff"/>
     </symbol>
-    <symbol id="i-valve" viewBox="-10 -15 20 25">
-      <rect x="-1.5" y="-9" width="3" height="4" rx="1" fill="#04080b"/>
-      <circle cy="-10" r="3.8" fill="#04080b"/>
-      <circle cy="-10" r="2.5" fill="none" stroke="#ffcc66" stroke-width="1.4"/>
-      <path d="M-2.2-11.2 2.2-8.8 M-2.2-8.8 2.2-11.2" stroke="#ffcc66" stroke-width="1.1"/>
-      <path d="M-8.5-0.5A8 6 0 0 1 0-6.5 8 6 0 0 1 8.5-0.5V2.5A6 6 0 0 1 2.5 8.5H-2.5A6 6 0 0 1-8.5 2.5Z" fill="#04080b"/>
-      <path d="M-7.2 0.5A7 5.7 0 0 1 0-5.2 7 5.7 0 0 1 7.2 0.5V2.2A5 5 0 0 1 2.2 7.2H-2.2A5 5 0 0 1-7.2 2.2Z" fill="#ff4fd0"/>
-      <path d="M-7.2 3H7.2V2.2A5 5 0 0 1 2.2 7.2H-2.2A5 5 0 0 1-7.2 2.2Z" fill="#8a1f6e"/>
-      <path d="M-6.3 0.4A6.2 5 0 0 1-1.2-4.4" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-linecap="round"/>
-      <circle cy="-0.5" r="3.6" fill="#04080b"/>
-      <circle cy="-0.5" r="2.9" fill="#fff4cf"/>
-      <circle cx="0.5" cy="-0.2" r="1.5" fill="#1a0a10"/>
-      <path d="M-4.5-5H4.5L3.5-3.2H-3.5Z" fill="#8a1f6e"/>
-      <path d="M-2.5 3.6-1.2 5.6 0 3.6 1.2 5.6 2.5 3.6Z" fill="#ffeccc"/>
+    <!-- Imps, from the same part list hud.ts draws the roster heads with (matching the arena designs):
+         the valve-imp is a squat magenta blob with horns, a valve-wheel crest and a fanged grin; the
+         piston-imp an upright lime canister bot with steel ring bands and twin exhaust stacks on a spring. -->
+    <clipPath id="cp-valve-0"><path d="M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z"/></clipPath>
+    <symbol id="i-valve" viewBox="-21.5 -41.5 43 47">
+      <path d="M -9 -3 H -5 A 2 2 0 0 1 -3 -1 V 0 A 3 3 0 0 1 -6 3 H -8 A 3 3 0 0 1 -11 0 V -1 A 2 2 0 0 1 -9 -3 Z" fill="#2a1026" stroke="#04080b" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M 5 -3 H 9 A 2 2 0 0 1 11 -1 V 0 A 3 3 0 0 1 8 3 H 6 A 3 3 0 0 1 3 0 V -1 A 2 2 0 0 1 5 -3 Z" fill="#2a1026" stroke="#04080b" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -8 -22 L -14 -31 L -3 -25 Z" fill="#f3d2a2" stroke="#04080b" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M 8 -22 L 14 -31 L 3 -25 Z" fill="#f3d2a2" stroke="#04080b" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -0.8 -33 H 0.8 A 1 1 0 0 1 1.8 -32 V -26 A 1 1 0 0 1 0.8 -25 H -0.8 A 1 1 0 0 1 -1.8 -26 V -32 A 1 1 0 0 1 -0.8 -33 Z" fill="#3b4148" stroke="#04080b" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z" fill="#ff4fd0" stroke="#04080b" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z" fill="#ffffff" clip-path="url(#cp-valve-0)"/>
+      <path d="M -16.5 -11 A 18.5 13.5 0 1 0 20.5 -11 A 18.5 13.5 0 1 0 -16.5 -11 Z" fill="#ff4fd0" clip-path="url(#cp-valve-0)"/>
+      <path d="M -20 1 A 20 6 0 1 0 20 1 A 20 6 0 1 0 -20 1 Z" fill="#8a1f6e" clip-path="url(#cp-valve-0)"/>
+      <path d="M -13.145 -18.248 A 4.5 2.2 -22.918 1 0 -4.855 -21.752 A 4.5 2.2 -22.918 1 0 -13.145 -18.248 Z" fill="#ffffff" fill-opacity="0.5"/>
+      <path d="M -7.5 -5.5 H 7.5 A 2.5 2.5 0 0 1 10 -3 V -3 A 2.5 2.5 0 0 1 7.5 -0.5 H -7.5 A 2.5 2.5 0 0 1 -10 -3 V -3 A 2.5 2.5 0 0 1 -7.5 -5.5 Z" fill="#2a0a22"/>
+      <path d="M -8 -5.5 L -5.8 -2.2 L -3.6 -5.5 Z" fill="#ffeccc"/>
+      <path d="M -3 -5.5 L -0.8 -2.2 L 1.4 -5.5 Z" fill="#ffeccc"/>
+      <path d="M 2 -5.5 L 4.2 -2.2 L 6.4 -5.5 Z" fill="#ffeccc"/>
+      <path d="M -7.4 -14 A 7.4 7.4 0 1 0 7.4 -14 A 7.4 7.4 0 1 0 -7.4 -14 Z" fill="#fff4cf" stroke="#04080b" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" class="imp-eye"/>
+      <path d="M -2.7 -13.2 A 3.3 3.3 0 1 0 3.9 -13.2 A 3.3 3.3 0 1 0 -2.7 -13.2 Z" fill="#1e0818"/>
+      <path d="M -1.7 -14.6 A 1.1 1.1 0 1 0 0.5 -14.6 A 1.1 1.1 0 1 0 -1.7 -14.6 Z" fill="#ffffff"/>
+      <path d="M -9.5 -23.5 L 9.5 -23.5 L 7.5 -20.2 L 0 -21.6 L -7.5 -20.2 Z" fill="#8a1f6e" stroke="#04080b" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -5.4 -33 A 5.4 5.4 0 1 0 5.4 -33 A 5.4 5.4 0 1 0 -5.4 -33 Z" fill="none" stroke="#04080b" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -5.4 -33 A 5.4 5.4 0 1 0 5.4 -33 A 5.4 5.4 0 1 0 -5.4 -33 Z" fill="none" stroke="#ffcc66" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -5.4 -33 L 5.4 -33 M -2.7 -37.677 L 2.7 -28.323 M 2.7 -37.677 L -2.7 -28.323" fill="none" stroke="#e0a54f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -1.6 -33 A 1.6 1.6 0 1 0 1.6 -33 A 1.6 1.6 0 1 0 -1.6 -33 Z" fill="#ffe2a0"/>
     </symbol>
-    <symbol id="i-piston" viewBox="-10 -16.5 20 26">
-      <path d="M-3.6-5-7.2-12.6 M3.6-5 7.2-12.6" stroke="#04080b" stroke-width="3.8" stroke-linecap="round"/>
-      <path d="M-3.8-6.2-6.6-12 M3.8-6.2 6.6-12" stroke="#8d98a2" stroke-width="1.4" stroke-linecap="round"/>
-      <ellipse cx="-7.3" cy="-13" rx="2.6" ry="1.6" fill="#6b7480" stroke="#04080b" stroke-width="1"/>
-      <ellipse cx="7.3" cy="-13" rx="2.6" ry="1.6" fill="#6b7480" stroke="#04080b" stroke-width="1"/>
-      <rect x="-7.2" y="-8.4" width="14.4" height="17.6" rx="6.4" fill="#04080b"/>
-      <rect x="-6" y="-7.2" width="12" height="15.2" rx="5.4" fill="#9be34a"/>
-      <rect x="-6" y="3" width="12" height="1.6" fill="#3f7a1c"/>
-      <rect x="-6" y="5.6" width="12" height="1.6" fill="#3f7a1c"/>
-      <rect x="-4" y="-6.2" width="3" height="1.4" rx="0.7" fill="#fff" fill-opacity="0.45"/>
-      <circle cy="-1.6" r="3.4" fill="#04080b"/>
-      <circle cy="-1.6" r="2.7" fill="#fff4cf"/>
-      <circle cx="0.5" cy="-1.3" r="1.4" fill="#10180a"/>
-      <path d="M-1.8 1.6 1.8 1.6 1.2 2.9-1.2 2.9Z" fill="#1c2a0d"/>
+    <symbol id="i-piston" viewBox="-14.5 -48 29 61">
+      <path d="M -7.5 8 A 7.5 2.8 0 1 0 7.5 8 A 7.5 2.8 0 1 0 -7.5 8 Z" fill="#16240d" stroke="#04080b" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M 0 7 L -5.5 6.417 L 5.5 5.25 L -5.5 4.083 L 5.5 2.917 L -5.5 1.75 L 5.5 0.583 L 0 0" fill="none" stroke="#04080b" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M 0 7 L -5.5 6.417 L 5.5 5.25 L -5.5 4.083 L 5.5 2.917 L -5.5 1.75 L 5.5 0.583 L 0 0" fill="none" stroke="#aab6c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -7.6 -44 H -5.4 A 1.5 1.5 0 0 1 -3.9 -42.5 V -29.5 A 1.5 1.5 0 0 1 -5.4 -28 H -7.6 A 1.5 1.5 0 0 1 -9.1 -29.5 V -42.5 A 1.5 1.5 0 0 1 -7.6 -44 Z" fill="#4a525c" stroke="#04080b" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -7.4 -42 H -7.4 A 0.7 0.7 0 0 1 -6.7 -41.3 V -30.7 A 0.7 0.7 0 0 1 -7.4 -30 H -7.4 A 0.7 0.7 0 0 1 -8.1 -30.7 V -41.3 A 0.7 0.7 0 0 1 -7.4 -42 Z" fill="#8d98a2"/>
+      <path d="M -10.5 -44.5 A 4 1.8 0 1 0 -2.5 -44.5 A 4 1.8 0 1 0 -10.5 -44.5 Z" fill="#6b7480" stroke="#04080b" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -8.7 -44.5 A 2.2 0.9 0 1 0 -4.3 -44.5 A 2.2 0.9 0 1 0 -8.7 -44.5 Z" fill="#140c10"/>
+      <path d="M 5.4 -44 H 7.6 A 1.5 1.5 0 0 1 9.1 -42.5 V -29.5 A 1.5 1.5 0 0 1 7.6 -28 H 5.4 A 1.5 1.5 0 0 1 3.9 -29.5 V -42.5 A 1.5 1.5 0 0 1 5.4 -44 Z" fill="#4a525c" stroke="#04080b" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M 5.6 -42 H 5.6 A 0.7 0.7 0 0 1 6.3 -41.3 V -30.7 A 0.7 0.7 0 0 1 5.6 -30 H 5.6 A 0.7 0.7 0 0 1 4.9 -30.7 V -41.3 A 0.7 0.7 0 0 1 5.6 -42 Z" fill="#8d98a2"/>
+      <path d="M 2.5 -44.5 A 4 1.8 0 1 0 10.5 -44.5 A 4 1.8 0 1 0 2.5 -44.5 Z" fill="#6b7480" stroke="#04080b" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M 4.3 -44.5 A 2.2 0.9 0 1 0 8.7 -44.5 A 2.2 0.9 0 1 0 4.3 -44.5 Z" fill="#140c10"/>
+      <path d="M -12 -32 L -12 0 A 12 3.6 0 0 0 12 0 L 12 -32 A 12 3.6 0 0 0 -12 -32 Z" fill="#9be34a" stroke="#04080b" stroke-width="4.4" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M 5 -31 H 7.5 A 4 4 0 0 1 11.5 -27 V -4 A 4 4 0 0 1 7.5 0 H 5 V -31 Z" fill="#3f7a1c" fill-opacity="0.55"/>
+      <path d="M -8.5 -30 H -8.5 A 1.5 1.5 0 0 1 -7 -28.5 V -3.5 A 1.5 1.5 0 0 1 -8.5 -2 H -8.5 A 1.5 1.5 0 0 1 -10 -3.5 V -28.5 A 1.5 1.5 0 0 1 -8.5 -30 Z" fill="#ffffff" fill-opacity="0.4"/>
+      <path d="M 12.6 -26.5 A 12.6 3.6 0 0 1 -12.6 -26.5 L -12.6 -29.1 A 12.6 3.6 0 0 0 12.6 -29.1 Z" fill="#7d8a95" stroke="#04080b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M 12.6 -4.5 A 12.6 3.6 0 0 1 -12.6 -4.5 L -12.6 -7.1 A 12.6 3.6 0 0 0 12.6 -7.1 Z" fill="#7d8a95" stroke="#04080b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -12 -32 A 12 3.6 0 1 0 12 -32 A 12 3.6 0 1 0 -12 -32 Z" fill="#bded89" stroke="#04080b" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="M -8.5 -32 A 8.5 2.2 0 1 0 8.5 -32 A 8.5 2.2 0 1 0 -8.5 -32 Z" fill="#3f7a1c"/>
+      <path d="M -2.5 -11.5 H 2.5 A 2 2 0 0 1 4.5 -9.5 V -9.5 A 2 2 0 0 1 2.5 -7.5 H -2.5 A 2 2 0 0 1 -4.5 -9.5 V -9.5 A 2 2 0 0 1 -2.5 -11.5 Z" fill="#0f1f08"/>
+      <path d="M -3 -11.5 L -1.5 -8.8 L 0 -11.5 Z" fill="#ffeccc"/>
+      <path d="M 0.5 -11.5 L 2 -8.8 L 3.5 -11.5 Z" fill="#ffeccc"/>
+      <path d="M -6.2 -19 A 6.2 6.2 0 1 0 6.2 -19 A 6.2 6.2 0 1 0 -6.2 -19 Z" fill="#fff4cf" stroke="#04080b" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" class="imp-eye"/>
+      <path d="M -2.8 -18.3 A 3.3 3.3 0 1 0 3.8 -18.3 A 3.3 3.3 0 1 0 -2.8 -18.3 Z" fill="#0c1806"/>
+      <path d="M -1.8 -19.6 A 1.1 1.1 0 1 0 0.4 -19.6 A 1.1 1.1 0 1 0 -1.8 -19.6 Z" fill="#ffffff"/>
+      <path d="M -7.5 -26.6 L 7.5 -26.6 L 6 -24 L 0 -25.3 L -6 -24 Z" fill="#3f7a1c" stroke="#04080b" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>
     </symbol>
     <symbol id="i-king" viewBox="-84 -112 168 146">
       <!-- Smoke stacks. -->
@@ -166,14 +191,20 @@
         <circle cx="18" cy="1" r="2.6" fill="#45d8c8" stroke="#04080b" stroke-width="1.2"/>
       </g>
     </symbol>
+    <!-- Loadout bomb: the Bomb Up look (dark iron shell, steel-white rim and sheen, ember spark). -->
     <symbol id="i-bomb" viewBox="-9.5 -13 20.5 23">
       <circle cx="-0.5" cy="1.5" r="7.3" fill="#04080b"/>
-      <circle cx="-0.5" cy="1.5" r="6" fill="#24394a"/>
-      <rect x="-6.5" y="0.2" width="12" height="2.6" rx="0.5" fill="#27b8b8"/>
-      <circle cx="-3" cy="-1.3" r="1.6" fill="#d7eef2"/>
+      <circle cx="-0.5" cy="1.5" r="6" fill="#26313b"/>
+      <ellipse cx="-1.4" cy="-1.6" rx="4.9" ry="3.1" fill="#d6e4ee" fill-opacity="0.3"/>
+      <circle cx="-0.5" cy="1.5" r="5.2" fill="none" stroke="#e8eef5" stroke-opacity="0.8" stroke-width="0.9"/>
+      <rect x="-6.5" y="2.6" width="12" height="1.8" rx="0.5" fill="#e8eef5" fill-opacity="0.3"/>
+      <ellipse cx="-2.9" cy="-1" rx="1.8" ry="1.2" transform="rotate(-34.4 -2.9 -1)" fill="#fff"/>
       <rect x="1.5" y="-7" width="4" height="3.5" rx="1" fill="#04080b"/>
+      <rect x="2.3" y="-6.3" width="2.4" height="2.1" rx="0.6" fill="#9fb0ba"/>
       <path d="M3.5-6.5Q5.5-10 7.5-9.5" fill="none" stroke="#ffbc69" stroke-width="1.6" stroke-linecap="round"/>
-      <path d="M7.8-12.4 8.5-10.5 10.4-9.8 8.5-9.1 7.8-7.2 7.1-9.1 5.2-9.8 7.1-10.5Z" fill="#fff3b0"/>
+      <path d="M5.5-11.4 10.1-8.2M6.1-12.4 9.5-7.2M7.8-13 7.8-6.6M10.3-11.6 5.3-8" stroke="#ff9a3a" stroke-width="0.9" stroke-linecap="round"/>
+      <circle cx="7.8" cy="-9.8" r="2.1" fill="#ff8a2a"/>
+      <circle cx="7.8" cy="-9.8" r="1.1" fill="#fff3c0"/>
     </symbol>
     <symbol id="i-flame" viewBox="-11 -12.5 22 25">
       <path d="M0-11.25Q10-1.25 6.9 5.6 0 11.9-6.9 5.6-10-1.25 0-11.25Z" fill="#04080b"/>
@@ -194,20 +225,26 @@
       <circle cy="1.5" r="2.6" fill="#e8553c"/>
     </symbol>
     <!-- Pickup badges for the cabinet legend: the arena badge (colored rim, dark well, icon). -->
+    <!-- Bomb Up: steel-white rim, dark iron bomb with a steel rim and sheen, ember spark (never the player's cyan). -->
+    <clipPath id="cp-pk-bomb"><circle cx="-1" cy="2" r="8.5"/></clipPath>
     <symbol id="i-pk-bomb" viewBox="-20.5 -20.5 41 41">
-      <rect x="-18" y="-18" width="36" height="36" rx="9" fill="#91d6ff" stroke="#0a0d12" stroke-width="4" paint-order="stroke"/>
+      <rect x="-18" y="-18" width="36" height="36" rx="9" fill="#e8eef5" stroke="#0a0d12" stroke-width="4" paint-order="stroke"/>
       <rect x="-13.5" y="-13.5" width="27" height="27" rx="6" fill="#0e1a22"/>
-      <path d="M-13.5-1.5V-7.5A6 6 0 0 1-7.5-13.5H7.5A6 6 0 0 1 13.5-7.5V-1.5Z" fill="#91d6ff" fill-opacity="0.2"/>
+      <path d="M-13.5-1.5V-7.5A6 6 0 0 1-7.5-13.5H7.5A6 6 0 0 1 13.5-7.5V-1.5Z" fill="#e8eef5" fill-opacity="0.2"/>
       <rect x="-14" y="-16.5" width="28" height="2.6" rx="1.3" fill="#fff" fill-opacity="0.55"/>
       <g fill="#0a0d12" fill-opacity="0.55"><circle cx="-15" cy="-15" r="1.4"/><circle cx="15" cy="-15" r="1.4"/><circle cx="-15" cy="15" r="1.4"/><circle cx="15" cy="15" r="1.4"/></g>
       <g transform="translate(0 .5) scale(.95)">
         <path d="M4-6Q7-11 10-11" fill="none" stroke="#0a0d12" stroke-width="4.6" stroke-linecap="round"/>
         <path d="M4-6Q7-11 10-11" fill="none" stroke="#ffbc69" stroke-width="2" stroke-linecap="round"/>
-        <rect x="1" y="-9" width="6" height="5" rx="1.5" fill="#8aa0a8" stroke="#0a0d12" stroke-width="2.6" paint-order="stroke"/>
-        <circle cx="-1" cy="2" r="8.5" fill="#91d6ff" stroke="#0a0d12" stroke-width="2.8" paint-order="stroke"/>
-        <path d="M-9.26 4H7.26A8.5 8.5 0 0 1 5.87 7H-7.87A8.5 8.5 0 0 1-9.26 4Z" fill="#0a0d12" fill-opacity="0.35"/>
-        <ellipse cx="-4" cy="-1.5" rx="2.6" ry="1.8" transform="rotate(-34 -4 -1.5)" fill="#fff" fill-opacity="0.8"/>
-        <circle cx="10.5" cy="-11.5" r="2.4" fill="#fff6c2"/>
+        <rect x="1" y="-9" width="6" height="5" rx="1.5" fill="#9fb0ba" stroke="#0a0d12" stroke-width="2.6" paint-order="stroke"/>
+        <circle cx="-1" cy="2" r="8.5" fill="#26313b" stroke="#0a0d12" stroke-width="2.8" paint-order="stroke"/>
+        <ellipse cx="-2" cy="-2.5" rx="7" ry="4.4" fill="#d6e4ee" fill-opacity="0.32" clip-path="url(#cp-pk-bomb)"/>
+        <rect x="-10" y="5" width="20" height="2.6" fill="#e8eef5" fill-opacity="0.22" clip-path="url(#cp-pk-bomb)"/>
+        <circle cx="-1" cy="2" r="7.4" fill="none" stroke="#e8eef5" stroke-width="1.3"/>
+        <ellipse cx="-4.2" cy="-1.8" rx="2.6" ry="1.7" transform="rotate(-34.4 -4.2 -1.8)" fill="#fff"/>
+        <path d="M5.89 -13.45L15.11 -9.55M8.62 -16.13L12.38 -6.87M12.45 -16.11L8.55 -6.89M15.13 -13.38L5.87 -9.62" stroke="#ff9a3a" stroke-width="1.3" stroke-linecap="round"/>
+        <circle cx="10.5" cy="-11.5" r="3" fill="#ff8a2a"/>
+        <circle cx="10.5" cy="-11.5" r="1.6" fill="#fff3c0"/>
       </g>
     </symbol>
     <symbol id="i-pk-fire" viewBox="-20.5 -20.5 41 41">
@@ -264,6 +301,8 @@
   Side cabinets bolted into the wall on wide screens (hud.ts decides when they fit and writes
   body[data-cabinets]). Left: the Stoker's run (route, lives, clock, loadout) and the pickup legend.
   Right: the boiler's side (pressure gauge, the opposition's health and moves) and the threat key.
+  The legend and the key are contextual: hud.ts marks the pickup rows and threat rows that are on
+  screen right now ([data-on]), and only those show; the loadout and lives grow into the room.
   The canvas HUD then keeps to the stage, the objective and the roster or boss bar, so each stat has
   one home. hud.ts writes the live values as data attributes on <body> and on [data-bind] elements,
   only when they change.
@@ -284,9 +323,9 @@
     <section class="sec">
       <h2 class="sec-h"><span>Lives</span><b class="sec-count" data-bind="lives"></b></h2>
       <div class="lives well">
-        <svg class="life" data-life="1"><use href="#i-stoker"/></svg>
-        <svg class="life" data-life="2"><use href="#i-stoker"/></svg>
-        <svg class="life" data-life="3"><use href="#i-stoker"/></svg>
+        <i class="life" data-life="1"><svg><use href="#i-stoker"/></svg></i>
+        <i class="life" data-life="2"><svg><use href="#i-stoker"/></svg></i>
+        <i class="life" data-life="3"><svg><use href="#i-stoker"/></svg></i>
       </div>
     </section>
     <section class="sec">
@@ -296,13 +335,13 @@
         <span class="rd-best"><span class="rd-label">Best</span><b data-bind="best"></b></span>
       </div>
     </section>
-    <section class="sec">
+    <section class="sec loadout">
       <h2 class="sec-h"><span>Loadout</span></h2>
       <ul class="kit">
-        <li class="kit-row" data-kit="bomb"><svg><use href="#i-bomb"/></svg><span>Bombs</span><b data-bind="bombs"></b></li>
-        <li class="kit-row" data-kit="fire"><svg><use href="#i-flame"/></svg><span>Flame</span><b data-bind="fire"></b></li>
-        <li class="kit-row" data-kit="speed"><svg><use href="#i-speed"/></svg><span>Speed</span><i class="bars"><i></i><i></i><i></i><i></i></i></li>
-        <li class="kit-row" data-kit="remote"><svg><use href="#i-remote"/></svg><span>Remote</span><b class="remote-state"></b></li>
+        <li class="kit-row" data-kit="bomb"><span class="kit-name">Bombs</span><svg><use href="#i-bomb"/></svg><b class="kit-val" data-bind="bombs"></b></li>
+        <li class="kit-row" data-kit="fire"><span class="kit-name">Flame</span><svg><use href="#i-flame"/></svg><b class="kit-val" data-bind="fire"></b></li>
+        <li class="kit-row" data-kit="speed"><span class="kit-name">Speed</span><svg><use href="#i-speed"/></svg><i class="kit-val bars"><i></i><i></i><i></i><i></i></i></li>
+        <li class="kit-row" data-kit="remote"><span class="kit-name">Remote</span><svg><use href="#i-remote"/></svg><b class="kit-val remote-state"></b></li>
       </ul>
     </section>
     <section class="sec legend">
@@ -311,7 +350,7 @@
         <li class="pk" data-pk="bomb"><svg><use href="#i-pk-bomb"/></svg><span>Bomb up</span><em>+1</em></li>
         <li class="pk" data-pk="fire"><svg><use href="#i-pk-fire"/></svg><span>Fire up</span><em>+1</em></li>
         <li class="pk" data-pk="speed"><svg><use href="#i-pk-speed"/></svg><span>Speed</span><em>+1</em></li>
-        <li class="pk" data-pk="heart"><svg><use href="#i-pk-heart"/></svg><span>Heart</span><em>+1 life</em></li>
+        <li class="pk" data-pk="heart"><svg><use href="#i-pk-heart"/></svg><span>Life up</span><em>+1</em></li>
         <li class="pk" data-pk="remote"><svg><use href="#i-pk-remote"/></svg><span>Remote</span><kbd>C</kbd></li>
       </ul>
     </section>
@@ -351,7 +390,7 @@
         </div>
       </div>
     </section>
-    <section class="sec foes foes-boss">
+    <section class="sec foes foes-boss boss-card">
       <h2 class="sec-h"><span>Boss</span><b class="sec-count" data-bind="phase"></b></h2>
       <div class="king well">
         <div class="king-portrait"><svg><use href="#i-king"/></svg></div>
@@ -359,6 +398,9 @@
         <span class="king-bar"><i class="king-fill"></i></span>
         <span class="king-hp"><span>Plating</span><b data-bind="bosshp"></b></span>
       </div>
+    </section>
+    <section class="sec foes foes-boss boss-moves">
+      <h2 class="sec-h"><span>Attacks</span></h2>
       <ul class="moves well">
         <li class="move" data-move="forge"><span>Forge drop</span></li>
         <li class="move" data-move="kick"><span>Boiler kick</span></li>
@@ -368,10 +410,10 @@
     <section class="sec threats">
       <h2 class="sec-h"><span>Threat key</span></h2>
       <ul class="key well">
-        <li class="key-row"><i class="sw sw-blast"><i></i><i></i><i></i></i><span class="key-name">Blast zone</span><span class="key-note">Brighter = sooner</span></li>
-        <li class="key-row key-floor"><i class="sw sw-owner"><i></i><i></i><i></i></i><span class="key-name">Fuse ring</span><span class="key-note">Owner's color</span></li>
-        <li class="key-row key-boss"><i class="sw sw-path"></i><span class="key-name">Boss path</span><span class="key-note">King moves here</span></li>
-        <li class="key-row"><i class="sw sw-you"></i><span class="key-name">You</span><span class="key-note">The Stoker</span></li>
+        <li class="key-row" data-key="blast"><i class="sw sw-blast"><i></i><i></i><i></i></i><span class="key-name">Blast zone</span><span class="key-note">Solid = sooner</span></li>
+        <li class="key-row" data-key="fuse"><i class="sw sw-owner"><i></i><i></i><i></i></i><span class="key-name">Fuse ring</span><span class="key-note">Owner's color</span></li>
+        <li class="key-row" data-key="path"><i class="sw sw-path"></i><span class="key-name">Boss path</span><span class="key-note">King moves here</span></li>
+        <li class="key-row" data-key="you"><i class="sw sw-you"></i><span class="key-name">You</span><span class="key-note">The Stoker</span></li>
       </ul>
     </section>
   </div>
