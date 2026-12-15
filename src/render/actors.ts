@@ -25,6 +25,9 @@ const WHITE = '#ffffff';
 let inkColor = INK;
 let inkBoost = 0;
 let tintColor: string | null = null;
+/** Partial tint: every hex fill shifts this far toward `shiftColor` while the ink stays black. */
+let shiftK = 0;
+let shiftColor = INK;
 /** True while rasterizing a cached sprite: live-only parts (light, flames) are skipped. */
 let baking = false;
 
@@ -52,8 +55,11 @@ function inked(ctx: Ctx, fill: string | CanvasGradient, w = 2) {
   ctx.strokeStyle = inkColor;
   ctx.lineWidth = w * 2 + inkBoost;
   ctx.stroke();
-  ctx.fillStyle = tintColor ?? fill;
+  ctx.fillStyle = tintColor ?? shifted(fill);
   ctx.fill();
+}
+function shifted<F extends string | CanvasGradient>(fill: F): F | string {
+  return shiftK > 0 && typeof fill === 'string' && fill[0] === '#' ? mix(fill, shiftColor, shiftK) : fill;
 }
 /** Fill the current path regardless of tint (identity details that must survive a hit flash). */
 function solid(ctx: Ctx, fill: string) {
@@ -63,7 +69,7 @@ function solid(ctx: Ctx, fill: string) {
 /** Fill the current path without an outline (details); skipped under a tint so flashes stay solid. */
 function flat(ctx: Ctx, fill: string | CanvasGradient) {
   if (tintColor) return;
-  ctx.fillStyle = fill;
+  ctx.fillStyle = shifted(fill);
   ctx.fill();
 }
 function strokeInk(ctx: Ctx, color: string, w: number, under = 2) {
@@ -196,10 +202,10 @@ function sprite(
     canvas.height = Math.ceil(h * scale);
     const c = canvas.getContext('2d')!;
     c.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
-    const ink = inkColor, tint = tintColor, boost = inkBoost;
-    inkColor = INK; tintColor = null; inkBoost = 0; baking = true;
+    const ink = inkColor, tint = tintColor, boost = inkBoost, sk = shiftK;
+    inkColor = INK; tintColor = null; inkBoost = 0; shiftK = 0; baking = true;
     draw(c);
-    inkColor = ink; tintColor = tint; inkBoost = boost; baking = false;
+    inkColor = ink; tintColor = tint; inkBoost = boost; shiftK = sk; baking = false;
     spr = { canvas, x0, y0, w, h };
     store.set(k, spr);
   }
@@ -334,8 +340,16 @@ export function drawPickupIcon(ctx: Ctx, kind: Pickup['kind'], px: number, py: n
 // Actors (depth sorted by feet position)
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Everything an actor paints (bodies, bombs, fuse sparks, HP bars) stays inside the arena frame: the
+ * pipe header band (y < 16) and the outer rails belong to the wall, which actors stand in front of.
+ */
+const ACTOR_CLIP = { x0: 16, y0: 16, x1: ARENA_W - 16, y1: ARENA_H - 16 } as const;
+
 export function drawActors(ctx: Ctx, game: Game, alpha: number) {
   const list: { y: number; draw: () => void }[] = [];
+  /** Drawn after every body (HP bars under the feet must never be hidden by a neighbour). */
+  const above: (() => void)[] = [];
   for (const bomb of game.bombs) {
     const p = game.bombPosition(bomb);
     list.push({ y: p.y, draw: () => drawBomb(ctx, game, bomb, p.x, p.y) });
@@ -348,7 +362,9 @@ export function drawActors(ctx: Ctx, game: Game, alpha: number) {
   for (const r of game.rivals) {
     if (r.hp <= 0 && r.deathAge >= 0.5) continue;
     const x = lerp(r.previousX, r.x, alpha), y = lerp(r.previousY, r.y, alpha);
-    list.push({ y: y + 2, draw: () => drawRival(ctx, game, r, x, y) });
+    // A rival reeling from a hit draws over every other body so the hit always reads.
+    const reeling = r.hp > 0 && r.invulnerability > 0;
+    list.push({ y: reeling ? 1e6 + y : y + 2, draw: () => drawRival(ctx, game, r, x, y, above) });
   }
   const p = game.player;
   const px = lerp(p.previousX, p.x, alpha), py = lerp(p.previousY, p.y, alpha);
@@ -359,10 +375,17 @@ export function drawActors(ctx: Ctx, game: Game, alpha: number) {
     list.push({ y: by + 6, draw: () => drawBoss(ctx, game, b, bx, by) });
   }
   list.sort((a, b) => a.y - b.y);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ACTOR_CLIP.x0, ACTOR_CLIP.y0, ACTOR_CLIP.x1 - ACTOR_CLIP.x0, ACTOR_CLIP.y1 - ACTOR_CLIP.y0);
+  ctx.clip();
   for (const item of list) item.draw();
+  for (const draw of above) draw();
+  ctx.restore();
   inkColor = INK;
   inkBoost = 0;
   tintColor = null;
+  shiftK = 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -511,13 +534,17 @@ function drawBomb(ctx: Ctx, game: Game, bomb: Bomb, bx: number, by: number) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Minions: one warm soot-gremlin family in two silhouettes. Valve-imps are squat and wide with a
-// spinning brass valve-wheel crest and stubby horns; piston-imps are tall and narrow with piston
-// rings and twin exhaust pipes that puff smoke.
+// Minions: one soot-gremlin family in two silhouettes and two hue families. Valve-imps are squat,
+// wide and coral with a spinning brass valve-wheel crest and stubby horns; piston-imps are tall,
+// narrow and acid lime with piston rings and twin exhaust pipes that puff smoke.
 // ---------------------------------------------------------------------------------------------
 
-export const MINION_COLORS = ['#ff5470', '#ff4fb4'] as const;
-const MINION_DARK = ['#b02643', '#a3226f'] as const;
+/** Valve-imps are coral; piston-imps are acid lime (a hue no other entity, pickup or decoration uses). */
+export const MINION_COLORS = ['#ff5470', '#9be34a'] as const;
+const MINION_DARK = ['#b02643', '#3f7a1c'] as const;
+/** Mouth well and feet, tinted per family so the lime imp keeps a dark green-black core. */
+const MINION_SOOT = ['#2a0d14', '#0f1f08'] as const;
+const MINION_FEET = ['#2a1620', '#16240d'] as const;
 /** Per-variant eye height (body-local, origin at the body's bottom center) and cached sprite box. */
 const MINION_LAYOUT = [
   { eyeY: -12, eyeR: 7, box: [-24, -36, 48, 40] },
@@ -569,7 +596,7 @@ function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
   const scale = deviceScale(ctx, 1.1);
   oval(ctx, mx, my + 12, (v === 0 ? 16 : 12.5) - hop * 3, 4.5, P.shadow);
   // Feet stay planted while the body hops.
-  const feet = sprite('minion-foot', scale, -5, -4, 10, 8, c => { rr(c, -4, -3, 8, 6, [2, 2, 3, 3]); inked(c, '#2a1620', 1.6); });
+  const feet = sprite(`minion-foot-${v}`, scale, -5, -4, 10, 8, c => { rr(c, -4, -3, 8, 6, [2, 2, 3, 3]); inked(c, MINION_FEET[v], 1.6); });
   const fw = v === 0 ? 7 : 5;
   blit(ctx, feet, mx - fw, my + 10 + step * 0.4);
   blit(ctx, feet, mx + fw, my + 10 - step * 0.4);
@@ -583,7 +610,7 @@ function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
   const dx = game.player.x - mx, dy = game.player.y - my, d = Math.max(1, Math.hypot(dx, dy));
   const ex = (dx / d) * 2.4, ey = L.eyeY + (dy / d) * 2.4;
   circ(ctx, ex, ey, 3.3);
-  ctx.fillStyle = '#1a0a10';
+  ctx.fillStyle = v === 0 ? '#1a0a10' : '#0c1806';
   ctx.fill();
   circ(ctx, ex - 1.2, ey - 1.3, 1.1);
   ctx.fillStyle = '#ffffff';
@@ -650,14 +677,16 @@ function drawPistonImpBody(c: Ctx, body: string, dark: string) {
     ell(c, side * 14.6, -44, 2.4, 1.2, side * 0.4); flat(c, '#140c10');
   }
   rr(c, -12.5, -33, 25, 33, [12, 12, 8, 8]);
-  inked(c, body, 2);
-  // Piston rings around the belly.
+  inked(c, body, 2.4);
+  // Shaded flank and piston rings around the belly.
+  rr(c, 4.5, -30, 7, 29, [0, 10, 7, 0]);
+  flat(c, `rgba(${rgb(dark)},0.55)`);
   for (const ry of [-9, -5]) { rr(c, -12, ry, 24, 2.2, 1); flat(c, dark); }
   rr(c, -8, -30, 6, 3, 1.5);
-  flat(c, 'rgba(255,255,255,0.4)');
+  flat(c, 'rgba(255,255,255,0.45)');
   // Small round mouth with two fangs.
   rr(c, -4.5, -13.5, 9, 4.6, 2.3);
-  flat(c, '#2a0d14');
+  flat(c, MINION_SOOT[1]);
   pts(c, [-3, -13.5, -1.5, -10.8, 0, -13.5]); flat(c, '#ffeccc');
   pts(c, [0.5, -13.5, 2, -10.8, 3.5, -13.5]); flat(c, '#ffeccc');
   circ(c, 0, -21, 6.4);
@@ -698,6 +727,8 @@ const STOKER = {
   teal: '#3d8cff', tealDark: '#2152c4', belt: '#0b1a44', boot: '#262b33', bootLight: '#4a525e', glove: '#eef6f8',
   iron: '#3c434c', ironLight: '#66717c',
   lensRim: '#0a5a73', lens: '#2fd8f5', lensHi: '#aaf8ff',
+  // Back-mounted pressure tank: dark steel so the cyan vents carry the read (never brass/orange).
+  tank: '#2b3a46', tankLight: '#557080',
 } as const;
 
 type Pose = { bob: number; stride: number; reach: number; time: number; moving: boolean; cheer: number };
@@ -822,7 +853,8 @@ function drawStoker(ctx: Ctx, x: number, y: number, facing: Direction, pose: Pos
       circ(ctx, x - 5 - swing, hy + 3, 3.4);
       inked(ctx, '#2c333b', 1.5);
       rr(ctx, x - 14, hy - 10, 7, 14, 3);
-      inked(ctx, S.brassDark, 1.6);
+      inked(ctx, S.tank, 1.6);
+      for (const sy of [-6.5, -2.5]) { rr(ctx, x - 12.8, hy + sy, 4.6, 2, 1); flat(ctx, S.lens); }
       drawStokerTorso(ctx, x + lean * 0.5, hy, 20);
       drawChimney(ctx, x - 6 + lean, hy);
       drawPilot(ctx, x - 6 + lean, hy - 38, pose.time, pose.moving ? -2.5 : 0, 1 + pose.cheer * 0.8);
@@ -879,24 +911,26 @@ function drawStoker(ctx: Ctx, x: number, y: number, facing: Direction, pose: Pos
     inked(ctx, S.glove, 1.6);
   }
   if (back) {
-    // Pressure tank on the back, strapped over teal overalls.
-    rr(ctx, x - 5, hy - 8, 10, 12, 4);
-    inked(ctx, S.brassDark, 1.6);
-    rr(ctx, x - 5, hy - 3.5, 10, 2.2, 0); flat(ctx, '#7a4c1c');
-    rr(ctx, x - 3.4, hy - 7, 2.2, 9.5, 1.1); flat(ctx, '#ffd98a');
+    // Pressure tank on the back: dark steel with cyan-lit vents (the Stoker reads cyan from behind too).
+    rr(ctx, x - 7, hy - 9, 14, 14, 4);
+    inked(ctx, S.tank, 1.6);
+    rr(ctx, x - 5.5, hy - 7.8, 11, 2.2, 1.1); flat(ctx, S.tankLight);
+    for (const sy of [-4, 0]) {
+      rr(ctx, x - 4.8, hy + sy, 9.6, 2.4, 1.2); flat(ctx, S.lens);
+      rr(ctx, x - 3.4, hy + sy + 0.6, 6.8, 0.9, 0.45); flat(ctx, S.lensHi);
+    }
     drawChimney(ctx, x - 7, hy);
     drawPilot(ctx, x - 7, hy - 38, pose.time, 0, 1 + pose.cheer * 0.8);
     drawStokerHeadShell(ctx, x, hy);
-    // Rear hatch with rivets and vent slots.
-    rr(ctx, x - 7, hy - 26.5, 14, 11.5, 3);
-    inked(ctx, '#a35a2c', 1.4);
-    for (const [rx, ry] of [[-4.5, -24], [4.5, -24], [-4.5, -17.5], [4.5, -17.5]]) {
-      circ(ctx, x + rx, hy + ry, 1);
-      flat(ctx, S.copperLight);
+    // Rear lamp: a brass-rimmed vent housing glowing cyan through three slats.
+    rr(ctx, x - 9.5, hy - 28, 19, 14, 4.5);
+    inked(ctx, S.brass, 1.5);
+    rr(ctx, x - 7.5, hy - 26, 15, 10, 3);
+    flat(ctx, S.lensRim);
+    for (let i = 0; i < 3; i++) {
+      rr(ctx, x - 6, hy - 25 + i * 3.1, 12, 2.1, 1); flat(ctx, S.lens);
+      rr(ctx, x - 4.5, hy - 24.6 + i * 3.1, 9, 0.8, 0.4); flat(ctx, S.lensHi);
     }
-    ctx.beginPath();
-    for (let i = 0; i < 3; i++) { ctx.moveTo(x - 2.5, hy - 23 + i * 2.4); ctx.lineTo(x + 2.5, hy - 23 + i * 2.4); }
-    ctx.strokeStyle = '#4a2410'; ctx.lineWidth = 1.2; ctx.stroke();
     if (cheering) raised();
     return;
   }
@@ -927,7 +961,13 @@ function drawStokerLive(ctx: Ctx, x: number, y: number, facing: Direction, pose:
     });
     return;
   }
-  if (facing === 'up') { drawPilot(ctx, x - 7, hy - 38, pose.time, 0, roar); return; }
+  if (facing === 'up') {
+    drawPilot(ctx, x - 7, hy - 38, pose.time, 0, roar);
+    bloom(ctx, x, hy - 21, 28, '#38e6ff', 0.6 * pulse);
+    bloom(ctx, x, hy - 21, 11, '#c8fbff', 0.4 * pulse);
+    bloom(ctx, x, hy - 2, 16, '#38e6ff', 0.4 * pulse);
+    return;
+  }
   drawPilot(ctx, x + 7, hy - 38, pose.time, 0, roar);
   lens(x, hy - 19);
 }
@@ -958,7 +998,7 @@ let rimBand: HTMLCanvasElement | null = null;
  * shifted away from the light, leave a thin band on the lit edges. White key light from the upper
  * left, cyan kicker on the lower right: the Stoker is the only entity lit this way.
  */
-function addRimLight(c: Ctx, draw: (c: Ctx) => void, scale: number) {
+function addRimLight(c: Ctx, draw: (c: Ctx) => void, scale: number, cool = false) {
   const w = c.canvas.width, h = c.canvas.height;
   if (!rimMask || !rimBand) { rimMask = document.createElement('canvas'); rimBand = document.createElement('canvas'); }
   for (const cv of [rimMask, rimBand]) { if (cv.width < w) cv.width = w; if (cv.height < h) cv.height = h; }
@@ -990,8 +1030,9 @@ function addRimLight(c: Ctx, draw: (c: Ctx) => void, scale: number) {
     c.drawImage(bandCanvas, 0, 0);
     c.restore();
   };
-  pass('#ffffff', d, d * 1.2, 1);
-  pass('#8ff8ff', -d * 0.9, -d * 0.35, 0.85);
+  // Seen from behind there is no lens to carry the cyan, so the whole rim turns cyan.
+  pass(cool ? '#b8fbff' : '#ffffff', d, d * 1.2, 1);
+  pass(cool ? '#2fe6ff' : '#8ff8ff', cool ? -d * 1.1 : -d * 0.9, cool ? -d * 0.6 : -d * 0.35, cool ? 1 : 0.85);
 }
 
 function drawPlayer(ctx: Ctx, game: Game, x: number, y: number) {
@@ -1054,7 +1095,7 @@ function drawPlayer(ctx: Ctx, game: Game, x: number, y: number) {
   }
   blit(ctx, sprite(key, scale, -32, -58, 64, 80, c => {
     drawStoker(c, 0, 0, p.facing, still);
-    addRimLight(c, cc => drawStoker(cc, 0, 0, p.facing, still), scale);
+    addRimLight(c, cc => drawStoker(cc, 0, 0, p.facing, still), scale, p.facing === 'up');
   }), x, y + pose.bob);
   drawStokerLive(ctx, x, y, p.facing, pose);
   ctx.restore();
@@ -1251,7 +1292,7 @@ function drawHood(ctx: Ctx, x: number, y: number, facing: Direction, stride: num
   });
 }
 
-function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number) {
+function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number, above: (() => void)[]) {
   const L = RIVAL_LOOK[r.id === 1 ? 1 : 2];
   if (r.hp <= 0) {
     const u = clamp01(r.deathAge / 0.5);
@@ -1301,33 +1342,54 @@ function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number) {
     else drawHood(c, 0, 0, facing, strideQ, 0, 0);
   };
   if (hit) {
-    // A thick ink halo under the hit body so it reads even over a white-hot blast core (no additive wash).
-    blit(ctx, sprite(`rival${r.id}-${facing}-${strideQ}-halo`, scale, -34, -58, 68, 80, c => {
+    // Sticker outline so the hit body reads over a white-hot blast core and on dark floor alike: a
+    // saturated accent rim outside a thick ink halo (no additive wash).
+    blit(ctx, sprite(`rival${r.id}-${facing}-${strideQ}-rim`, scale, -36, -60, 72, 84, c => {
+      tintColor = L.flash; inkColor = L.flash; inkBoost = 11;
+      pose(c);
+    }), x, y + bob);
+    blit(ctx, sprite(`rival${r.id}-${facing}-${strideQ}-halo`, scale, -36, -60, 72, 84, c => {
       tintColor = INK; inkBoost = 7;
       pose(c);
     }), x, y + bob);
   }
   const body = sprite(`rival${r.id}-${facing}-${strideQ}-${flash ? 'f' : rim ? 'r' : 'n'}`, scale, -34, -58, 68, 80, c => {
-    if (flash) { tintColor = L.flash; inkBoost = 1.2; } else if (rim) { inkColor = L.accent; inkBoost = 1.2; }
+    // Hit flash: every part shifts hard toward the saturated accent while the ink lines stay black,
+    // so the parts (mask, fin, plates / cowl, horns, cloak) still read inside the flash.
+    if (flash) { shiftK = 0.62; shiftColor = L.flash; inkBoost = 1.2; } else if (rim) { inkColor = L.accent; inkBoost = 1.2; }
     pose(c);
+    shiftK = 0;
     if (flash) {
-      // Keep the identity read inside the flash: darker lower half, bright accent upper.
+      // Lower body a touch darker so the head silhouette stays the brightest read.
       c.globalCompositeOperation = 'source-atop';
-      c.fillStyle = 'rgba(10,13,18,0.28)';
+      c.fillStyle = 'rgba(10,13,18,0.22)';
       c.fillRect(-34, -6, 68, 40);
       c.globalCompositeOperation = 'source-over';
+      // Re-light the eyes / visor slit on top of the flood.
+      if (facing !== 'up') {
+        const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
+        if (r.id === 1) {
+          const sw = side ? 14 : 22, sx = side * 6;
+          rr(c, sx - sw / 2 + 2, -23.2, sw - 4, 2.6, 1.3); solid(c, '#fff8d0');
+        } else {
+          for (const ex of side ? [side * 8] : [-4, 4]) { ell(c, ex, -19, 2.6, 1.5, 0); solid(c, '#fff0ff'); }
+        }
+      }
     }
   });
   blit(ctx, body, x, y + bob);
-  if (!flash && facing !== 'up') {
-    // Live glow: the Welder's visor slit, the Hood's eyes.
+  if (facing !== 'up') {
+    // Live glow: the Welder's visor slit, the Hood's eyes (brighter while reeling).
     const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
-    if (r.id === 1) bloom(ctx, x + side * 6, y + bob - 22, 16, '#ffb347', 0.5 + 0.15 * Math.sin(game.time * 7));
-    else bloom(ctx, x + side * 6, y + bob - 19, 15, '#d46cff', 0.55 * (0.75 + 0.25 * Math.sin(game.time * 5 + 1)));
+    const k = flash ? 1.5 : 1;
+    if (r.id === 1) bloom(ctx, x + side * 6, y + bob - 22, 16 * k, '#ffb347', 0.5 + 0.15 * Math.sin(game.time * 7));
+    else bloom(ctx, x + side * 6, y + bob - 19, 15 * k, '#d46cff', 0.55 * (0.75 + 0.25 * Math.sin(game.time * 5 + 1)));
   }
   ctx.restore();
   if (hit && age < 0.16) drawImpactStar(ctx, x, y - 14, age / 0.16, L.accent);
-  drawRivalPips(ctx, r, rx, ry - 58, L.accent, hit ? age : 9);
+  // HP bar anchored under the feet, drawn above every body (never mistaken for a bomb's marker).
+  const barY = Math.min(ry + 23, ARENA_H - T - 4);
+  above.push(() => drawRivalPips(ctx, r, rx, barY, L.accent, hit ? age : 9));
 }
 
 /** Unit vector pointing away from the blast that tagged the rival. */
@@ -1360,36 +1422,37 @@ function drawImpactStar(ctx: Ctx, x: number, y: number, u: number, color: string
   ctx.restore();
 }
 
+/** Compact HP bar centered on (x, y), just under the rival's shadow. */
 function drawRivalPips(ctx: Ctx, r: Rival, x: number, y: number, color: string, hitAge: number) {
-  const n = RIVAL.hp, pw = 11, gap = 3;
-  const w = n * pw + (n - 1) * gap + 8;
-  rr(ctx, x - w / 2, y - 6, w, 12, 4);
-  ctx.fillStyle = 'rgba(8,12,16,0.9)';
+  const n = RIVAL.hp, pw = 8, ph = 4, gap = 2;
+  const w = n * pw + (n - 1) * gap + 6, h = ph + 5;
+  rr(ctx, x - w / 2, y - h / 2, w, h, 3);
+  ctx.fillStyle = 'rgba(8,12,16,0.92)';
   ctx.fill();
-  ctx.strokeStyle = `rgba(${rgb(color)},0.65)`;
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = `rgba(${rgb(color)},0.7)`;
+  ctx.lineWidth = 1;
   ctx.stroke();
   for (let i = 0; i < n; i++) {
-    const px = x - w / 2 + 4 + i * (pw + gap);
-    rr(ctx, px, y - 3, pw, 6, 2);
+    const px = x - w / 2 + 3 + i * (pw + gap);
+    rr(ctx, px, y - ph / 2, pw, ph, 1.5);
     ctx.fillStyle = i < r.hp ? color : '#2b3843';
     ctx.fill();
-    if (i < r.hp) { rr(ctx, px + 1, y - 2.5, pw - 2, 1.6, 1); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(); }
+    if (i < r.hp) { rr(ctx, px + 1, y - ph / 2 + 0.5, pw - 2, 1.2, 0.6); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(); }
   }
   // The pip just lost pops off and fades.
   if (hitAge < 0.45 && r.hp < n) {
     const u = hitAge / 0.45;
-    const px = x - w / 2 + 4 + r.hp * (pw + gap) + pw / 2;
+    const px = x - w / 2 + 3 + r.hp * (pw + gap) + pw / 2;
     const s = 1 + u * 1.1;
     ctx.save();
     ctx.globalAlpha = 1 - u;
-    ctx.translate(px, y - u * 16);
+    ctx.translate(px + u * 10, y + u * 6);
     ctx.scale(s, s);
     ctx.rotate(u * 1.2);
-    rr(ctx, -pw / 2, -3, pw, 6, 2);
+    rr(ctx, -pw / 2, -ph / 2, pw, ph, 1.5);
     inked(ctx, color, 1);
     ctx.restore();
-    if (u < 0.5) bloom(ctx, px, y, 16, color, 0.8 * (1 - u * 2));
+    if (u < 0.5) bloom(ctx, px, y, 14, color, 0.8 * (1 - u * 2));
   }
 }
 
@@ -1413,7 +1476,12 @@ const K = {
 type BossLook = {
   phase: number; t: number; stomp: number; armLift: number; eyes: number; furnace: number; cracks: number;
   vents: number; crown: boolean; lookX: number; dim: number; flash: string | null; flashAlpha: number;
+  /** Intro ignition beat 0..1 (peaks as the furnace catches) and the warm backlight it leaves. */
+  flare: number; backlight: number;
 };
+
+/** Boss reveal beats on stage age: eyes flicker on, the furnace catches in a flare, fully lit after. */
+const REVEAL = { eyesOn: 0.12, eyesFull: 0.3, ignite: 0.34, flarePeak: 0.46, lit: 0.56 } as const;
 
 let bossLayer: { canvas: HTMLCanvasElement; ctx: Ctx; scale: number } | null = null;
 const LAYER = 240;
@@ -1707,13 +1775,19 @@ function bossLookFor(game: Game, b: Boss, dying: number): BossLook {
     eyes: 1, furnace: b.state === 'telegraph' && b.attack === 'forge' ? 1.2 : 1,
     cracks: phase === 3 ? 1 : 0, vents: phase >= 2 ? (phase === 3 ? 1 : 0.7) : 0,
     crown: true, lookX: Math.sign(game.player.x - b.x) * 2, dim: 0, flash: null, flashAlpha: 0,
+    flare: 0, backlight: 0,
   };
   if (intro >= 0) {
-    // Power-up: dark hulk -> eyes flicker on -> furnace ignites -> vents puff -> fully lit at 1.6 s.
-    const flicker = intro < 0.5 ? (Math.sin(intro * 70) > 0.2 ? 1 : 0.15) : 1;
-    look.eyes = smooth(0.22, 0.42, intro) * flicker;
-    look.furnace = smooth(0.48, 0.95, intro) * (0.8 + 0.2 * Math.sin(intro * 40));
-    look.dim = 1 - smooth(0.95, 1.55, intro);
+    // Power-up: dark hulk -> eyes flicker on -> the furnace catches in a bright flare beat -> the
+    // whole King stands lit (crown and stacks crisp) from ~0.55 s while the title card plays.
+    const R = REVEAL;
+    const flicker = intro < R.ignite ? (Math.sin(intro * 70) > 0.2 ? 1 : 0.2) : 1;
+    look.eyes = smooth(R.eyesOn, R.eyesFull, intro) * flicker;
+    look.flare = intro < R.flarePeak ? smooth(R.ignite, R.flarePeak, intro) : Math.exp(-(intro - R.flarePeak) * 15);
+    look.furnace = smooth(R.ignite, R.flarePeak, intro) * (1 + 0.3 * look.flare);
+    look.dim = 1 - smooth(R.ignite + 0.04, R.lit, intro);
+    look.backlight = smooth(R.ignite, R.flarePeak, intro) * (1 - smooth(1.0, STAGING.bossIntro, intro));
+    if (look.flare > 0.04) { look.flash = '#ffe2b0'; look.flashAlpha = 0.45 * look.flare; }
     look.stomp = 0;
   }
   if (dying >= 0) {
@@ -1783,6 +1857,13 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
   const armor = bossArmorSprite(look, deviceScale(ctx, BOSS_SCALE));
   const x = bx + ox, y = by + oy;
   oval(ctx, bx, by + FEET, 56 * sx, 15, P.shadow);
+  if (look.backlight > 0) {
+    // Reveal: furnace light floods the wall and floor behind the King so the crown, stacks and
+    // shoulder spikes stand out as a crisp dark-ink silhouette against a warm glow.
+    const k = look.backlight;
+    bloom(ctx, x, y - 44 * sy, 150 * sx, '#ff9a3a', 0.34 * k + 0.4 * look.flare);
+    bloom(ctx, x, y - 88 * sy, 70 * sx, '#ffd58a', 0.22 * k + 0.3 * look.flare);
+  }
   if (look.dim > 0 || look.flash) {
     // Composite in a layer so dimming and flashes act on the whole silhouette.
     const layer = bossCanvas(deviceScale(ctx, sx));
@@ -1827,6 +1908,11 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
     bloom(ctx, px(18 + look.lookX), py(KB.eyeY), 22, eye, 0.75 * clamp01(look.eyes));
   }
   bloom(ctx, px(0), py(KB.mouthY), 46, '#ff8a2a', 0.5 * clamp01(look.furnace));
+  if (look.flare > 0.02) {
+    // Ignition beat: the furnace catches with a white-hot burst through the grate and eyes.
+    bloom(ctx, px(0), py(KB.mouthY), 60 + 70 * look.flare, '#ffc46a', 0.75 * look.flare);
+    bloom(ctx, px(0), py(KB.mouthY), 28, '#fff2d0', 0.8 * look.flare);
+  }
   if (look.cracks > 0) {
     bloom(ctx, px(-35), py(6), 20, '#ff6a2a', 0.45);
     bloom(ctx, px(29), py(-16), 18, '#ff6a2a', 0.4);
@@ -1870,22 +1956,24 @@ function drawBossSteam(
   // Chimney smoke.
   const stacks: [number, number][] = [[-38.5, -96], [38, -106]];
   const rate = intro >= 0 ? 0.6 : 0.9 + look.phase * 0.35 + (dying >= 0 ? 2 : 0);
-  const smokeOn = intro >= 0 ? smooth(1.05, 1.3, intro) : 1;
+  // During the reveal only small, thin puffs leave the stack tops: nothing veils the face or crown.
+  const smokeOn = intro >= 0 ? smooth(0.5, 0.8, intro) * 0.55 : 1;
+  const size = intro >= 0 ? 0.6 : 1;
   const smoke = look.phase === 3 || dying >= 0 ? '#8f969c' : P.steam;
   for (const [i, [sxp, syp]] of stacks.entries()) {
     for (let k = 0; k < 3; k++) {
       const u = (t * rate + k / 3 + i * 0.17) % 1;
-      puff(px(sxp) + Math.sin(u * 6 + k + i) * 4, py(syp) - u * 36, 4 + u * 10, (1 - u) * 0.6 * smokeOn, smoke);
+      puff(px(sxp) + Math.sin(u * 6 + k + i) * 4, py(syp) - u * 36, (4 + u * 10) * size, (1 - u) * 0.6 * smokeOn, smoke);
     }
   }
-  // Intro: vents and stacks cough to life in sequence.
+  // Intro: each stack coughs once as the furnace catches.
   if (intro >= 0) {
-    for (const [at, ax, ay, dir] of [[0.95, -43, 0, -1], [1.02, 43, 0, 1], [1.12, -38.5, -96, 0], [1.18, 38, -106, 0]] as const) {
-      const u = (intro - at) / 0.5;
+    for (const [at, ax, ay] of [[0.5, -38.5, -96], [0.58, 38, -106]] as const) {
+      const u = (intro - at) / 0.45;
       if (u < 0 || u > 1) continue;
-      for (let k = 0; k < 4; k++) {
-        const d = u * (28 + k * 9);
-        puff(px(ax) + dir * d, py(ay) - (dir === 0 ? d : u * 10 + k * 3), 5 + u * 11 + k * 2, (1 - u) * 0.9);
+      for (let k = 0; k < 3; k++) {
+        const d = u * (18 + k * 7);
+        puff(px(ax) + Math.sin(k * 2.1) * 3, py(ay) - d, 3.5 + u * 6 + k, (1 - u) * 0.6);
       }
     }
   }
