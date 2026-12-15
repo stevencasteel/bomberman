@@ -3,7 +3,13 @@ import { PALETTE as P } from './config';
 export type Cue =
   | 'step' | 'place' | 'kick' | 'chain' | 'explode' | 'block' | 'reveal' | 'collect' | 'minion'
   | 'rivalHit' | 'rivalDefeat' | 'death' | 'forge' | 'charge' | 'bossKick' | 'bossHit' | 'phase'
-  | 'bossDefeat' | 'clear';
+  | 'bossDefeat' | 'clear'
+  /** Boss stage begins (at the King). */
+  | 'bossIntro'
+  /** Boss death-sequence burst; variant = burst index 0-4, 4 = final. */
+  | 'bossBurst'
+  /** Chain reaction step; variant = chain count (>= 2). */
+  | 'combo';
 export type Feedback = { cue: Cue; x: number; y: number; variant?: number };
 export const FX = { particles: 500, voices: 20, shake: 5 } as const;
 

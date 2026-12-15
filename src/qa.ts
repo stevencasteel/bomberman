@@ -123,6 +123,7 @@ export function install(b: Bridge) {
       game.time = 96.4;
       (game as unknown as GameInternals).startBoss();
       step(0.3);
+      game.stageStartedAt = game.time - 20;
       const boss = game.boss!;
       boss.hp = 4;
       teleport(7, 9);
@@ -134,12 +135,13 @@ export function install(b: Bridge) {
       Object.assign(boss, { state: 'telegraph', attack: 'charge', direction: 'down', timer: 0.3, marks: [] });
       step(C.step * 3);
     },
-    /** The final hit: the King bursts and SLICE CLEAR slides in with the run time. */
+    /** The final hit, 1.3 s on: the King's death sequence peaks as the victory panel arrives. */
     '06_boss_defeat': () => {
       restore();
       game.time = 112.4;
       (game as unknown as GameInternals).startBoss();
       step(0.3);
+      game.stageStartedAt = game.time - 30;
       const boss = game.boss!;
       boss.hp = 1;
       Object.assign(boss, { x: center(7), y: center(3), anchorX: center(7), anchorY: center(3), target: null, state: 'recover', timer: 2 });
@@ -149,8 +151,7 @@ export function install(b: Bridge) {
       game.noticeUntil = 0;
       game.sync();
       bomb(7, 5, 0.05, 3);
-      stepUntil(() => game.clearAge >= 0, 1);
-      step(0.3);
+      stepUntil(() => game.clearAge >= 1.3, 3);
     },
   };
 
@@ -161,8 +162,12 @@ export function install(b: Bridge) {
   }
 
   function pixels() {
-    const ctx = b.canvas.getContext('2d')!;
     const { width, height } = b.canvas;
+    // Read back through a scratch canvas flagged for readback so the game canvas stays GPU-friendly.
+    const scratch = document.createElement('canvas');
+    scratch.width = width; scratch.height = height;
+    const ctx = scratch.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(b.canvas, 0, 0);
     const data = ctx.getImageData(0, 0, width, height).data;
     let sum = 0, sumSq = 0, bright = 0, n = 0;
     for (let i = 0; i < data.length; i += 16) {

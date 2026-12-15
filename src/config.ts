@@ -26,6 +26,18 @@ export const CONFIG = {
   tuning: 9,
 } as const;
 
+/** Presentation beats shared by gameplay (game.ts/boss.ts) and rendering. Seconds. */
+export const STAGING = {
+  /** Boss stage opening: letterbox, push-in and title card while the King holds fire. Measured on stage age. */
+  bossIntro: 1.6,
+  /** Boss death sequence after the final hit (staggered bursts, final shockwave). Measured on clearAge. */
+  bossDeath: 1.2,
+  /** When the victory panel starts sliding in, measured on clearAge. */
+  victoryBanner: 1.0,
+  /** Total stage-2 clear hold before the fresh run starts, measured on clearAge. */
+  victoryHold: 4.2,
+} as const;
+
 export const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
 export type Direction = keyof typeof DIRECTIONS;
 
