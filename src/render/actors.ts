@@ -535,16 +535,19 @@ function drawBomb(ctx: Ctx, game: Game, bomb: Bomb, bx: number, by: number) {
 
 // ---------------------------------------------------------------------------------------------
 // Minions: one soot-gremlin family in two silhouettes and two hue families. Valve-imps are squat,
-// wide and coral with a spinning brass valve-wheel crest and stubby horns; piston-imps are tall,
-// narrow and acid lime with piston rings and twin exhaust pipes that puff smoke.
+// wide and hot magenta-pink with a spinning brass valve-wheel crest and stubby horns; piston-imps are
+// tall, narrow and acid lime with piston rings and twin exhaust pipes that puff smoke.
 // ---------------------------------------------------------------------------------------------
 
-/** Valve-imps are coral; piston-imps are acid lime (a hue no other entity, pickup or decoration uses). */
-export const MINION_COLORS = ['#ff5470', '#9be34a'] as const;
-const MINION_DARK = ['#b02643', '#3f7a1c'] as const;
-/** Mouth well and feet, tinted per family so the lime imp keeps a dark green-black core. */
-const MINION_SOOT = ['#2a0d14', '#0f1f08'] as const;
-const MINION_FEET = ['#2a1620', '#16240d'] as const;
+/**
+ * Valve-imps are hot magenta-pink (never the red of a blast hatch); piston-imps are acid lime. Both
+ * hues belong to no other entity, pickup or decoration.
+ */
+export const MINION_COLORS = ['#ff4fd0', '#9be34a'] as const;
+const MINION_DARK = ['#8a1f6e', '#3f7a1c'] as const;
+/** Mouth well and feet, tinted per family so each imp keeps a dark core of its own hue. */
+const MINION_SOOT = ['#2a0a22', '#0f1f08'] as const;
+const MINION_FEET = ['#2a1026', '#16240d'] as const;
 /** Per-variant eye height (body-local, origin at the body's bottom center) and cached sprite box. */
 const MINION_LAYOUT = [
   { eyeY: -12, eyeR: 7, box: [-24, -36, 48, 40] },
@@ -610,7 +613,7 @@ function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
   const dx = game.player.x - mx, dy = game.player.y - my, d = Math.max(1, Math.hypot(dx, dy));
   const ex = (dx / d) * 2.4, ey = L.eyeY + (dy / d) * 2.4;
   circ(ctx, ex, ey, 3.3);
-  ctx.fillStyle = v === 0 ? '#1a0a10' : '#0c1806';
+  ctx.fillStyle = v === 0 ? '#1e0818' : '#0c1806';
   ctx.fill();
   circ(ctx, ex - 1.2, ey - 1.3, 1.1);
   ctx.fillStyle = '#ffffff';
@@ -645,13 +648,21 @@ function drawValveImpBody(c: Ctx, body: string, dark: string) {
   rr(c, -1.8, -29, 3.6, 8, 1); inked(c, '#3b4148', 1.3);
   rr(c, -17, -22, 34, 22, [13, 13, 9, 9]);
   inked(c, body, 2);
+  // Thin white highlight edge along the lit top-left rim (the body minus a copy nudged off the light).
+  c.save();
+  rr(c, -17, -22, 34, 22, [13, 13, 9, 9]);
+  c.clip();
+  flat(c, '#ffffff');
+  rr(c, -15, -20, 34, 22, [13, 13, 9, 9]);
+  flat(c, body);
+  c.restore();
   rr(c, -15, -6, 30, 5.5, [2, 2, 8, 8]);
   flat(c, dark);
-  rr(c, -11, -20, 8, 3, 1.5);
-  flat(c, 'rgba(255,255,255,0.4)');
+  rr(c, -11, -19, 8, 3, 1.5);
+  flat(c, 'rgba(255,255,255,0.45)');
   // Wide soot grin with fangs.
   rr(c, -9, -6.5, 18, 5, 2.5);
-  flat(c, '#2a0d14');
+  flat(c, MINION_SOOT[0]);
   for (const fx of [-7, -2.5, 2.5]) { pts(c, [fx, -6.5, fx + 2, -3.4, fx + 4, -6.5]); flat(c, '#ffeccc'); }
   circ(c, 0, -12, 7);
   inked(c, '#fff4cf', 1.6);
@@ -726,7 +737,7 @@ const STOKER = {
   // Overalls: electric azure, a hue no tile, crate, rival or minion uses (the head keeps the HUD palette).
   teal: '#3d8cff', tealDark: '#2152c4', belt: '#0b1a44', boot: '#262b33', bootLight: '#4a525e', glove: '#eef6f8',
   iron: '#3c434c', ironLight: '#66717c',
-  lensRim: '#0a5a73', lens: '#2fd8f5', lensHi: '#aaf8ff',
+  lensRim: '#0b6584', lens: '#4cf0ff', lensHi: '#d2fdff',
   // Back-mounted pressure tank: dark steel so the cyan vents carry the read (never brass/orange).
   tank: '#2b3a46', tankLight: '#557080',
 } as const;
@@ -950,8 +961,8 @@ function drawStokerLive(ctx: Ctx, x: number, y: number, facing: Direction, pose:
   const pulse = 0.9 + 0.1 * Math.sin(pose.time * 3.1);
   const roar = 1 + pose.cheer * 0.8;
   const lens = (lx: number, ly: number) => {
-    bloom(ctx, lx, ly, 30, '#38e6ff', 0.62 * pulse);
-    bloom(ctx, lx, ly, 12, '#c8fbff', 0.45 * pulse);
+    bloom(ctx, lx, ly, 32, '#38e6ff', 0.72 * pulse);
+    bloom(ctx, lx, ly, 13, '#d8fdff', 0.6 * pulse);
   };
   if (facing === 'left' || facing === 'right') {
     mirrored(ctx, x, facing === 'left', () => {
@@ -1032,7 +1043,7 @@ function addRimLight(c: Ctx, draw: (c: Ctx) => void, scale: number, cool = false
   };
   // Seen from behind there is no lens to carry the cyan, so the whole rim turns cyan.
   pass(cool ? '#b8fbff' : '#ffffff', d, d * 1.2, 1);
-  pass(cool ? '#2fe6ff' : '#8ff8ff', cool ? -d * 1.1 : -d * 0.9, cool ? -d * 0.6 : -d * 0.35, cool ? 1 : 0.85);
+  pass(cool ? '#2fe6ff' : '#6ff6ff', cool ? -d * 1.1 : -d * 1.05, cool ? -d * 0.6 : -d * 0.45, 1);
 }
 
 function drawPlayer(ctx: Ctx, game: Game, x: number, y: number) {
@@ -1086,6 +1097,17 @@ function drawPlayer(ctx: Ctx, game: Game, x: number, y: number) {
   };
   const key = `stoker-${p.facing}-${still.stride}-${still.reach}-${p.moving ? 1 : 0}-${cheer > 0 ? `c${wave}` : 'n'}`;
   const scale = deviceScale(ctx, 1.16);
+  if (game.stage === 1 && !blink) {
+    // Boilerworks: a soft cyan aura just outside the ink line keeps the Stoker the clearest shape
+    // against the steel-grey pillars (the furnace's warm floor already separates it in stage 2).
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * (0.5 + 0.08 * Math.sin(t * 4.2));
+    blit(ctx, sprite(`${key}-aura`, scale, -32, -58, 64, 80, c => {
+      tintColor = '#46ecff'; inkColor = '#46ecff'; inkBoost = 4.6;
+      drawStoker(c, 0, 0, p.facing, still);
+    }), x, y + pose.bob);
+    ctx.globalAlpha = alpha;
+  }
   if (blink) {
     // Solid body with a bright cyan halo around the ink outline (never see-through).
     blit(ctx, sprite(`${key}-halo`, scale, -32, -58, 64, 80, c => {
@@ -1165,58 +1187,139 @@ function drawStokerBreakup(ctx: Ctx, game: Game, x: number, y: number) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Rivals: A = the Welder (amber welding mask, glowing slit, swept fin), B = the Hood (violet cowl,
-// twin horns, cloak). Neither shares the Stoker's head.
+// Rivals: A = the Welder (steel-silver hunched body, round welding helmet with an ember-orange visor
+// slit, gas tank on the back, leather apron), B = the Hood (violet cowl, twin horns, cloak). Neither
+// shares the Stoker's head.
 // ---------------------------------------------------------------------------------------------
 
 const RIVAL_LOOK = {
-  1: { accent: '#ffb547', dark: '#c46f22', flash: '#ff8a00', suit: '#2e3a4a', suitDark: '#1d2631' },
-  2: { accent: '#ad7bff', dark: '#6b45c8', flash: '#8a3dff', suit: '#4a3383', suitDark: '#2f1f5a' },
+  // The Welder: light steel body, gunmetal darks and ember-orange accents (value-separated from the
+  // mid-value timber crates; the orange lives only in the visor, tank valve, straps and HP pips).
+  // `flash` rims the reeling body; `hitShift`/`hitK` tint its parts (the Welder flashes white-hot so
+  // its steel identity survives the hit, the Hood floods violet).
+  1: { accent: '#ff8a3d', dark: '#4a5560', flash: '#ff7a2a', suit: '#c9d3dc', suitDark: '#4a5560', hitShift: '#fff4e6', hitK: 0.4 },
+  2: { accent: '#ad7bff', dark: '#6b45c8', flash: '#8a3dff', suit: '#4a3383', suitDark: '#2f1f5a', hitShift: '#8a3dff', hitK: 0.62 },
 } as const;
+const WELDER = {
+  steel: '#c9d3dc', steelLight: '#eef3f7', steelMid: '#97a4b0', gunmetal: '#4a5560', gunDark: '#2b323a',
+  ember: '#ff8a3d', emberHot: '#ffd2a0', apron: '#2f2a2a', apronEdge: '#4a4140', visor: '#151a20',
+} as const;
+/** The Welder's glowing visor slit (body-local, origin at the tile center) for a facing. */
+function welderSlit(facing: Direction) {
+  if (facing === 'left' || facing === 'right') {
+    const s = facing === 'left' ? -1 : 1;
+    return { x: s * 13, y: -20, w: 5, h: 3.6 };
+  }
+  return { x: 0, y: -19.5, w: 17, h: 3.8 };
+}
+/** Tip of the Welder's torch (body-local), or null when the torch hand is out of view. */
+function welderTorch(facing: Direction): [number, number] | null {
+  if (facing === 'up') return null;
+  if (facing === 'left' || facing === 'right') return [(facing === 'left' ? -1 : 1) * 21, -1];
+  return [21, 6];
+}
 
 function drawWelder(ctx: Ctx, x: number, y: number, facing: Direction, stride: number, bob: number, t: number) {
-  const L = RIVAL_LOOK[1];
+  const W = WELDER;
   const hy = y + bob;
   const profile = facing === 'left' || facing === 'right';
+  const back = facing === 'up';
   mirrored(ctx, x, facing === 'left', () => {
-    // Boots.
     const l = Math.max(0, stride) * 3, r = Math.max(0, -stride) * 3;
-    rr(ctx, x - 12, y + 5 - l, 10, 9, [3, 3, 4, 4]); inked(ctx, '#1d222a');
-    rr(ctx, x + 2, y + 5 - r, 10, 9, [3, 3, 4, 4]); inked(ctx, '#1d222a');
-    // Gauntlets (behind torso).
-    rr(ctx, x - 19, hy - 3 + stride * 2, 8, 10, 3); inked(ctx, '#7d4f2a', 1.8);
-    rr(ctx, x + 11, hy - 3 - stride * 2, 8, 10, 3); inked(ctx, '#7d4f2a', 1.8);
-    // Angular torso with leather apron.
-    pts(ctx, [x - 12, hy - 9, x + 12, hy - 9, x + 10, hy + 9, x - 10, hy + 9]); inked(ctx, L.suit);
-    pts(ctx, [x - 6.5, hy - 6, x + 6.5, hy - 6, x + 7.5, hy + 9, x - 7.5, hy + 9]); flat(ctx, '#5a3b26');
-    ctx.beginPath(); ctx.moveTo(x - 4.5, hy - 3); ctx.lineTo(x - 5.2, hy + 7); ctx.moveTo(x + 4.5, hy - 3); ctx.lineTo(x + 5.2, hy + 7);
-    if (!tintColor) { ctx.strokeStyle = L.accent; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
-    // Shoulder plates.
-    pts(ctx, [x - 18, hy - 9, x - 9, hy - 12, x - 7, hy - 3, x - 16, hy - 1]); inked(ctx, L.dark, 1.8);
-    pts(ctx, [x + 18, hy - 9, x + 9, hy - 12, x + 7, hy - 3, x + 16, hy - 1]); inked(ctx, L.dark, 1.8);
-    // Swept fin crest (behind mask).
-    const fx = profile ? -5 : 0;
-    pts(ctx, [x - 3 + fx, hy - 30, x + 1 + fx, hy - 46, x + 11 + fx, hy - 41, x + 7 + fx, hy - 30]); inked(ctx, L.dark, 1.8);
-    pts(ctx, [x + 0.5 + fx, hy - 33, x + 2 + fx, hy - 42, x + 7 + fx, hy - 39.5, x + 5 + fx, hy - 33]); flat(ctx, '#ffd38a');
-    // Welding mask.
-    const mx = profile ? x + 2 : x;
-    pts(ctx, [mx - 12, hy - 33, mx + 12, hy - 33, mx + 15, hy - 21, mx + 9, hy - 7, mx - 9, hy - 7, mx - 15, hy - 21]);
-    inked(ctx, L.accent);
-    pts(ctx, [mx - 14.2, hy - 19, mx + 14.2, hy - 19, mx + 9, hy - 7, mx - 9, hy - 7]); flat(ctx, L.dark);
-    rr(ctx, mx - 9, hy - 31, 9, 2.6, 1.3); flat(ctx, '#ffe1a8');
-    if (facing === 'up') {
-      rr(ctx, mx - 15, hy - 24, 30, 4.5, 1); flat(ctx, '#3a2a1e');
-      rr(ctx, mx - 3, hy - 25, 6, 6.5, 1.5); flat(ctx, '#c9a15a');
+    // Gas tank strapped high on the back: peeks over the right shoulder from the front, dominates
+    // the profile and back views (the hunched, round silhouette's signature bump).
+    const tank = (tx: number, ty: number, tw: number, th: number) => {
+      rr(ctx, tx, ty, tw, th, tw / 2); inked(ctx, W.gunmetal, 1.8);
+      rr(ctx, tx + 2, ty + 3, 2.4, th - 7, 1.2); flat(ctx, W.steelMid);
+      rr(ctx, tx, ty + th * 0.42, tw, 3, 0); flat(ctx, W.ember);
+      rr(ctx, tx + tw / 2 - 3, ty - 3.5, 6, 4.5, 1.5); inked(ctx, W.ember, 1.4);
+    };
+    if (profile) tank(x - 21, hy - 30, 12, 26);
+    else if (!back) tank(x + 6, hy - 32, 11, 18);
+    // Boots.
+    if (profile) {
+      const sx = stride * 4;
+      rr(ctx, x - 9 - sx, y + 5, 13, 9, [3, 5, 4, 3]); inked(ctx, '#1a1e24');
+      rr(ctx, x - 5 + sx, y + 5 - Math.max(0, stride) * 2, 14, 9, [3, 5, 4, 3]); inked(ctx, W.gunDark);
+      rr(ctx, x - 2 + sx, y + 6 - Math.max(0, stride) * 2, 8, 2, 1); flat(ctx, W.gunmetal);
+    } else {
+      rr(ctx, x - 13, y + 5 - l, 11, 9, [3, 3, 4, 4]); inked(ctx, W.gunDark);
+      rr(ctx, x + 2, y + 5 - r, 11, 9, [3, 3, 4, 4]); inked(ctx, W.gunDark);
+    }
+    // Heavy gauntlets with ember cuffs.
+    const glove = (gx: number, gy: number) => {
+      circ(ctx, gx, gy, 5); inked(ctx, W.gunmetal, 1.8);
+      rr(ctx, gx - 4.5, gy - 6.5, 9, 2.8, 1.2); flat(ctx, W.ember);
+    };
+    if (profile) glove(x - 8 - stride * 3, hy + 2);
+    else if (back) { glove(x - 17, hy + 1 + stride * 2); glove(x + 17, hy + 1 - stride * 2); }
+    else glove(x - 17, hy + 1 + stride * 2);
+    // Rounded, hunched torso: a steel barrel wider at the shoulders.
+    const tx = profile ? x + 1 : x;
+    rr(ctx, tx - 15, hy - 13, 30, 21, [13, 13, 8, 8]); inked(ctx, W.steel);
+    rr(ctx, tx + 5, hy - 11, 9, 17, [0, 11, 7, 0]); flat(ctx, W.steelMid);
+    if (back) {
+      // Back: ember harness straps (the tank itself rides over them, drawn after the helmet).
+      rr(ctx, tx - 13, hy - 4, 26, 3, 1.5); flat(ctx, W.ember);
+    } else {
+      // Leather apron down the front with ember stitching.
+      const ax = profile ? tx + 5 : tx;
+      const aw = profile ? 7 : 10;
+      pts(ctx, [ax - aw, hy - 6, ax + aw, hy - 6, ax + aw + 1.5, y + 8, ax - aw - 1.5, y + 8]);
+      inked(ctx, W.apron, 1.6);
+      rr(ctx, ax - aw + 1.5, hy - 5, aw * 2 - 3, 2, 1); flat(ctx, W.apronEdge);
+      ctx.beginPath();
+      ctx.moveTo(ax - aw + 2.5, hy - 2); ctx.lineTo(ax - aw + 1.5, y + 6);
+      ctx.moveTo(ax + aw - 2.5, hy - 2); ctx.lineTo(ax + aw - 1.5, y + 6);
+      if (!tintColor) { ctx.strokeStyle = W.ember; ctx.lineWidth = 1.1; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
+    }
+    // Domed shoulder pauldrons the head sinks between.
+    const pauldron = (px: number) => {
+      ell(ctx, px, hy - 9, 7.5, 6.2); inked(ctx, W.steel, 1.8);
+      ell(ctx, px - 1.5, hy - 11, 3.8, 2); flat(ctx, W.steelLight);
+      circ(ctx, px, hy - 6.5, 1.1); flat(ctx, W.gunmetal);
+    };
+    if (profile) pauldron(tx - 3);
+    else { pauldron(tx - 13); pauldron(tx + 13); }
+    // Torch hand (front / profile): gauntlet gripping a short nozzle with an ember tip.
+    const torch = welderTorch(facing === 'left' ? 'right' : facing);
+    if (torch) {
+      const [ex, ey] = torch;
+      const gx = profile ? x + 10 + stride * 3 : x + 15, gy = profile ? hy + 3 : hy + 3 - stride * 2;
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(x + ex, hy + ey);
+      strokeInk(ctx, W.gunDark, 3.2, 1.6);
+      glove(gx, gy);
+      circ(ctx, x + ex, hy + ey, 2.2); solid(ctx, W.ember);
+    }
+    // Gunmetal collar ring separating the helmet from the steel body.
+    const hx = profile ? x + 5 : x, hc = hy - 21;
+    ell(ctx, hx - (profile ? 2 : 0), hy - 11.5, profile ? 8.5 : 10.5, 3.6); inked(ctx, W.gunmetal, 1.6);
+    // Round welding helmet, set low and forward between the shoulders.
+    ell(ctx, hx, hc, 13, 12.2); inked(ctx, W.steel);
+    ell(ctx, hx - 3, hc + 6, 8, 4.5); flat(ctx, W.steelMid);
+    rr(ctx, hx - (profile ? 5 : 2), hc - 12, 4, 9, 2); flat(ctx, W.gunmetal);
+    ell(ctx, hx - 6, hc - 6.5, 4.2, 2.4, -0.5); flat(ctx, W.steelLight);
+    if (back) {
+      // Helmet back: an ember head strap and its buckle.
+      rr(ctx, hx - 13, hc - 3, 26, 3.4, 1.2); flat(ctx, W.ember);
+      rr(ctx, hx - 2.5, hc - 4, 5, 5.4, 1.2); flat(ctx, W.gunDark);
+      // The gas tank rides high on the back, over the nape of the helmet.
+      tank(tx - 7, hy - 17, 14, 24);
       return;
     }
-    // Visor slit with a hot glow.
-    const sx = profile ? mx + 4 : mx;
-    const sw = profile ? 14 : 22;
-    rr(ctx, sx - sw / 2, hy - 25, sw, 6.5, 2); solid(ctx, '#1a1006');
-    rr(ctx, sx - sw / 2 + 2, hy - 23.2, sw - 4, 2.6, 1.3); solid(ctx, '#fff2a6');
-    if (!tintColor) bloom(ctx, sx, hy - 22, 16, '#ffb347', 0.5 + 0.15 * Math.sin(t * 7));
-    circ(ctx, mx - 11, hy - 15, 1.2); flat(ctx, '#ffe1a8');
-    circ(ctx, mx + 11, hy - 15, 1.2); flat(ctx, '#ffe1a8');
+    const slit = welderSlit(facing === 'left' ? 'right' : facing);
+    if (profile) {
+      // Hinge bolt, then the flat mask plate forming the helmet's front face.
+      circ(ctx, hx - 5, hc + 1.5, 2); inked(ctx, W.gunmetal, 1.1);
+      pts(ctx, [hx + 5, hc - 10, hx + 14.5, hc - 6, hx + 15, hc + 8, hx + 6, hc + 11.5]);
+      inked(ctx, W.visor, 1.6); solid(ctx, W.visor);
+    } else {
+      for (const sd of [-1, 1]) { circ(ctx, hx + sd * 12.5, hc + 1.5, 2); inked(ctx, W.gunmetal, 1.1); }
+      rr(ctx, hx - 11.5, hc - 6.5, 23, 13, 5); inked(ctx, W.visor, 1.6); solid(ctx, W.visor);
+    }
+    rr(ctx, x + slit.x - slit.w / 2, hy + slit.y - slit.h / 2, slit.w, slit.h, slit.h / 2); solid(ctx, W.ember);
+    rr(ctx, x + slit.x - slit.w / 2 + 1.5, hy + slit.y - 0.7, Math.max(1.5, slit.w - 3), 1.4, 0.7); solid(ctx, W.emberHot);
+    if (!tintColor) bloom(ctx, x + slit.x, hy + slit.y, 16, W.ember, 0.5 + 0.15 * Math.sin(t * 7));
   });
 }
 
@@ -1332,7 +1435,9 @@ function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number, above
   oval(ctx, rx, ry + 12, 16, 5.5, P.shadow);
   ctx.save();
   ctx.translate(x, y + 13);
-  ctx.scale(1 + squash * 0.16, 1 - squash * 0.14);
+  // The hunched Welder is drawn a touch larger so its round mass matches the Hood's tall cowl.
+  const size = r.id === 1 ? 1.1 : 1;
+  ctx.scale(size * (1 + squash * 0.16), size * (1 - squash * 0.14));
   ctx.translate(-x, -(y + 13));
   const rim = !flash && hit && Math.floor(age / 0.07) % 2 === 0;
   const strideQ = Math.round(stride * 2) / 2;
@@ -1356,7 +1461,7 @@ function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number, above
   const body = sprite(`rival${r.id}-${facing}-${strideQ}-${flash ? 'f' : rim ? 'r' : 'n'}`, scale, -34, -58, 68, 80, c => {
     // Hit flash: every part shifts hard toward the saturated accent while the ink lines stay black,
     // so the parts (mask, fin, plates / cowl, horns, cloak) still read inside the flash.
-    if (flash) { shiftK = 0.62; shiftColor = L.flash; inkBoost = 1.2; } else if (rim) { inkColor = L.accent; inkBoost = 1.2; }
+    if (flash) { shiftK = L.hitK; shiftColor = L.hitShift; inkBoost = 1.2; } else if (rim) { inkColor = L.accent; inkBoost = 1.2; }
     pose(c);
     shiftK = 0;
     if (flash) {
@@ -1369,8 +1474,9 @@ function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number, above
       if (facing !== 'up') {
         const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
         if (r.id === 1) {
-          const sw = side ? 14 : 22, sx = side * 6;
-          rr(c, sx - sw / 2 + 2, -23.2, sw - 4, 2.6, 1.3); solid(c, '#fff8d0');
+          const s = welderSlit(facing);
+          rr(c, s.x - s.w / 2 - 1, s.y - s.h / 2 - 0.5, s.w + 2, s.h + 1, s.h / 2); solid(c, WELDER.ember);
+          rr(c, s.x - s.w / 2 + 1, s.y - 0.8, s.w - 2, 1.6, 0.8); solid(c, '#fff4dc');
         } else {
           for (const ex of side ? [side * 8] : [-4, 4]) { ell(c, ex, -19, 2.6, 1.5, 0); solid(c, '#fff0ff'); }
         }
@@ -1382,7 +1488,17 @@ function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number, above
     // Live glow: the Welder's visor slit, the Hood's eyes (brighter while reeling).
     const side = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
     const k = flash ? 1.5 : 1;
-    if (r.id === 1) bloom(ctx, x + side * 6, y + bob - 22, 16 * k, '#ffb347', 0.5 + 0.15 * Math.sin(game.time * 7));
+    if (r.id === 1) {
+      const s = welderSlit(facing);
+      bloom(ctx, x + s.x, y + bob + s.y, 18 * k, WELDER.ember, 0.62 + 0.15 * Math.sin(game.time * 7));
+      bloom(ctx, x + s.x, y + bob + s.y, 7 * k, '#ffe0b8', 0.5);
+      const tip = welderTorch(facing);
+      if (tip) {
+        const f = 0.8 + 0.2 * Math.abs(Math.sin(game.time * 41 + r.id));
+        bloom(ctx, x + tip[0], y + bob + tip[1], 11 * f, WELDER.ember, 0.75);
+        bloom(ctx, x + tip[0], y + bob + tip[1], 4.5 * f, '#fff4dc', 0.9);
+      }
+    }
     else bloom(ctx, x + side * 6, y + bob - 19, 15 * k, '#d46cff', 0.55 * (0.75 + 0.25 * Math.sin(game.time * 5 + 1)));
   }
   ctx.restore();
@@ -1473,12 +1589,99 @@ const K = {
   gold: '#f2b84b', goldLight: '#ffe08a', goldDark: '#a86a1e', ruby: '#e0283a',
 } as const;
 
+type BossPose = 'none' | 'charge' | 'forge' | 'kick';
 type BossLook = {
   phase: number; t: number; stomp: number; armLift: number; eyes: number; furnace: number; cracks: number;
   vents: number; crown: boolean; lookX: number; dim: number; flash: string | null; flashAlpha: number;
   /** Intro ignition beat 0..1 (peaks as the furnace catches) and the warm backlight it leaves. */
   flare: number; backlight: number;
+  /**
+   * Attack anticipation: which wind-up pose and how far into it (0..1, quantized for the sprite cache),
+   * the attack direction, and the upper body's offset over the planted feet (crouch / lean).
+   */
+  pose: BossPose; poseK: number; dirX: number; dirY: number; bodyX: number; bodyY: number;
+  /** Furnace mouth thrown open (forge) and eyes narrowed to slits (charge), 0..1. */
+  jaw: number; squint: number;
 };
+
+type Limb = { ax: number; ay: number; fx: number; fy: number; ang: number; s: number };
+type Foot = { x: number; lift: number; rot: number; front: boolean };
+function lerpAngle(a: number, b: number, k: number) {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return a + d * k;
+}
+/** Kicking side for a kick wind-up: the foot nearer the bomb (right foot for vertical kicks). */
+const kickSide = (look: BossLook) => (look.dirX !== 0 ? Math.sign(look.dirX) : 1);
+/**
+ * Limb layout for the current pose (body-local; arms relative to the upper body, feet to the floor).
+ * Idle: piston arms hang at the sides. Forge: both fists hoisted high over the crown. Charge: fists
+ * cocked back and out, elbows wide, feet spread and turned out. Kick: the kicking foot drawn back and
+ * up, its arm swung back, the other arm thrown out for balance.
+ */
+function bossRig(look: BossLook): { arms: Limb[]; feet: Foot[] } {
+  const k = look.poseK, lift = look.armLift, ks = kickSide(look);
+  const arms: Limb[] = [], feet: Foot[] = [];
+  for (const side of [-1, 1]) {
+    const idle: Limb = { ax: side * 50, ay: -26 - lift, fx: side * 50, fy: 7.5 - lift, ang: Math.PI / 2, s: 1 };
+    let to = idle;
+    if (look.pose === 'forge') to = { ax: side * 46, ay: -38, fx: side * 66, fy: -86, ang: -Math.PI / 2 + side * 0.4, s: 1.05 };
+    else if (look.pose === 'charge') {
+      // Pistons retracted, fists cocked back and out past the shoulder spikes (for a sideways charge
+      // both fists sweep back behind the lean).
+      const back = look.dirX !== 0 ? -look.dirX : side;
+      to = look.dirX !== 0 && side === look.dirX
+        ? { ax: side * 40, ay: -28, fx: side * 30, fy: -8, ang: Math.PI / 2 + back * 0.9, s: 0.9 }
+        : { ax: side * 42, ay: -28, fx: back * 78, fy: -18, ang: back > 0 ? -0.15 : -Math.PI + 0.15, s: 0.95 };
+    }
+    else if (look.pose === 'kick') {
+      // Winding up: the kicking side's arm swings back (up the screen), the other drops forward.
+      to = side === ks
+        ? { ax: side * 46, ay: -30, fx: side * 74, fy: -52, ang: side > 0 ? -0.9 : -Math.PI + 0.9, s: 0.95 }
+        : { ax: side * 50, ay: -24, fx: side * 66, fy: 12, ang: Math.PI / 2 - side * 0.6, s: 1 };
+    }
+    arms.push({
+      ax: lerp(idle.ax, to.ax, k), ay: lerp(idle.ay, to.ay, k), fx: lerp(idle.fx, to.fx, k), fy: lerp(idle.fy, to.fy, k),
+      ang: lerpAngle(idle.ang, to.ang, k), s: lerp(1, to.s, k),
+    });
+    let x = side * 24.5, rot = 0, front = false;
+    let fl = (side < 0 ? Math.max(0, look.stomp) : Math.max(0, -look.stomp)) * 5;
+    if (look.pose === 'charge') { x += side * 16 * k; rot = side * 0.22 * k; front = k > 0.3; }
+    else if (look.pose === 'forge') x += side * 4 * k;
+    else if (look.pose === 'kick' && side === ks) { x += side * 30 * k; fl += 20 * k; rot = side * 0.55 * k; front = k > 0.3; }
+    feet.push({ x, lift: fl, rot, front });
+  }
+  return { arms, feet };
+}
+
+function drawBossArm(c: Ctx, a: Limb) {
+  const dx = a.fx - a.ax, dy = a.fy - a.ay, len = Math.hypot(dx, dy);
+  c.save();
+  c.translate(a.ax, a.ay);
+  c.rotate(Math.atan2(dy, dx) - Math.PI / 2);
+  rr(c, -6.5, 0, 13, len, 3); inked(c, K.iron, 2.5);
+  rr(c, -2.5, 2, 5, Math.max(2, len - 6), 2); flat(c, '#b9c6cf');
+  c.restore();
+  c.save();
+  c.translate(a.fx, a.fy);
+  c.rotate(a.ang - Math.PI / 2);
+  c.scale(a.s, a.s);
+  rr(c, -13, -9.5, 26, 19, 7); inked(c, K.copperDark, 2.5);
+  rr(c, -10, -7.5, 9, 5, 2.5); flat(c, K.copper);
+  pts(c, [-12, 5.5, -7, 18.5, -2, 5.5]); inked(c, K.ironDark, 2);
+  pts(c, [2, 5.5, 7, 18.5, 12, 5.5]); inked(c, K.ironDark, 2);
+  c.restore();
+}
+
+function drawBossFoot(c: Ctx, f: Foot) {
+  c.save();
+  c.translate(f.x, 31.5 - f.lift);
+  c.rotate(f.rot);
+  rr(c, -17.5, -6.5, 35, 13, [7, 7, 4, 4]); inked(c, K.ironDark, 2.5);
+  rr(c, -14.5, -4.5, 29, 3, 1.5); flat(c, K.ironLight);
+  c.restore();
+}
 
 /** Boss reveal beats on stage age: eyes flicker on, the furnace catches in a flare, fully lit after. */
 const REVEAL = { eyesOn: 0.12, eyesFull: 0.3, ignite: 0.34, flarePeak: 0.46, lit: 0.56 } as const;
@@ -1534,8 +1737,11 @@ const KB = { shoulderX: 50, shoulderY: -30, eyeY: -35, mouthY: 3 } as const;
 
 /** Non-emissive armor, drawn at the origin into the boss layer. */
 function drawBossArmor(c: Ctx, look: BossLook) {
-  const sL = Math.max(0, look.stomp) * 5, sR = Math.max(0, -look.stomp) * 5;
+  const rig = bossRig(look);
+  const bx = look.bodyX, by = look.bodyY;
   // Smoke stacks behind the body.
+  c.save();
+  c.translate(bx, by);
   rr(c, -45, -90, 13, 44, 2); inked(c, K.iron, 2.5);
   rr(c, -48, -95, 19, 7, 2); inked(c, K.ironLight, 2);
   rr(c, 31, -100, 14, 54, 2); inked(c, K.iron, 2.5);
@@ -1544,23 +1750,17 @@ function drawBossArmor(c: Ctx, look: BossLook) {
   rr(c, 33, -98, 3, 48, 1.5); flat(c, K.ironLight);
   rr(c, -45, -80, 13, 3, 0); flat(c, K.ironDark);
   rr(c, 31, -86, 14, 3, 0); flat(c, K.ironDark);
-  // Legs and big riveted feet.
-  rr(c, -32, 10 - sL, 19, 20, 5); inked(c, K.iron, 2.5);
-  rr(c, 13, 10 - sR, 19, 20, 5); inked(c, K.iron, 2.5);
-  rr(c, -42, 25 - sL, 35, 13, [7, 7, 4, 4]); inked(c, K.ironDark, 2.5);
-  rr(c, 7, 25 - sR, 35, 13, [7, 7, 4, 4]); inked(c, K.ironDark, 2.5);
-  rr(c, -39, 27 - sL, 29, 3, 1.5); flat(c, K.ironLight);
-  rr(c, 10, 27 - sR, 29, 3, 1.5); flat(c, K.ironLight);
-  // Piston arms with clamp fists.
-  for (const side of [-1, 1]) {
-    const ax = side * KB.shoulderX, lift = look.armLift;
-    rr(c, ax - 6.5, -26 - lift, 13, 28, 3); inked(c, K.iron, 2.5);
-    rr(c, ax - 2.5, -24 - lift, 5, 24, 2); flat(c, '#b9c6cf');
-    rr(c, ax - 13, -2 - lift, 26, 19, 7); inked(c, K.copperDark, 2.5);
-    rr(c, ax - 10, 0 - lift, 9, 5, 2.5); flat(c, K.copper);
-    pts(c, [ax - 12, 13 - lift, ax - 7, 26 - lift, ax - 2, 13 - lift]); inked(c, K.ironDark, 2);
-    pts(c, [ax + 2, 13 - lift, ax + 7, 26 - lift, ax + 12, 13 - lift]); inked(c, K.ironDark, 2);
+  c.restore();
+  // Legs (hip rides with the body, foot planted or drawn up) and big riveted feet.
+  for (const [i, side] of [-1, 1].entries()) {
+    const f = rig.feet[i], hx = side * 22.5 + bx, hy = 10 + by, fy = 30 - f.lift;
+    pts(c, [hx - 9.5, hy, hx + 9.5, hy, f.x + 9.5, fy, f.x - 9.5, fy]); inked(c, K.iron, 2.5);
+    if (!f.front) drawBossFoot(c, f);
   }
+  c.save();
+  c.translate(bx, by);
+  // Piston arms with clamp fists.
+  for (const a of rig.arms) drawBossArm(c, a);
   // Boiler barrel.
   const g = c.createLinearGradient(0, -62, 0, 30);
   g.addColorStop(0, K.copperLight);
@@ -1582,8 +1782,8 @@ function drawBossArmor(c: Ctx, look: BossLook) {
   rr(c, -28, -45, 22, 2.4, 1.2); flat(c, '#3d434c');
   pts(c, [-28, -42, -8, -34, -8, -26, -28, -32]); flat(c, '#0b0809');
   pts(c, [28, -42, 8, -34, 8, -26, 28, -32]); flat(c, '#0b0809');
-  // Furnace mouth recess.
-  rr(c, -31, -13, 62, 31, 11);
+  // Furnace mouth recess (the jaw drops open for the forge).
+  rr(c, -31, -13 - 2 * look.jaw, 62, 31 + 11 * look.jaw, 11);
   inked(c, '#170e10', 2.2);
   // Side vents.
   for (const side of [-1, 1]) {
@@ -1618,15 +1818,26 @@ function drawBossArmor(c: Ctx, look: BossLook) {
     circ(c, sx + Math.cos(a) * 11.5, sy + Math.sin(a) * 11.5, 1.4);
     flat(c, K.copperLight);
   }
-  if (look.crown) drawCrown(c, 0, -62, 0);
+  if (look.crown) {
+    // Charging, the King ducks his head like a bull: the crown sinks and tips toward the lane.
+    const duck = look.pose === 'charge' ? look.poseK : 0;
+    c.save();
+    c.translate(0, -62 + 5 * duck);
+    c.scale(1, 1 - 0.14 * duck);
+    drawCrown(c, 0, 0, 0);
+    c.restore();
+  }
+  c.restore();
 }
 
 /** Cached armor (plus baked phase heat) for the current pose; the wheel, needle and glow are live. */
 function bossArmorSprite(look: BossLook, scale: number) {
   const stomp = Math.round(look.stomp * 2) / 2, lift = Math.round(look.armLift / 2) * 2, heat = Math.round(look.vents * 4) / 4;
-  const key = `boss-${look.phase}-${look.crown ? 1 : 0}-${stomp}-${lift}-${heat}`;
+  const pose = look.pose === 'none' || look.poseK <= 0 ? 'n' : `${look.pose}${look.poseK}${look.dirX}${look.dirY}`;
+  const key = `boss-${look.phase}-${look.crown ? 1 : 0}-${stomp}-${lift}-${heat}-${pose}`;
   return sprite(key, scale, -LAYER / 2, -LAYER / 2, LAYER, LAYER, c => {
-    drawBossArmor(c, { ...look, stomp, armLift: lift });
+    const posed = { ...look, stomp, armLift: lift };
+    drawBossArmor(c, posed);
     if (heat > 0) {
       // Heat creeping up the lower hull from phase 2.
       c.globalCompositeOperation = 'source-atop';
@@ -1637,12 +1848,14 @@ function bossArmorSprite(look: BossLook, scale: number) {
       c.fillRect(-66, -24, 132, 64);
       c.globalCompositeOperation = 'source-over';
     }
+    // Braced / raised feet stand in front of the crouched barrel, cold steel against the hot hull.
+    for (const f of bossRig(posed).feet) if (f.front) drawBossFoot(c, f);
   }, bossSprites, 24);
 }
 
 function drawBossWheel(c: Ctx, look: BossLook) {
   c.save();
-  c.translate(KB.shoulderX, KB.shoulderY - 1);
+  c.translate(KB.shoulderX + look.bodyX, KB.shoulderY - 1 + look.bodyY);
   c.rotate(look.t * (0.6 + look.phase * 0.8));
   drawValveWheel(c, 0, 0, 6.5);
   c.restore();
@@ -1659,8 +1872,10 @@ const CRACKS: readonly (readonly number[])[] = [
 
 /** Pressure needle, eyes, furnace fire, grate, vents and cracks: the parts that glow. */
 function drawBossEmissive(c: Ctx, look: BossLook, pressure: number, dying: number) {
-  const { t, phase } = look;
+  const { t, phase, jaw } = look;
   const sx = KB.shoulderX, sy = KB.shoulderY;
+  c.save();
+  c.translate(look.bodyX, look.bodyY);
   // Gauge needle (climbs toward red as the King takes damage).
   const angle = lerp(-2.6, 0.6, pressure) + Math.sin(t * (18 + phase * 12)) * 0.05 * phase + dying * Math.sin(t * 60) * 0.5;
   c.beginPath();
@@ -1674,54 +1889,60 @@ function drawBossEmissive(c: Ctx, look: BossLook, pressure: number, dying: numbe
   // Furnace fire.
   const f = look.furnace;
   const my = KB.mouthY;
+  // The forge throws the jaw open: the mouth grows downward, the grate swings away and the fire
+  // goes white-hot.
+  const top = my - 13 - 2 * jaw, h = 26 + 11 * jaw;
   if (f > 0) {
     const flick = 0.85 + 0.15 * Math.sin(t * 23) * Math.sin(t * 7.3);
     c.save();
-    rr(c, -28, my - 13, 56, 26, 9);
+    rr(c, -28, top, 56, h, 9);
     c.clip();
     c.globalAlpha = clamp01(f);
-    const g = c.createLinearGradient(0, my - 13, 0, my + 13);
-    g.addColorStop(0, phase === 3 ? '#ff3a1a' : '#e2401c');
-    g.addColorStop(0.45, phase === 1 ? '#ff9a3a' : '#ffb347');
-    g.addColorStop(1, phase === 3 ? '#fffbe0' : '#ffe9a0');
+    const g = c.createLinearGradient(0, top, 0, top + h);
+    g.addColorStop(0, mix(phase === 3 ? '#ff3a1a' : '#e2401c', '#ffb347', jaw));
+    g.addColorStop(0.45, mix(phase === 1 ? '#ff9a3a' : '#ffb347', '#fff0c0', jaw));
+    g.addColorStop(1, mix(phase === 3 ? '#fffbe0' : '#ffe9a0', '#ffffff', jaw));
     c.fillStyle = g;
-    c.fillRect(-28, my - 13, 56, 26);
+    c.fillRect(-28, top, 56, h);
     // Licking tongues.
-    c.fillStyle = phase === 3 ? '#fff6d0' : '#ffd36a';
+    c.fillStyle = jaw > 0.5 ? '#ffffff' : phase === 3 ? '#fff6d0' : '#ffd36a';
     c.globalAlpha = clamp01(f) * 0.85 * flick;
+    const base = top + h + 1;
     for (let i = 0; i < 5; i++) {
-      const x0 = -22 + i * 11, h = 9 + 6 * Math.abs(Math.sin(t * (9 + i) + i * 1.7));
+      const x0 = -22 + i * 11, th = (9 + 6 * Math.abs(Math.sin(t * (9 + i) + i * 1.7))) * (1 + jaw);
       c.beginPath();
-      c.moveTo(x0 - 5, my + 14);
-      c.quadraticCurveTo(x0 - 4, my + 14 - h * 0.6, x0 + Math.sin(t * 11 + i) * 2, my + 14 - h);
-      c.quadraticCurveTo(x0 + 4, my + 14 - h * 0.6, x0 + 5, my + 14);
+      c.moveTo(x0 - 5, base);
+      c.quadraticCurveTo(x0 - 4, base - th * 0.6, x0 + Math.sin(t * 11 + i) * 2, base - th);
+      c.quadraticCurveTo(x0 + 4, base - th * 0.6, x0 + 5, base);
       c.fill();
     }
     c.restore();
   }
-  // Grate bars and copper fangs over the fire.
-  for (let i = 0; i < 6; i++) { rr(c, -23 + i * 9, my - 15, 3.4, 30, 1.2); c.fillStyle = '#2a1a1a'; c.fill(); }
+  // Grate bars (retracting as the jaw opens) and copper fangs over the fire.
+  const bar = 30 * (1 - jaw);
+  if (bar > 1) for (let i = 0; i < 6; i++) { rr(c, -23 + i * 9, my - 15 - 2 * jaw, 3.4, bar, 1.2); c.fillStyle = '#2a1a1a'; c.fill(); }
   const fang = mix(K.copperLight, '#20120c', look.dim * 0.8);
   for (let i = 0; i < 6; i++) {
-    pts(c, [-28 + i * 11.2, my - 16, -22.4 + i * 11.2, my - 5, -16.8 + i * 11.2, my - 16]);
+    pts(c, [-28 + i * 11.2, top - 3, -22.4 + i * 11.2, top + 8, -16.8 + i * 11.2, top - 3]);
     c.fillStyle = fang; c.fill();
     c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
   }
+  const low = top + h + 2;
   for (let i = 0; i < 5; i++) {
-    pts(c, [-22 + i * 11, my + 15, -17 + i * 11, my + 8, -12 + i * 11, my + 15]);
+    pts(c, [-22 + i * 11, low, -17 + i * 11, low - 7, -12 + i * 11, low]);
     c.fillStyle = fang; c.fill();
     c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
   }
-  // Eyes.
+  // Eyes (narrowed to hot slits while a charge winds up).
   if (look.eyes > 0) {
     const eye = phase === 1 ? '#ffd98a' : phase === 2 ? '#ffa23a' : '#ff4a3a';
     const core = phase === 3 ? '#fff2d6' : '#fff8e2';
     c.globalAlpha = clamp01(look.eyes);
-    const lx = look.lookX;
+    const lx = look.lookX, sq = look.squint * 5;
     for (const side of [-1, 1]) {
-      pts(c, [side * 27 + lx, -41, side * 9 + lx, -33.5, side * 9 + lx, -27, side * 27 + lx, -32.5]);
+      pts(c, [side * 27 + lx, -41 + sq, side * 9 + lx, -33.5 + sq * 0.6, side * 9 + lx, -27, side * 27 + lx, -32.5]);
       c.fillStyle = eye; c.fill();
-      pts(c, [side * 23 + lx, -37.5, side * 11 + lx, -32, side * 11 + lx, -29.5, side * 23 + lx, -33.5]);
+      pts(c, [side * 23 + lx, -37.5 + sq * 0.8, side * 11 + lx, -32 + sq * 0.4, side * 11 + lx, -29.5, side * 23 + lx, -33.5]);
       c.fillStyle = core; c.fill();
     }
     c.globalAlpha = 1;
@@ -1758,6 +1979,7 @@ function drawBossEmissive(c: Ctx, look: BossLook, pressure: number, dying: numbe
       c.stroke();
     }
   }
+  c.restore();
 }
 
 function bossLookFor(game: Game, b: Boss, dying: number): BossLook {
@@ -1766,17 +1988,51 @@ function bossLookFor(game: Game, b: Boss, dying: number): BossLook {
   const moving = Math.hypot(b.x - b.previousX, b.y - b.previousY) > 0.01;
   const stageAge = game.time - game.stageStartedAt;
   const intro = game.stage === 2 && b.hp > 0 && stageAge < STAGING.bossIntro ? stageAge : -1;
-  let armLift = 0;
-  if (b.state === 'telegraph' && b.attack === 'forge') armLift = 8 * clamp01(1 - b.timer / BOSS.forgeWarning);
-  if (b.state === 'telegraph' && b.attack === 'charge') armLift = 4 + Math.sin(t * 30) * 1.5;
-  if (b.state === 'flight') armLift = 8 * clamp01(b.timer / BOSS.flight);
+  const [dirX, dirY] = DIRECTIONS[b.direction];
   const look: BossLook = {
-    phase, t, stomp: moving ? Math.sin(t * 15) : 0, armLift,
+    phase, t, stomp: moving ? Math.sin(t * 15) : 0, armLift: 0,
     eyes: 1, furnace: b.state === 'telegraph' && b.attack === 'forge' ? 1.2 : 1,
     cracks: phase === 3 ? 1 : 0, vents: phase >= 2 ? (phase === 3 ? 1 : 0.7) : 0,
     crown: true, lookX: Math.sign(game.player.x - b.x) * 2, dim: 0, flash: null, flashAlpha: 0,
     flare: 0, backlight: 0,
+    pose: 'none', poseK: 0, dirX, dirY, bodyX: 0, bodyY: 0, jaw: 0, squint: 0,
   };
+  if (dying < 0 && intro < 0) {
+    // Each attack winds up in its own anticipation pose, snapping in over the first ~0.12 s.
+    if (b.state === 'telegraph') {
+      const duration = b.attack === 'forge' ? BOSS.forgeWarning : b.attack === 'kick' ? BOSS.kickWarning : BOSS.chargeWarning;
+      look.pose = b.attack;
+      look.poseK = smooth(0, 0.12, duration - b.timer);
+    } else if (b.state === 'flight') {
+      // The forged bombs leave the fists: arms come down as they fly.
+      look.pose = 'forge';
+      look.poseK = clamp01(b.timer / BOSS.flight);
+    } else if (b.state === 'rush' && b.attack === 'charge') {
+      look.pose = 'charge';
+      look.poseK = 0.5;
+    }
+    // Three pose steps keep the armor sprite cache small (each pose is one baked sprite).
+    look.poseK = Math.round(look.poseK * 2) / 2;
+    if (look.poseK <= 0) look.pose = 'none';
+    const k = look.poseK;
+    if (look.pose === 'charge') {
+      // Crouch low and lean into the lane.
+      look.bodyX = dirX * 7 * k;
+      look.bodyY = (5 + Math.max(0, dirY) * 3) * k;
+      look.squint = k;
+      look.stomp = 0;
+    } else if (look.pose === 'forge') {
+      look.bodyY = -3 * k;
+      look.jaw = k;
+      look.furnace = 1.2 + 0.5 * k;
+      look.stomp = 0;
+    } else if (look.pose === 'kick') {
+      look.bodyX = -kickSide(look) * 5 * k;
+      look.bodyY = 2 * k;
+      look.squint = 0.5 * k;
+      look.stomp = 0;
+    }
+  }
   if (intro >= 0) {
     // Power-up: dark hulk -> eyes flicker on -> the furnace catches in a bright flare beat -> the
     // whole King stands lit (crown and stacks crisp) from ~0.55 s while the title card plays.
@@ -1822,15 +2078,19 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
   const t = game.time;
   const look = bossLookFor(game, b, dying);
   // Body offsets: lean into attacks, phase-3 rattle, death jitter and swelling.
-  let ox = 0, oy = 0, sx = BOSS_SCALE, sy = BOSS_SCALE;
+  let ox = 0, oy = 0, sx = BOSS_SCALE, sy = BOSS_SCALE, rot = 0;
   const [ddx, ddy] = DIRECTIONS[b.direction];
-  if (b.state === 'telegraph' && b.attack === 'charge') {
-    ox = -ddx * 5 + Math.sin(t * 60) * 1.5;
-    oy = -ddy * 4 + Math.cos(t * 55) * 1.2;
-  } else if (b.state === 'telegraph' && b.attack === 'kick') {
-    ox = ddx * 3; oy = ddy * 2;
-  } else if (b.state === 'rush' && b.attack === 'charge') {
-    ox = ddx * 5; oy = ddy * 4;
+  const pk = look.poseK;
+  if (look.pose === 'charge') {
+    // Squat, wide and rattling with held pressure, the whole frame tipped toward the lane.
+    ox = ddx * 4 * pk + Math.sin(t * 60) * 1.4 * pk;
+    oy = ddy * 3 * pk + Math.cos(t * 55) * 1.1 * pk;
+    rot = ddx * 0.12 * pk;
+    sx *= 1 + 0.06 * pk; sy *= 1 - 0.07 * pk;
+  } else if (look.pose === 'kick') {
+    rot = -kickSide(look) * 0.07 * pk;
+  } else if (look.pose === 'forge') {
+    sy *= 1 + 0.04 * pk;
   } else if (b.state === 'recover') {
     oy = 2;
   }
@@ -1887,12 +2147,14 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
     }
     ctx.save();
     ctx.translate(x, y + FEET);
+    ctx.rotate(rot);
     ctx.scale(sx, sy);
     ctx.drawImage(layer.canvas, -LAYER / 2, -LAYER / 2 - FEET, LAYER, LAYER);
     ctx.restore();
   } else {
     ctx.save();
     ctx.translate(x, y + FEET);
+    ctx.rotate(rot);
     ctx.scale(sx, sy);
     ctx.translate(0, -FEET);
     blit(ctx, armor, 0, 0);
@@ -1900,25 +2162,37 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
     drawBossEmissive(ctx, look, pressure, dying >= 0 ? 1 : 0);
     ctx.restore();
   }
-  const px = (lx: number) => x + lx * sx, py = (ly: number) => y + FEET + (ly - FEET) * sy;
+  // Upper-body point (boss-local, before the crouch/lean offset) to world space.
+  const cr = Math.cos(rot), sn = Math.sin(rot);
+  const at: At = (lx, ly) => {
+    const ux = (lx + look.bodyX) * sx, uy = (ly + look.bodyY - FEET) * sy;
+    return [x + ux * cr - uy * sn, y + FEET + ux * sn + uy * cr];
+  };
   // Light blooms on the emissive parts.
   if (look.eyes > 0) {
     const eye = look.phase === 1 ? '#ffc35a' : look.phase === 2 ? '#ff9a2a' : '#ff3a2a';
-    bloom(ctx, px(-18 + look.lookX), py(KB.eyeY), 22, eye, 0.75 * clamp01(look.eyes));
-    bloom(ctx, px(18 + look.lookX), py(KB.eyeY), 22, eye, 0.75 * clamp01(look.eyes));
+    const e = clamp01(look.eyes) * (1 - 0.25 * look.squint);
+    bloom(ctx, ...at(-18 + look.lookX, KB.eyeY + look.squint * 2), 22, eye, 0.75 * e);
+    bloom(ctx, ...at(18 + look.lookX, KB.eyeY + look.squint * 2), 22, eye, 0.75 * e);
   }
-  bloom(ctx, px(0), py(KB.mouthY), 46, '#ff8a2a', 0.5 * clamp01(look.furnace));
+  bloom(ctx, ...at(0, KB.mouthY), 46, '#ff8a2a', 0.5 * clamp01(look.furnace));
+  if (look.jaw > 0) {
+    // Forge wind-up: the open furnace blazes white-hot.
+    bloom(ctx, ...at(0, KB.mouthY + 6), 74, '#ffc46a', 0.6 * look.jaw);
+    bloom(ctx, ...at(0, KB.mouthY + 6), 34, '#fff6e0', 0.85 * look.jaw);
+  }
   if (look.flare > 0.02) {
     // Ignition beat: the furnace catches with a white-hot burst through the grate and eyes.
-    bloom(ctx, px(0), py(KB.mouthY), 60 + 70 * look.flare, '#ffc46a', 0.75 * look.flare);
-    bloom(ctx, px(0), py(KB.mouthY), 28, '#fff2d0', 0.8 * look.flare);
+    bloom(ctx, ...at(0, KB.mouthY), 60 + 70 * look.flare, '#ffc46a', 0.75 * look.flare);
+    bloom(ctx, ...at(0, KB.mouthY), 28, '#fff2d0', 0.8 * look.flare);
   }
   if (look.cracks > 0) {
-    bloom(ctx, px(-35), py(6), 20, '#ff6a2a', 0.45);
-    bloom(ctx, px(29), py(-16), 18, '#ff6a2a', 0.4);
+    bloom(ctx, ...at(-35, 6), 20, '#ff6a2a', 0.45);
+    bloom(ctx, ...at(29, -16), 18, '#ff6a2a', 0.4);
   }
-  drawBossSteam(ctx, game, b, look, px, py, dying);
+  drawBossSteam(ctx, game, b, look, at, dying);
 }
+type At = (lx: number, ly: number) => [number, number];
 
 const puffSprites = new Map<string, HTMLCanvasElement>();
 /** Soft steam/smoke puff sprite (cached). */
@@ -1940,10 +2214,7 @@ function puffSprite(hex: string) {
   return c;
 }
 
-function drawBossSteam(
-  ctx: Ctx, game: Game, b: Boss, look: BossLook,
-  px: (x: number) => number, py: (y: number) => number, dying: number,
-) {
+function drawBossSteam(ctx: Ctx, game: Game, b: Boss, look: BossLook, at: At, dying: number) {
   const t = game.time;
   const stageAge = game.time - game.stageStartedAt;
   const intro = game.stage === 2 && b.hp > 0 && stageAge < STAGING.bossIntro ? stageAge : -1;
@@ -1957,35 +2228,70 @@ function drawBossSteam(
   const stacks: [number, number][] = [[-38.5, -96], [38, -106]];
   const rate = intro >= 0 ? 0.6 : 0.9 + look.phase * 0.35 + (dying >= 0 ? 2 : 0);
   // During the reveal only small, thin puffs leave the stack tops: nothing veils the face or crown.
-  const smokeOn = intro >= 0 ? smooth(0.5, 0.8, intro) * 0.55 : 1;
+  const smokeOn = (intro >= 0 ? smooth(0.5, 0.8, intro) * 0.55 : 1) * (look.pose === 'charge' ? 1 - look.poseK : 1);
   const size = intro >= 0 ? 0.6 : 1;
   const smoke = look.phase === 3 || dying >= 0 ? '#8f969c' : P.steam;
   for (const [i, [sxp, syp]] of stacks.entries()) {
+    const [mx, my] = at(sxp, syp);
     for (let k = 0; k < 3; k++) {
       const u = (t * rate + k / 3 + i * 0.17) % 1;
-      puff(px(sxp) + Math.sin(u * 6 + k + i) * 4, py(syp) - u * 36, (4 + u * 10) * size, (1 - u) * 0.6 * smokeOn, smoke);
+      puff(mx + Math.sin(u * 6 + k + i) * 4, my - u * 36, (4 + u * 10) * size, (1 - u) * 0.6 * smokeOn, smoke);
+    }
+  }
+  if (look.pose === 'charge') {
+    // Charge wind-up: both stacks vent hard, dense white jets driven straight up from glowing mouths,
+    // and the braced feet scuff grit off the floor.
+    const k = look.poseK;
+    for (const [i, [sxp, syp]] of stacks.entries()) {
+      const [mx, my] = at(sxp, syp - 2);
+      bloom(ctx, mx, my, 26, '#ffd08a', 0.7 * k);
+      for (let n = 0; n < 10; n++) {
+        const u = (t * 3.4 + n / 10 + i * 0.37) % 1;
+        puff(mx + Math.sin(u * 9 + n + i * 2) * (1 + u * 6), my - 2 - u * 70, 5.5 + u * 13, (1 - u * u) * k, '#f6fafc');
+      }
+      // Hot white core of the jet right at the stack mouth.
+      puff(mx, my - 6, 6, 0.95 * k, '#ffffff');
+    }
+    const [gx, gy] = at(0, FEET - look.bodyY);
+    for (const side of [-1, 1]) {
+      for (let n = 0; n < 3; n++) {
+        const u = (t * 2.6 + n / 3 + (side > 0 ? 0.5 : 0)) % 1;
+        puff(gx + side * (42 + u * 22), gy - 2 - u * 8, 3 + u * 6, (1 - u) * 0.55 * k, '#8a7f78');
+      }
     }
   }
   // Intro: each stack coughs once as the furnace catches.
   if (intro >= 0) {
-    for (const [at, ax, ay] of [[0.5, -38.5, -96], [0.58, 38, -106]] as const) {
-      const u = (intro - at) / 0.45;
+    for (const [when, ax, ay] of [[0.5, -38.5, -96], [0.58, 38, -106]] as const) {
+      const u = (intro - when) / 0.45;
       if (u < 0 || u > 1) continue;
       for (let k = 0; k < 3; k++) {
         const d = u * (18 + k * 7);
-        puff(px(ax) + Math.sin(k * 2.1) * 3, py(ay) - d, 3.5 + u * 6 + k, (1 - u) * 0.6);
+        const [mx, my] = at(ax, ay);
+        puff(mx + Math.sin(k * 2.1) * 3, my - d, 3.5 + u * 6 + k, (1 - u) * 0.6);
+      }
+    }
+  }
+  // Charge wind-up: the side vents blast continuously.
+  if (look.pose === 'charge') {
+    for (const side of [-1, 1]) {
+      const [vx, vy] = at(side * 43, 2);
+      for (let k = 0; k < 4; k++) {
+        const u = (t * 3 + k / 4 + (side > 0 ? 0.13 : 0)) % 1;
+        puff(vx + side * (6 + u * 40), vy - u * 12, 3.5 + u * 9, (1 - u) * 0.8 * look.poseK, '#f4f8fa');
       }
     }
   }
   // Phase 2+: periodic steam jets from the side vents.
-  if (look.vents > 0 && intro < 0) {
+  if (look.vents > 0 && intro < 0 && look.pose !== 'charge') {
     const period = look.phase === 3 ? 0.9 : 1.6;
     const u = ((t + 0.3) % period) / 0.5;
     if (u < 1) {
       for (const side of [-1, 1]) {
         for (let k = 0; k < 4; k++) {
           const d = 8 + u * (30 + k * 9);
-          puff(px(side * 43) + side * d, py(0) - k * 2 - u * 8, 3.5 + u * 7 + k, (1 - u) * 0.7);
+          const [vx, vy] = at(side * 43, 0);
+          puff(vx + side * d, vy - k * 2 - u * 8, 3.5 + u * 7 + k, (1 - u) * 0.7);
         }
       }
     }
@@ -1995,7 +2301,8 @@ function drawBossSteam(
     for (const [cx, cy, s] of [[-37, 6, -1], [30, -14, 1], [-20, -46, -0.3]] as const) {
       for (let k = 0; k < 2; k++) {
         const u = (t * 2.4 + k * 0.5 + cx * 0.01) % 1;
-        puff(px(cx) + s * u * 18, py(cy) - u * 18, 2.5 + u * 6, (1 - u) * 0.55);
+        const [hx, hy] = at(cx, cy);
+        puff(hx + s * u * 18, hy - u * 18, 2.5 + u * 6, (1 - u) * 0.55);
       }
     }
   }
@@ -2470,15 +2777,21 @@ function laneBox(ox: number, oy: number, dx: number, dy: number, len: number, ha
     : { x: ox - half, y: Math.min(oy, ey), w: half * 2, h: Math.abs(ey - oy) };
 }
 
+/** Soft outer band of a lane: how far past the swept body the King still clips the Stoker. */
+type Reach = { half: number; len: number };
+
 /**
  * A straight boss-movement hazard lane. Dim hazard stripes mark the whole true path, the countdown
  * sweep fills it with solid tape from the origin toward the stop, hazard tape runs unbroken down both
  * long edges, black/white chevrons point the way and a striped bar caps the stop. Where a red blast
  * footprint already marks a cell, the lane's interior steps aside so the red hatch shows between the
- * yellow tapes: both threats stay legible as distinct shapes.
+ * yellow tapes: both threats stay legible as distinct shapes. With `reach`, a translucent band with a
+ * dashed rim widens the lane to the full lethal width (body radius plus the Stoker's), centered on the
+ * path. Chevrons sit only on cells that carry no other marker (`busy`, blast crossings, the stop).
  */
 function drawHazardLane(
   ctx: Ctx, game: Game, ox: number, oy: number, dx: number, dy: number, len: number, half: number, progress: number,
+  reach: Reach | null = null, busy: readonly Cell[] = [], chevronFrom: number = T,
 ) {
   if (len < 4) return;
   const t = game.time;
@@ -2490,6 +2803,34 @@ function drawHazardLane(
   for (let k = 1; k * T <= len + 1; k++) {
     const col = Math.floor((ox + dx * k * T) / T), row = Math.floor((oy + dy * k * T) / T);
     if (hot.has(col * 64 + row)) crossings.push({ col, row });
+  }
+  if (reach) {
+    // Soft reach band: a warm translucent glow out to the true lethal width, stepping aside for red
+    // blast cells, with a dashed hazard rim.
+    const o = laneBox(ox, oy, dx, dy, reach.len, reach.half);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(o.x - 2, o.y - 2, o.w + 4, o.h + 4);
+    for (const key of hot) {
+      const cell = { x: Math.floor(key / 64) * T, y: (key % 64) * T, w: T, h: T };
+      if (overlaps(cell, o)) ctx.rect(cell.x + 1, cell.y + 1, T - 2, T - 2);
+    }
+    ctx.clip('evenodd');
+    rr(ctx, o.x, o.y, o.w, o.h, 10);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(255,190,40,${0.17 + 0.05 * pulse})`;
+    ctx.fill();
+    ctx.restore();
+    rr(ctx, o.x, o.y, o.w, o.h, 10);
+    ctx.setLineDash([10, 7]);
+    ctx.lineDashOffset = -flow;
+    ctx.strokeStyle = 'rgba(10,13,18,0.75)';
+    ctx.lineWidth = 4.4;
+    ctx.stroke();
+    ctx.strokeStyle = HAZ;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
   const sweep = len * clamp01(progress);
   ctx.save();
@@ -2507,9 +2848,9 @@ function drawHazardLane(
   ctx.fillRect(r.x, r.y, r.w, r.h);
   // Countdown sweep: the path fills with solid tape from the origin as the wind-up runs out.
   if (sweep > 0) {
-    const s = laneBox(ox, oy, dx, dy, sweep, half);
+    const sw = laneBox(ox, oy, dx, dy, sweep, half);
     ctx.globalAlpha = 0.95;
-    ctx.fillRect(s.x, s.y, s.w, s.h);
+    ctx.fillRect(sw.x, sw.y, sw.w, sw.h);
   }
   ctx.restore();
   // Hazard tape down both long edges, unbroken (also across red blast cells).
@@ -2542,12 +2883,15 @@ function drawHazardLane(
   ctx.restore();
   rr(ctx, r.x, r.y, r.w, r.h, 5);
   hazardOutline(ctx, 2.4);
-  // Black/white chevrons marching toward the stop.
+  // Black/white chevrons marching toward the stop, one per clean cell.
   const px = -dy, py = dx, cw = half * 0.5, ca = 7;
+  const stopCol = Math.floor((ox + dx * (len - half - 1)) / T), stopRow = Math.floor((oy + dy * (len - half - 1)) / T);
   ctx.save();
-  for (let d = 42; d < len - 12; d += 44) {
+  for (let d = chevronFrom; d <= len - 28; d += T) {
     const cx = ox + dx * d, cy = oy + dy * d;
-    if (crossings.some(c => c.col === Math.floor(cx / T) && c.row === Math.floor(cy / T))) continue;
+    const col = Math.floor(cx / T), row = Math.floor(cy / T);
+    const taken = (c: Cell) => c.col === col && c.row === row;
+    if (crossings.some(taken) || busy.some(taken) || (reach && col === stopCol && row === stopRow)) continue;
     const wave = Math.max(0, Math.sin(t * 13 - d * 0.07));
     ctx.beginPath();
     ctx.moveTo(cx - dx * ca + px * cw, cy - dy * ca + py * cw);
@@ -2557,80 +2901,34 @@ function drawHazardLane(
     strokeInk(ctx, WHITE, 4.4, 2);
   }
   ctx.restore();
-  // Striped stop bar across the far end.
-  const ex = ox + dx * len, ey = oy + dy * len, capW = half * 2 + 16, capT = 11;
+  // Striped stop bar across the far end of the body's sweep (spanning the reach band when shown).
+  const ex = ox + dx * len, ey = oy + dy * len, capW = reach ? reach.half * 2 : half * 2 + 16, capT = 11;
   const cx = ex - dx * capT * 0.5, cy = ey - dy * capT * 0.5;
   if (dx !== 0) rr(ctx, cx - capT / 2, cy - capW / 2, capT, capW, 3);
   else rr(ctx, cx - capW / 2, cy - capT / 2, capW, capT, 3);
   ctx.fillStyle = hazardPattern(ctx, 0);
   ctx.fill();
-  if (pulse > 0.6) { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(); }
   hazardOutline(ctx, 2.2);
-  bloom(ctx, ex, ey, 34, HAZ_GLOW, 0.22 + 0.12 * pulse);
+  bloom(ctx, ex, ey, 34, HAZ_GLOW, 0.18 + 0.1 * pulse);
 }
 
-/** Where a charge drops a bomb: a bomb icon on a hazard badge with a DROP label. */
-function drawDropMarker(ctx: Ctx, x: number, y: number, t: number, phase: number) {
-  const pulse = 0.5 + 0.5 * Math.sin(t * 12 + phase);
-  const by = y - 5 + Math.sin(t * 6 + phase) * 1.2;
-  circ(ctx, x, by, 13.5);
-  ctx.fillStyle = HAZ;
-  ctx.fill();
-  hazardOutline(ctx, 2);
-  // Classic bomb: black shell, cap, curling cord and a live spark poking out of the badge.
+/**
+ * Where a charge will drop a bomb: a small hollow bomb silhouette (shell, cap and curled cord in
+ * white over ink, nothing filled) so it reads as "a bomb lands here" without competing with the lane.
+ */
+function drawDropSilhouette(ctx: Ctx, x: number, y: number, t: number, phase: number) {
+  const s = 1 + 0.06 * Math.sin(t * 9 + phase);
   ctx.save();
-  ctx.translate(x - 1.4, by + 1.8);
-  ctx.save();
-  ctx.rotate(0.62);
-  rr(ctx, -3.2, -11.6, 6.4, 5, 1.2);
-  ctx.fillStyle = '#15181d';
-  ctx.fill();
-  ctx.restore();
+  ctx.translate(x - 1, y + 2);
+  ctx.scale(s, s);
   ctx.beginPath();
-  ctx.moveTo(5, -8);
-  ctx.quadraticCurveTo(7.5, -13.5, 11.5, -13);
-  ctx.strokeStyle = '#15181d';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  circ(ctx, 0, 0, 8.4);
-  ctx.fillStyle = '#15181d';
-  ctx.fill();
-  ell(ctx, -3, -3, 2.5, 1.5, -0.7);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fill();
+  ctx.arc(0, 0, 9, 0, TAU);
+  ctx.moveTo(3.4, -8.5);
+  ctx.lineTo(6.6, -11.6);
+  ctx.moveTo(6.6, -11.6);
+  ctx.quadraticCurveTo(9.5, -15.5, 13, -14.5);
+  strokeInk(ctx, WHITE, 2.4, 1.8);
   ctx.restore();
-  const sx = x + 10.6, sy = by - 11.8, sr = 3.6 + pulse * 1.8;
-  ctx.beginPath();
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + t * 3;
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(sx + Math.cos(a - 0.35) * sr * 0.35, sy + Math.sin(a - 0.35) * sr * 0.35);
-    ctx.lineTo(sx + Math.cos(a) * sr, sy + Math.sin(a) * sr);
-    ctx.lineTo(sx + Math.cos(a + 0.35) * sr * 0.35, sy + Math.sin(a + 0.35) * sr * 0.35);
-  }
-  ctx.closePath();
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.4;
-  ctx.stroke();
-  ctx.fillStyle = WHITE;
-  ctx.fill();
-  // Label plate.
-  const ly = y + 14;
-  rr(ctx, x - 17, ly - 6.5, 34, 13, 3);
-  ctx.fillStyle = INK;
-  ctx.fill();
-  ctx.strokeStyle = HAZ;
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
-  ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-  (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0.5px';
-  ctx.fillStyle = HAZ;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('DROP', x + 0.3, ly + 0.7);
-  (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0px';
 }
 
 function playerInCharge(game: Game, b: Boss, plan: ChargePlan) {
@@ -2641,13 +2939,30 @@ function playerInCharge(game: Game, b: Boss, plan: ChargePlan) {
   return side < BOSS.radius + C.radius && along > 0 && along < plan.travelled + BOSS.radius + C.radius;
 }
 
+/** The charge's true lethal reach: the King's swept body plus the Stoker's own radius. */
+const CHARGE_REACH = BOSS.radius + C.radius;
+
 function chargeBox(bx: number, by: number, plan: ChargePlan): Rect {
-  return laneBox(bx, by, plan.dx, plan.dy, plan.travelled + BOSS.radius, BOSS.radius);
+  return laneBox(bx, by, plan.dx, plan.dy, plan.travelled + CHARGE_REACH, CHARGE_REACH);
+}
+
+/**
+ * Drop cells worth marking: not the one under the King's own feet (his body is that marker) and not
+ * one a blast already paints red (never a third marker on one tile).
+ */
+function chargeDrops(game: Game, b: Boss, plan: ChargePlan) {
+  const hot = blastCells(game);
+  return plan.drops.filter(c => !hot.has(c.col * 64 + c.row) && Math.hypot((c.col + 0.5) * T - b.x, (c.row + 0.5) * T - b.y) > T * 1.5);
 }
 
 function drawChargeLane(ctx: Ctx, game: Game, b: Boss, bx: number, by: number, progress: number) {
   const plan = planCharge(game, b);
-  drawHazardLane(ctx, game, bx, by, plan.dx, plan.dy, plan.travelled + BOSS.radius, BOSS.radius, progress);
+  const drops = chargeDrops(game, b, plan);
+  drawHazardLane(
+    ctx, game, bx, by, plan.dx, plan.dy, plan.travelled + BOSS.radius, BOSS.radius, progress,
+    { half: CHARGE_REACH, len: plan.travelled + CHARGE_REACH }, drops, T * 2,
+  );
+  drops.forEach((c, i) => drawDropSilhouette(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T, game.time, i * 1.7));
 }
 
 function drawReticle(ctx: Ctx, x: number, y: number, t: number, progress: number, tight: number) {
@@ -2746,7 +3061,7 @@ export function drawBossFloorWarnings(ctx: Ctx, game: Game, b: Boss, alpha: numb
 
 const ATTACK_LABELS = { forge: 'FORGE DROP', kick: 'BOILER KICK', charge: 'PRESSURE CHARGE' } as const;
 /** The King's drawn extent around its center (smokestack tops, shoulder spikes, feet), world units. */
-const BOSS_EXTENT = { top: 124, side: 86, bottom: 46 } as const;
+const BOSS_EXTENT = { top: 124, side: 104, bottom: 46 } as const;
 const TAG_FONT = '800 12px ui-monospace, SFMono-Regular, Menlo, monospace';
 
 /**
@@ -2895,10 +3210,6 @@ export function drawBossOverlays(ctx: Ctx, game: Game, b: Boss, alpha: number) {
     const w = Math.ceil(ctx.measureText(label).width + 44);
     (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0px';
     ctx.restore();
-    if (b.attack === 'charge') {
-      // Drop markers ride above the actors: the first drop sits right at the King's feet.
-      planCharge(game, b).drops.forEach((c, i) => drawDropMarker(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T, t, i * 1.7));
-    }
     const box = placeAttackTag(game, b, bx, by, w, 26);
     drawAttackTag(ctx, label, { x: Math.round(box.x), y: Math.round(box.y), w, h: 26 }, remaining, t);
     // Warn the player when they stand inside the attack.
