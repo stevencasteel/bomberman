@@ -4,8 +4,8 @@ html { background: #06090c; color-scheme: dark; }
 
 /*
  * The page is the boiler-room wall the game screen is bolted into: riveted steel plates, copper
- * feed pipes beside the screen and the screen's own light spilling onto the wall. The renderer sets
- * canvas[data-stage] so the wall warms up for the furnace stage. Nothing here changes the canvas's
+ * feed pipes beside the screen and the screen's own light spilling onto the wall. hud.ts sets
+ * body[data-stage] so the wall warms up for the furnace stage. Nothing here changes the canvas's
  * square size (main.ts owns sizing).
  */
 body {
@@ -36,7 +36,7 @@ body {
   background-position: center;
 }
 
-body:has(#game[data-stage="2"]) {
+body[data-stage="2"] {
   --glow: 255, 112, 48;
   --heat: 0.13;
   --plate-top: #1a1416;
@@ -94,79 +94,145 @@ canvas {
     0 0 160px 30px rgba(var(--glow), 0.16);
 }
 
+/* Vector icon sheet: symbols only, never laid out. */
+.icon-sheet { position: absolute; width: 0; height: 0; overflow: hidden; }
+
 /*
- * Side gutters (wide screens only): two bolted wall plates that give the spare width a job without
- * competing with the screen. Left: the run's route, lit for the current stage. Right: the boiler
- * pressure gauge, driven by the King's phase. The renderer sets canvas[data-stage] and
- * canvas[data-pressure]; everything here is static per state (motion is off in QA captures).
+ * Side cabinets (wide screens only): two full-height machine cabinets plumbed into the copper feed
+ * pipes. Left is the Stoker's run (route, lives, clock, loadout); right is the boiler's side (pressure
+ * gauge, the opposition with health, the goal). hud.ts writes the live values as data attributes on
+ * <body> and on [data-bind] elements only when they change; everything here is static per state
+ * (motion is off in QA captures).
+ *
+ * One unit, --u, scales the whole cabinet: 1px on a 1280x800 window, smaller when the gutter is
+ * narrow, larger on tall screens.
  */
 body {
-  /* 0..1, written by the renderer: builds as the floor is cleared, climbs with the King's phase. */
+  /* 0..1, written by hud.ts: builds as the floor is cleared, climbs with the King's phase. */
   --pressure: 0.08;
+  --goal: 0;
+  --boss-hp: 12;
   --gauge-read: 'STEADY';
   --gauge-ink: 95, 212, 200;
   --title-hi: #ffffff;
   --title-lo: #8fd3cc;
+  --eye: #ffd98a;
+  --fire-a: #e2401c;
+  --fire-b: #ff9a3a;
+  --fire-c: #ffe9a0;
+  --bar-hi: #ffe7a3;
+  --bar-mid: #ffc552;
+  --bar-lo: #c9832a;
 }
-body:has(#game[data-pressure="building"]) { --gauge-read: 'BUILDING'; --gauge-ink: 140, 226, 190; }
-body:has(#game[data-pressure="rising"]) { --gauge-read: 'RISING'; --gauge-ink: 255, 171, 107; }
-body:has(#game[data-pressure="p1"]) { --gauge-read: 'HIGH'; --gauge-ink: 255, 197, 82; }
-body:has(#game[data-pressure="p2"]) { --gauge-read: 'DANGER'; --gauge-ink: 255, 138, 60; }
-body:has(#game[data-pressure="p3"]) { --gauge-read: 'CRITICAL'; --gauge-ink: 255, 104, 80; }
-body:has(#game[data-pressure="cooled"]) { --gauge-read: 'COOLED'; --gauge-ink: 255, 210, 125; }
-body:has(#game[data-stage="2"]) { --title-hi: #fff4e4; --title-lo: #ffad72; }
+body[data-pressure="building"] { --gauge-read: 'BUILDING'; --gauge-ink: 140, 226, 190; }
+body[data-pressure="rising"] { --gauge-read: 'RISING'; --gauge-ink: 255, 171, 107; }
+body[data-pressure="p1"] { --gauge-read: 'HIGH'; --gauge-ink: 255, 197, 82; }
+body[data-pressure="p2"] { --gauge-read: 'DANGER'; --gauge-ink: 255, 138, 60; --eye: #ffa23a; --fire-b: #ffb347; --bar-hi: #ffc08a; --bar-mid: #ff8a3c; --bar-lo: #c24e1c; }
+body[data-pressure="p3"] { --gauge-read: 'CRITICAL'; --gauge-ink: 255, 104, 80; --eye: #ff4a3a; --fire-a: #ff3a1a; --fire-b: #ffb347; --fire-c: #fffbe0; --bar-hi: #ff9b84; --bar-mid: #ff4b33; --bar-lo: #a51f17; }
+body[data-pressure="cooled"] { --gauge-read: 'COOLED'; --gauge-ink: 255, 210, 125; }
+body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
 
 .gutter {
   /* Width of the wall between the window edge and the copper feed pipe. */
   --gw: calc(50vw - min(50vw, 50dvh) - 58px);
+  --gwu: calc((var(--gw) - 22px) / 160);
+  --u: min(0.125vh, var(--gwu));
+  /* Widths never drop below the 1px design width while the gutter has room, so 11px type fits. */
+  --uw: max(var(--u), min(1px, var(--gwu)));
+  --t11: max(11px, calc(11 * var(--u)));
+  --t12: max(11px, calc(12 * var(--u)));
+  --t13: max(11px, calc(13 * var(--u)));
+  --ink-muted: #93abb0;
+  --ink-dim: #5d7378;
+  --ink-bright: #e3eeea;
   position: fixed;
-  top: 50%;
+  top: 0;
+  bottom: 0;
   z-index: 1;
   display: none;
-  width: min(18vh, calc(var(--gw) - 28px));
-  transform: translate(-50%, -50%);
+  width: var(--gw);
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
   pointer-events: none;
   user-select: none;
-  font: 800 clamp(10px, 1.45vh, 14px) / 1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
-  letter-spacing: 0.16em;
+  font: 800 var(--t12) / 1.15 ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #7f979d;
+  color: var(--ink-muted);
 }
-.gutter-left { left: calc(var(--gw) / 2); }
-.gutter-right { left: calc(100vw - var(--gw) / 2); }
+/* Each cabinet hangs beside its feed pipe; wider walls show more bare plate on the outer side. */
+.gutter-left { left: 0; justify-content: flex-end; padding-right: min(11px, calc((var(--gw) - 160 * var(--uw)) / 2)); }
+.gutter-right { right: 0; justify-content: flex-start; padding-left: min(11px, calc((var(--gw) - 160 * var(--uw)) / 2)); }
 @media (min-aspect-ratio: 3/2) and (min-height: 560px) {
-  .gutter { display: block; }
+  .gutter { display: flex; }
+}
+/* Too narrow for a readable cabinet: leave the wall bare. */
+@container (max-width: 170px) {
+  .cab { display: none !important; }
 }
 
-.plate {
+.cab {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.5vh;
-  min-height: 31vh;
-  padding: 2.6vh 1.3vh 2.4vh;
-  border-radius: 8px;
+  gap: calc(16 * var(--u));
+  width: calc(160 * var(--uw));
+  height: calc(776 * var(--u));
+  padding: calc(16 * var(--u)) calc(11 * var(--u)) calc(11 * var(--u));
+  border-radius: calc(10 * var(--u));
   background:
-    radial-gradient(circle at 9px 9px, var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
-    radial-gradient(circle at calc(100% - 9px) 9px, var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
-    radial-gradient(circle at 9px calc(100% - 9px), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
-    radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(8 * var(--u)) calc(8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 8 * var(--u)) calc(8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(8 * var(--u)) calc(100% - 8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 8 * var(--u)) calc(100% - 8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    linear-gradient(180deg, rgba(var(--glow), 0.07), transparent 22%, transparent 78%, rgba(var(--glow), 0.05)),
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 6px),
     linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
     inset 0 0 0 1px #04070a,
+    inset 0 0 0 3px var(--bezel),
+    inset 0 0 0 4px rgba(var(--glow), 0.16),
     0 0 0 1px var(--bezel-edge),
-    0 0 0 4px var(--bezel),
-    0 0 0 5px #030506,
-    0 14px 34px rgba(0, 0, 0, 0.65);
+    0 0 0 3px #05080a,
+    0 0 0 4px var(--bezel-edge),
+    0 0 0 6px #030506,
+    0 18px 40px rgba(0, 0, 0, 0.7),
+    0 0 60px rgba(var(--glow), 0.06);
 }
-.plate-kicker { font-size: 0.86em; letter-spacing: 0.22em; color: #6d8489; text-align: center; }
-.plate-title {
-  font-size: 1.7em;
-  line-height: 1.05;
+/* Pipe clamps: steel straps from the cabinet to its copper feed pipe. */
+.cab::after {
+  content: '';
+  position: absolute;
+  top: 9%;
+  bottom: 9%;
+  width: calc(min(11px, (var(--gw) - 160 * var(--uw)) / 2) + 14px);
+  z-index: -1;
+  background:
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 0 / 100% 12px no-repeat,
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 33% / 100% 12px no-repeat,
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 67% / 100% 12px no-repeat,
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 100% / 100% 12px no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+}
+.gutter-left .cab::after { left: calc(100% - 4px); }
+.gutter-right .cab::after { right: calc(100% - 4px); }
+
+/* Nameplate. */
+.cab-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(5 * var(--u));
+  padding: calc(4 * var(--u)) 0 calc(12 * var(--u));
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, transparent, rgba(var(--glow), 0.75), transparent) 1;
+}
+.kicker { font-size: var(--t11); letter-spacing: 0.2em; color: #6d8489; text-align: center; }
+.title {
+  font-size: max(18px, calc(28 * var(--u)));
+  line-height: 1.02;
   letter-spacing: 0.1em;
   text-align: center;
   color: var(--title-lo);
@@ -174,12 +240,46 @@ body:has(#game[data-stage="2"]) { --title-hi: #fff4e4; --title-lo: #ffad72; }
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.8));
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.85));
 }
-.plate-rule {
-  width: 70%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(var(--glow), 0.75), transparent);
+
+/* Section header: engraved caption with an accent diamond and an optional live count. */
+.sec { display: flex; flex-direction: column; gap: calc(7 * var(--u)); }
+.sec-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0 0 calc(5 * var(--u)) calc(13 * var(--u));
+  position: relative;
+  font-size: var(--t11);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--ink-muted);
+  border-bottom: 1px solid #1e2d35;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035);
+  white-space: nowrap;
+}
+.sec-h::before {
+  content: '';
+  position: absolute;
+  left: calc(1 * var(--u));
+  top: 0.32em;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  transform: rotate(45deg);
+  background: rgb(var(--glow));
+  box-shadow: 0 0 6px rgba(var(--glow), 0.6);
+}
+.sec-count { color: var(--ink-bright); letter-spacing: 0.08em; }
+[data-bind][data-v]::after { content: attr(data-v); }
+
+/* Inset gauge well, the same as the HUD's. */
+.well {
+  border-radius: calc(5 * var(--u));
+  background: #050a0e;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35;
 }
 
 /* Route: one lamp per stage, joined by a feed line. */
@@ -187,64 +287,63 @@ body:has(#game[data-stage="2"]) { --title-hi: #fff4e4; --title-lo: #ffad72; }
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2.2vh;
-  width: 100%;
+  gap: calc(15 * var(--u));
   margin: 0;
-  padding: 0 0 0 0.2em;
+  padding: calc(3 * var(--u)) 0 0 calc(2 * var(--u));
   list-style: none;
 }
 .route::before {
   content: '';
   position: absolute;
-  left: calc(0.2em + 0.55em - 1px);
-  top: 1.2em;
-  bottom: 1.2em;
+  left: calc(2 * var(--u) + 7 * var(--u) - 1px);
+  top: calc(16 * var(--u));
+  bottom: calc(16 * var(--u));
   width: 2px;
   background: #22323a;
 }
 .stop {
   position: relative;
   display: grid;
-  grid-template-columns: 1.1em 1fr;
-  column-gap: 0.75em;
+  grid-template-columns: calc(14 * var(--u)) 1fr;
+  column-gap: calc(9 * var(--u));
+  row-gap: calc(2 * var(--u));
   align-items: center;
   color: #4f6469;
 }
 .stop .lamp {
   grid-row: span 2;
   position: relative;
-  width: 1.1em;
-  height: 1.1em;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
   border-radius: 50%;
   background: #0a1216;
   box-shadow: inset 0 0 0 2px #263740, 0 0 0 2px #04070a;
 }
-.stop-no { font-size: 0.82em; letter-spacing: 0.2em; }
-.stop-name { font-size: 0.95em; letter-spacing: 0.08em; white-space: nowrap; }
+.stop-no { font-size: var(--t11); letter-spacing: 0.18em; }
+.stop-name { font-size: var(--t12); letter-spacing: 0.06em; white-space: nowrap; }
 /* Current stage: lamp lit in the stage accent, name bright. */
-body:has(#game[data-stage="1"]) .stop[data-stop="1"],
-body:has(#game[data-stage="2"]) .stop[data-stop="2"] { color: #d8e6e4; }
-body:has(#game[data-stage="1"]) .stop[data-stop="1"] .stop-no,
-body:has(#game[data-stage="2"]) .stop[data-stop="2"] .stop-no { color: rgb(var(--glow)); }
-body:has(#game[data-stage="1"]) .stop[data-stop="1"] .lamp,
-body:has(#game[data-stage="2"]) .stop[data-stop="2"] .lamp {
+body:not([data-stage="2"]) .stop[data-stop="1"],
+body[data-stage="2"] .stop[data-stop="2"] { color: #e3efec; }
+body:not([data-stage="2"]) .stop[data-stop="1"] .stop-no,
+body[data-stage="2"] .stop[data-stop="2"] .stop-no { color: rgb(var(--glow)); }
+body:not([data-stage="2"]) .stop[data-stop="1"] .lamp,
+body[data-stage="2"] .stop[data-stop="2"] .lamp {
   background: radial-gradient(circle at 40% 35%, #ffffff 0 12%, rgb(var(--glow)) 45%, rgba(var(--glow), 0.55) 100%);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 0 2px #04070a, 0 0 10px 2px rgba(var(--glow), 0.55);
 }
 /* Cleared stages keep a dim lamp with a check mark. */
-body:has(#game[data-stage="2"]) .stop[data-stop="1"],
-body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] { color: #6f878c; }
-body:has(#game[data-stage="2"]) .stop[data-stop="1"] .lamp,
-body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp {
+body[data-stage="2"] .stop[data-stop="1"],
+body[data-pressure="cooled"] .stop[data-stop="2"] { color: #7a9196; }
+body[data-stage="2"] .stop[data-stop="1"] .lamp {
   background: #12262a;
   box-shadow: inset 0 0 0 2px #2f6f6a, 0 0 0 2px #04070a;
 }
-body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp {
+body[data-pressure="cooled"] .stop[data-stop="2"] .lamp {
   background: #2a2212;
   box-shadow: inset 0 0 0 2px #b89048, 0 0 0 2px #04070a, 0 0 8px rgba(255, 210, 125, 0.35);
 }
-body:has(#game[data-stage="2"]) .stop[data-stop="1"] .lamp::after,
-body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp::after {
+body[data-stage="2"] .stop[data-stop="1"] .lamp::after,
+body[data-pressure="cooled"] .stop[data-stop="2"] .lamp::after {
   content: '';
   position: absolute;
   left: 32%;
@@ -255,14 +354,125 @@ body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp::after {
   border-width: 0 2px 2px 0;
   transform: rotate(40deg);
 }
-body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp::after { border-color: #ffd27d; }
-body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .stop-no { color: #ffd27d; }
+body[data-pressure="cooled"] .stop[data-stop="2"] .lamp::after { border-color: #ffd27d; }
+body[data-pressure="cooled"] .stop[data-stop="2"] .stop-no { color: #ffd27d; }
+
+/* Lives: three Stoker heads; spent lives go dark. */
+.lives {
+  display: flex;
+  justify-content: center;
+  gap: calc(8 * var(--u));
+  padding: calc(8 * var(--u)) 0 calc(6 * var(--u));
+}
+.life {
+  width: calc(38 * var(--u));
+  height: calc(45 * var(--u));
+  filter: drop-shadow(0 0 5px rgba(47, 216, 245, 0.28));
+}
+body[data-lives="2"] .life[data-life="3"],
+body[data-lives="1"] .life:is([data-life="2"], [data-life="3"]),
+body[data-lives="0"] .life {
+  filter: grayscale(1) brightness(0.32) contrast(1.2);
+  opacity: 0.7;
+}
+
+/* Run clock and best time. */
+.readout {
+  display: grid;
+  grid-template-columns: 1fr;
+  row-gap: calc(3 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(9 * var(--u));
+}
+.rd-label { font-size: var(--t11); letter-spacing: 0.16em; color: var(--ink-muted); }
+.rd-value {
+  justify-self: end;
+  font-size: max(14px, calc(26 * var(--u)));
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #f2f7f4;
+  text-shadow: 0 0 10px rgba(var(--glow), 0.22);
+}
+.readout.best .rd-label { color: #c9ad76; }
+.readout.best .rd-value { color: #ffd27d; text-shadow: 0 0 10px rgba(255, 210, 125, 0.25); }
+.readout.best .rd-value[data-v="-:--.-"] { color: #4f6168; text-shadow: none; }
+/* A fresh record: gold rim and a NEW tag beside the caption. */
+body[data-newbest="1"] .readout.best { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #ffd27d, 0 0 12px rgba(255, 210, 125, 0.25); }
+body[data-newbest="1"] .readout.best .rd-label::after {
+  content: 'NEW';
+  margin-left: 0.6em;
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  color: #3a2306;
+  background: #ffd27d;
+  letter-spacing: 0.08em;
+}
+
+/* Loadout rows: icon, name, value. */
+.kit {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kit-row {
+  display: grid;
+  grid-template-columns: calc(22 * var(--u)) 1fr auto;
+  align-items: center;
+  column-gap: calc(7 * var(--u));
+  height: calc(36 * var(--u));
+  padding: 0 calc(9 * var(--u)) 0 calc(7 * var(--u));
+  border-radius: calc(5 * var(--u));
+  background: #050a0e;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35;
+  color: #a7bcc0;
+  font-size: var(--t11);
+  letter-spacing: 0.12em;
+}
+.kit-row svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); overflow: visible; }
+.kit-row b { font-size: max(12px, calc(15 * var(--u))); letter-spacing: 0.04em; color: #eef6f2; }
+.kit-row b[data-alert] { color: #ffb347; }
+.bars { display: flex; align-items: flex-end; gap: calc(3 * var(--u)); height: calc(15 * var(--u)); }
+.bars i { width: calc(4 * var(--u)); border-radius: 1px; background: #1f2c33; }
+.bars i:nth-child(1) { height: 34%; }
+.bars i:nth-child(2) { height: 56%; }
+.bars i:nth-child(3) { height: 78%; }
+.bars i:nth-child(4) { height: 100%; }
+.bars i:nth-child(1),
+body:is([data-speed="2"], [data-speed="3"], [data-speed="4"]) .bars i:nth-child(2),
+body:is([data-speed="3"], [data-speed="4"]) .bars i:nth-child(3),
+body[data-speed="4"] .bars i:nth-child(4) { background: #f2ef7a; box-shadow: 0 0 5px rgba(242, 239, 122, 0.45); }
+.remote-state { white-space: nowrap; }
+.remote-state::after { content: 'LOCKED'; }
+.kit-row[data-kit="remote"] .remote-state { font-size: var(--t11); color: #4f6168; letter-spacing: 0.02em; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] { color: #56696e; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] svg { filter: grayscale(1) brightness(0.45); }
+body[data-remote="1"] .kit-row[data-kit="remote"] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #2b6a55; }
+body[data-remote="1"] .remote-state::after { content: 'READY'; }
+body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4; }
+
+/* Bottom grille: louvered vent with the room's light behind it. */
+.vent {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: calc(2 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background:
+    repeating-linear-gradient(180deg, transparent 0 calc(5 * var(--u)), #020405 calc(5 * var(--u)) calc(8 * var(--u)), rgba(255, 255, 255, 0.06) calc(8 * var(--u)) calc(9 * var(--u)), transparent calc(9 * var(--u)) calc(11 * var(--u))) calc(10 * var(--u)) calc(9 * var(--u)) / calc(100% - 20 * var(--u)) calc(100% - 18 * var(--u)) no-repeat,
+    radial-gradient(ellipse at 50% 100%, rgba(var(--glow), 0.16), transparent 70%),
+    #070d11;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, inset 0 0 18px rgba(0, 0, 0, 0.6);
+}
 
 /* Pressure gauge: bezel, face, zone arc, ticks and a needle set by the King's phase. */
+.pressure { align-items: center; }
+.pressure .sec-h { align-self: stretch; }
 .gauge {
   position: relative;
-  width: 100%;
+  width: calc(136 * var(--u));
   aspect-ratio: 1;
+  margin-top: calc(2 * var(--u));
   border-radius: 50%;
   background:
     radial-gradient(circle closest-side, transparent 0 87%, #05080a 87.5% 89%, #33434b 89.5% 93%, #121c22 93.5% 98%, #030506 98.5%),
@@ -272,7 +482,7 @@ body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .stop-no { color: #
     radial-gradient(circle closest-side, #0f1a20 0 73%, transparent 73.5%),
     conic-gradient(from -135deg, #2b8a80 0 140deg, #c99436 140deg 205deg, #d2532e 205deg 270deg, transparent 0),
     #0f1a20;
-  box-shadow: 0 0 0 1px #04070a, inset 0 0 18px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 0 1px #04070a, inset 0 0 18px rgba(0, 0, 0, 0.7), 0 0 24px rgba(var(--gauge-ink), 0.12);
 }
 /* Hub over the needle. */
 .gauge::after {
@@ -302,17 +512,17 @@ body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .stop-no { color: #
   box-shadow: 0 0 6px rgba(var(--gauge-ink), 0.55), 0 0 0 1px rgba(0, 0, 0, 0.55);
   transition: transform 0.9s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
-body:has(#game[data-pressure="p3"]) .needle { animation: needle-tremble 0.18s steps(2, jump-none) infinite alternate; }
+body[data-pressure="p3"] .needle { animation: needle-tremble 0.18s steps(2, jump-none) infinite alternate; }
 @keyframes needle-tremble {
   from { transform: rotate(calc(var(--needle) - 2.5deg)); }
   to { transform: rotate(calc(var(--needle) + 2.5deg)); }
 }
 .gauge-read {
-  min-width: 82%;
-  padding: 0.45em 0.6em 0.4em;
-  border-radius: 5px;
+  align-self: stretch;
+  padding: calc(6 * var(--u)) 0 calc(5 * var(--u));
+  border-radius: calc(5 * var(--u));
   text-align: center;
-  font-size: 1.05em;
+  font-size: var(--t13);
   letter-spacing: 0.2em;
   color: rgb(var(--gauge-ink));
   background: #050a0e;
@@ -322,24 +532,192 @@ body:has(#game[data-pressure="p3"]) .needle { animation: needle-tremble 0.18s st
 .gauge-read::after { content: var(--gauge-read); }
 .pips {
   display: flex;
-  gap: 0.5em;
+  gap: calc(6 * var(--u));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .pips li {
-  width: 1.9em;
-  height: 0.55em;
+  width: calc(24 * var(--u));
+  height: calc(6 * var(--u));
   border-radius: 2px;
   background: #16222a;
   box-shadow: inset 0 0 0 1px #26363f;
 }
-body:has(#game[data-pressure="p1"]) .pips li:nth-child(-n+1),
-body:has(#game[data-pressure="p2"]) .pips li:nth-child(-n+2),
-body:has(#game[data-pressure="p3"]) .pips li:nth-child(-n+3) {
+body[data-pressure="p1"] .pips li:nth-child(-n+1),
+body[data-pressure="p2"] .pips li:nth-child(-n+2),
+body[data-pressure="p3"] .pips li:nth-child(-n+3) {
   background: rgb(var(--gauge-ink));
   box-shadow: 0 0 8px rgba(var(--gauge-ink), 0.5);
 }
+
+/* Opposition: stage 1 shows the rivals and imps, stage 2 the King. */
+body[data-stage="2"] .foes-floor,
+body:not([data-stage="2"]) .foes-boss { display: none; }
+
+.foe {
+  --accent: #ffb547;
+  --accent-dark: #6b3a12;
+  display: grid;
+  grid-template-columns: calc(56 * var(--u)) 1fr;
+  align-items: center;
+  column-gap: calc(9 * var(--u));
+  padding: calc(6 * var(--u));
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, inset 3px 0 0 var(--accent);
+}
+.foe[data-bind="rival2"] { --accent: #ad7bff; --accent-dark: #3a2470; }
+.portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: radial-gradient(circle at 50% 40%, var(--accent-dark), #0a0f13 75%);
+  box-shadow: inset 0 0 0 1px #04070a, inset 0 0 0 2px #26363f, inset 0 -8px 14px rgba(0, 0, 0, 0.55);
+}
+.portrait svg { width: calc(46 * var(--u)); height: calc(46 * var(--u)); overflow: visible; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
+.foe-info { display: flex; flex-direction: column; gap: calc(4 * var(--u)); min-width: 0; }
+.foe-name { font-size: var(--t12); letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
+.foe-state { font-size: var(--t11); letter-spacing: 0.1em; color: var(--ink-muted); white-space: nowrap; }
+.foe-state::after { content: 'WAITING'; }
+.foe[data-state="hunt"] .foe-state::after { content: 'HUNTING'; }
+.foe[data-state="hunt"] .foe-state { color: #c6d6d8; }
+.foe[data-state="hit"] .foe-state::after { content: 'HIT!'; }
+.foe[data-state="hit"] .foe-state { color: #ffffff; }
+.foe[data-state="down"] .foe-state::after { content: 'DOWN'; }
+.foe[data-state="down"] .foe-state { color: #ff6a5a; }
+.hp { display: flex; gap: calc(4 * var(--u)); }
+.hp i {
+  width: calc(16 * var(--u));
+  height: calc(7 * var(--u));
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px #04070a, 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.foe-kit { display: flex; align-items: center; gap: calc(3 * var(--u)); font-size: var(--t11); color: #c6d6d8; letter-spacing: 0.04em; }
+.foe-kit svg { width: calc(13 * var(--u)); height: calc(13 * var(--u)); overflow: visible; }
+.foe-kit b + svg { margin-left: calc(6 * var(--u)); }
+.foe[data-state="down"] .foe-kit { opacity: 0.35; filter: grayscale(1); }
+.foe[data-hp="2"] .hp i:nth-child(3),
+.foe[data-hp="1"] .hp i:nth-child(n+2),
+.foe[data-hp="0"] .hp i { background: #1a252c; box-shadow: inset 0 0 0 1px #2a3a43; }
+.foe[data-state="hit"] .portrait { box-shadow: inset 0 0 0 1px #04070a, inset 0 0 0 2px #ffffff, 0 0 10px var(--accent); }
+.foe[data-state="down"] .portrait svg { filter: grayscale(1) brightness(0.4); }
+.foe[data-state="down"] .portrait::after,
+.imp[data-down]::after {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  background:
+    linear-gradient(45deg, transparent calc(50% - 2px), #ff5a4a calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)),
+    linear-gradient(-45deg, transparent calc(50% - 2px), #ff5a4a calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px));
+  filter: drop-shadow(0 0 1px #04080b) drop-shadow(0 0 1px #04080b);
+}
+.foe[data-state="down"] .foe-name { color: #6f8288; }
+.foe[data-state="down"] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, inset 3px 0 0 #3a4a53; }
+
+.imps { display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)); }
+.imps-head { display: flex; justify-content: space-between; font-size: var(--t11); letter-spacing: 0.14em; color: #c6d6d8; }
+.imps-head b { color: var(--ink-bright); letter-spacing: 0.06em; }
+.imp-row { display: flex; justify-content: center; gap: calc(12 * var(--u)); }
+.imp-kind { margin-top: calc(3 * var(--u)); font-size: var(--t11); letter-spacing: 0.08em; text-align: center; }
+.imp-kind.valve { color: #ff7a8e; }
+.imp-kind.piston { color: #9be34a; }
+.imp { position: relative; display: block; width: calc(30 * var(--u)); height: calc(37 * var(--u)); }
+.imp svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
+.imp[data-down] svg { filter: grayscale(1) brightness(0.32); }
+.imp[data-down]::after { inset: 22% 12% 8%; }
+
+/* The King's card: portrait, plating bar in the phase colors, notches at the phase thresholds. */
+.king { display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(9 * var(--u)); }
+.king-portrait {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  height: calc(120 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: radial-gradient(ellipse at 50% 62%, rgba(var(--gauge-ink), 0.32), #0c0809 72%);
+  box-shadow: inset 0 0 0 1px #04070a, inset 0 0 0 2px #3a2a26, inset 0 -10px 16px rgba(0, 0, 0, 0.5);
+}
+.king-portrait svg { width: calc(118 * var(--u)); height: calc(104 * var(--u)); overflow: visible; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
+body[data-pressure="cooled"] .king-portrait svg { filter: grayscale(0.85) brightness(0.45); }
+body[data-pressure="rising"] .king-portrait svg { filter: brightness(0.78); }
+.king .foe-name { color: #ffe2b0; font-size: var(--t13); }
+.king-bar {
+  position: relative;
+  align-self: stretch;
+  height: calc(14 * var(--u));
+  border-radius: 3px;
+  background: #151f26;
+  box-shadow: 0 0 0 1px #04070a, 0 0 0 3px #050a0e;
+  overflow: hidden;
+}
+.king-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--boss-hp) / 12 * 100%);
+  background: linear-gradient(180deg, var(--bar-hi), var(--bar-mid) 45%, var(--bar-lo));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+/* Cell gaps, then the phase notches between cells 4|5 and 8|9. */
+.king-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent calc(100% / 3 - 1.5px), #fff2d8 calc(100% / 3 - 1.5px) calc(100% / 3 + 1.5px), transparent calc(100% / 3 + 1.5px) calc(200% / 3 - 1.5px), #fff2d8 calc(200% / 3 - 1.5px) calc(200% / 3 + 1.5px), transparent calc(200% / 3 + 1.5px)),
+    repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 2px), #050a0e calc(100% / 12 - 2px) calc(100% / 12));
+  background-size: 100% 100%, calc(100% + 2px) 100%;
+}
+.king-hp { display: flex; justify-content: space-between; align-self: stretch; font-size: var(--t11); letter-spacing: 0.14em; color: var(--ink-muted); }
+.king-hp b { color: #ffe2b0; letter-spacing: 0.06em; }
+
+/* The King's move list: the move he is winding up lights in the arena's hazard yellow; moves he
+   has not unlocked yet stay dark until their phase. */
+.moves {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  margin: 0;
+  padding: calc(5 * var(--u));
+  list-style: none;
+}
+.move {
+  display: flex;
+  align-items: center;
+  height: calc(25 * var(--u));
+  padding: 0 calc(7 * var(--u)) 0 calc(8 * var(--u));
+  border-radius: 3px;
+  font-size: var(--t11);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  color: #c9b49a;
+  background: #140e0d;
+  box-shadow: inset 0 0 0 1px #34261f;
+}
+body[data-pressure="p1"] .move[data-move="charge"],
+body[data-pressure="rising"] .move,
+body[data-pressure="cooled"] .move { color: #5a4b42; background: #0d0a09; box-shadow: inset 0 0 0 1px #221a16; }
+body[data-move="forge"] .move[data-move="forge"],
+body[data-move="kick"] .move[data-move="kick"],
+body[data-move="charge"] .move[data-move="charge"] {
+  color: #1a1206;
+  background:
+    repeating-linear-gradient(-45deg, #1a1206 0 4px, transparent 4px 8px) left / calc(6 * var(--u)) 100% no-repeat,
+    #ffd23f;
+  box-shadow: inset 0 0 0 1px #04080b, 0 0 0 1px #ffd23f, 0 0 12px rgba(255, 210, 63, 0.45);
+}
+
+/* Goal: the stage objective with its progress. */
+.goal-card { display: flex; flex-direction: column; gap: calc(7 * var(--u)); padding: calc(9 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)); }
+.goal-text { font-size: var(--t12); letter-spacing: 0.03em; color: rgb(var(--glow)); text-shadow: 0 0 8px rgba(var(--glow), 0.35); white-space: nowrap; }
+.goal-bar { position: relative; height: calc(5 * var(--u)); border-radius: 3px; background: #1b2830; overflow: hidden; }
+.goal-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--goal) * 100%); background: rgb(var(--glow)); box-shadow: 0 0 8px rgba(var(--glow), 0.6); }
+body[data-pressure="cooled"] .goal-text { color: #ffd27d; }
+body[data-pressure="cooled"] .goal-bar i { background: #ffd27d; }
 
 /* QA captures are deterministic: no CSS motion. */
 html[data-qa] *,

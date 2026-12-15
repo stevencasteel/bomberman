@@ -32,8 +32,9 @@ const PHASE_COLORS = {
 } as const;
 /** Character colors shared with the in-arena designs (Stoker, valve-imp minions, rivals). */
 const COPPER = '#c9773a', COPPER_DARK = '#8e4a24', COPPER_LIGHT = '#f4bf86', LENS = '#2fd8f5', LENS_RIM = '#0a5a73';
-const BRASS = '#ffcc66', TEAL = '#22aba1';
-const MINION_ICON = ['#ff5470', '#ff4fb4'], MINION_ICON_DARK = ['#b02643', '#a3226f'];
+const BRASS = '#ffcc66', AZURE = '#3d8cff';
+/** Minion colors by variant, exactly as the arena picks them (minion id % 2): 0 valve-imp, 1 piston-imp. */
+const MINION_ICON = ['#ff5470', '#9be34a'], MINION_ICON_DARK = ['#b02643', '#3f7a1c'];
 const RIVAL_ICON = {
   1: { accent: '#ffb547', dark: '#c46f22', light: '#ffd38a' },
   2: { accent: '#ad7bff', dark: '#6b45c8', light: '#d9c4ff' },
@@ -212,7 +213,7 @@ function stokerHead(ctx: Ctx, x: number, y: number, state: 'full' | 'empty' | 'l
   box(ctx, x - 8.5, y + 3, 17, 5.5, lost ? '#3b474e' : COPPER_DARK, [0, 0, 5.5, 5.5]);
   box(ctx, x - 6.5, y - 4.5, 8, 2, lost ? '#8b9aa1' : COPPER_LIGHT, 1);
   // Teal collar.
-  box(ctx, x - 5.5, y + 7, 11, 2.5, lost ? '#2c4048' : TEAL, 1.2);
+  box(ctx, x - 5.5, y + 7, 11, 2.5, lost ? '#2c4048' : AZURE, 1.2);
   // Porthole lens: brass ring, dark rim, glowing cyan.
   disc(ctx, x, y + 1, 5.1, INK);
   disc(ctx, x, y + 1, 4.3, lost ? '#7c8a90' : BRASS);
@@ -221,10 +222,53 @@ function stokerHead(ctx: Ctx, x: number, y: number, state: 'full' | 'empty' | 'l
   if (!lost) disc(ctx, x - 1.1, y - 0.1, 1, '#ffffff');
 }
 
-/** Valve-imp head: coral/magenta soot gremlin with a brass valve-wheel crest and one big eye. */
-function minionIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
-  const body = alive ? MINION_ICON[i % 2] : '#3a4a53';
-  const dark = alive ? MINION_ICON_DARK[i % 2] : '#2a363d';
+/** Roster head for a minion, matching its arena variant (id % 2). */
+function minionIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, id: number) {
+  if (id % 2 === 1) pistonIcon(ctx, x, y, alive, time, id);
+  else valveIcon(ctx, x, y, alive, time, id);
+}
+
+/** Piston-imp head: acid-lime gremlin, narrow body with piston rings, twin exhaust pipes, one eye. */
+function pistonIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
+  const body = alive ? MINION_ICON[1] : '#3a4a53';
+  const dark = alive ? MINION_ICON_DARK[1] : '#2a363d';
+  y += alive ? Math.sin(time * 6 + i * 1.7) * 0.8 : 0;
+  ctx.lineCap = 'round';
+  for (const [w, c, x0, y0, x1, y1] of [[3.8, INK, 3.6, -5, 7.2, -12.6], [1.4, alive ? '#8d98a2' : '#4a5a63', 3.8, -6.2, 6.6, -12]] as const) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x - x0, y + y0); ctx.lineTo(x - x1, y + y1);
+    ctx.moveTo(x + x0, y + y0); ctx.lineTo(x + x1, y + y1);
+    ctx.stroke();
+  }
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(x + s * 7.3, y - 13, 2.6, 1.6, 0, 0, TAU);
+    ctx.fillStyle = alive ? '#6b7480' : '#3c4a52';
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  box(ctx, x - 7.2, y - 8.4, 14.4, 17.6, INK, 6.4);
+  box(ctx, x - 6, y - 7.2, 12, 15.2, body, 5.4);
+  box(ctx, x - 6, y + 3, 12, 1.6, dark);
+  box(ctx, x - 5.4, y + 5.6, 10.8, 1.6, dark);
+  if (alive) {
+    box(ctx, x - 4, y - 6.2, 3, 1.4, '#ffffff70', 0.7);
+    disc(ctx, x, y - 1.6, 3.4, INK);
+    disc(ctx, x, y - 1.6, 2.7, '#fff4cf');
+    disc(ctx, x + 0.5, y - 1.3, 1.4, '#10180a');
+  } else {
+    disc(ctx, x, y - 1.6, 2.4, '#222e35');
+  }
+}
+
+/** Valve-imp head: coral soot gremlin with a brass valve-wheel crest and one big eye. */
+function valveIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
+  const body = alive ? MINION_ICON[0] : '#3a4a53';
+  const dark = alive ? MINION_ICON_DARK[0] : '#2a363d';
   const bob = alive ? Math.sin(time * 6 + i * 1.7) * 0.8 : 0;
   y += bob;
   // Valve stem + wheel.
@@ -412,36 +456,124 @@ function keycap(
 // Top HUD band
 // ---------------------------------------------------------------------------------------------
 
-let pageStage = '', pagePressure = '', pageLevel = '';
+/** Last value written per page-frame slot, so the DOM is only touched when something changed. */
+const pageValues = new Map<string, string>();
+const pageNodes = new Map<string, HTMLElement | null>();
+
+function pageNode(doc: Document, selector: string) {
+  let node = pageNodes.get(selector);
+  if (node === undefined || (node && !node.isConnected)) {
+    node = selector === 'body' ? doc.body : doc.querySelector<HTMLElement>(selector);
+    pageNodes.set(selector, node);
+  }
+  return node;
+}
+
+/** data-<key> on the selected element (null removes it); written only when the value changes. */
+function pageData(doc: Document, selector: string, key: string, value: string | null) {
+  const slot = `${selector}|${key}`;
+  const next = value ?? '\u0000';
+  if (pageValues.get(slot) === next) return;
+  const node = pageNode(doc, selector);
+  if (!node) return;
+  pageValues.set(slot, next);
+  if (value === null) delete node.dataset[key];
+  else node.dataset[key] = value;
+}
+
+/** A custom property on <body>; written only when the value changes. */
+function pageVar(doc: Document, name: string, value: string) {
+  if (pageValues.get(name) === value) return;
+  const body = doc.body;
+  if (!body) return;
+  pageValues.set(name, value);
+  body.style.setProperty(name, value);
+}
+
+const bind = (name: string) => `[data-bind="${name}"]`;
+
 /**
  * Lets the page frame (style.css, index.html) follow the run: the wall warms for the furnace stage,
- * the gutter route plate lights the current stage, and the pressure gauge builds as the floor is
- * cleared and climbs with the King's phase. Only touches the DOM when a value changes.
+ * the left cabinet shows the route, lives, clock and loadout, the right cabinet's pressure gauge
+ * builds as the floor is cleared and climbs with the King's phase, and the opposition cards carry
+ * each enemy's health. Values go out as data attributes and custom properties, and the DOM is only
+ * touched when one of them changes.
  */
 function syncPageFrame(ctx: Ctx, game: Game) {
   const canvas = ctx.canvas as HTMLCanvasElement;
-  if (!canvas || !('dataset' in canvas)) return;
+  const doc = canvas && 'ownerDocument' in canvas ? canvas.ownerDocument : null;
+  if (!doc || !doc.body) return;
   const stage = String(game.stage);
-  if (stage !== pageStage) { pageStage = stage; canvas.dataset.stage = stage; }
+  pageData(doc, '#game', 'stage', stage);
+  pageData(doc, 'body', 'stage', stage);
+
   const b = game.boss;
-  let pressure: string, level: number;
+  const stageAge = game.time - game.stageStartedAt;
+  const intro = game.stage === 2 && !!b && game.clearAge < 0 && stageAge < STAGING.bossIntro;
+  const foes = game.minions.length + game.rivals.length;
+  const down = game.minions.filter(m => m.dead).length + game.rivals.filter(r => r.hp <= 0).length;
+  let pressure: string, level: number, goal: number, goalText: string;
   if (game.stage === 2 && b) {
     if (b.hp <= 0) { pressure = 'cooled'; level = 0; }
-    else if (game.time - game.stageStartedAt < STAGING.bossIntro) { pressure = 'rising'; level = 0.45; }
+    else if (intro) { pressure = 'rising'; level = 0.45; }
     else { const phase = phaseOf(b.hp); pressure = `p${phase}`; level = [0.62, 0.8, 0.95][phase - 1]; }
+    goal = (BOSS.hp - Math.max(0, b.hp)) / BOSS.hp;
+    goalText = b.hp <= 0 ? 'FURNACE COOLED' : 'BOMB THE BOSS';
   } else {
-    const total = game.minions.length + game.rivals.length;
-    const down = game.minions.filter(m => m.dead).length + game.rivals.filter(r => r.hp <= 0).length;
-    const k = total ? down / total : 0;
+    const k = foes ? down / foes : 0;
     pressure = k >= 0.5 ? 'building' : 'steady';
     level = 0.08 + 0.3 * k;
+    goal = k;
+    goalText = game.clearAge >= 0 ? 'FLOOR CLEARED' : 'CLEAR THE FLOOR';
   }
-  if (pressure !== pagePressure) { pagePressure = pressure; canvas.dataset.pressure = pressure; }
-  const value = level.toFixed(2);
-  if (value !== pageLevel) {
-    pageLevel = value;
-    canvas.ownerDocument?.body?.style.setProperty('--pressure', value);
+  pageData(doc, '#game', 'pressure', pressure);
+  pageData(doc, 'body', 'pressure', pressure);
+  pageVar(doc, '--pressure', level.toFixed(2));
+  pageVar(doc, '--goal', goal.toFixed(3));
+  pageData(doc, bind('goal'), 'v', goalText);
+
+  // Left cabinet: lives, clock, best, loadout.
+  pageData(doc, 'body', 'lives', String(Math.max(0, Math.min(3, game.lives))));
+  pageData(doc, bind('lives'), 'v', `${Math.max(0, game.lives)}/3`);
+  pageData(doc, bind('time'), 'v', formatTime(game.finalTime ?? game.time));
+  pageData(doc, bind('best'), 'v', game.bestTime === null ? '-:--.-' : formatTime(game.bestTime));
+  pageData(doc, 'body', 'newbest', game.newBest && game.clearAge >= 0 ? '1' : '0');
+  const ready = Math.max(0, game.capacity - game.bombs.filter(o => o.owner === 0).length);
+  pageData(doc, bind('bombs'), 'v', `${ready}/${game.capacity}`);
+  pageData(doc, bind('bombs'), 'alert', ready > 0 ? null : '1');
+  pageData(doc, bind('fire'), 'v', String(game.range));
+  pageData(doc, 'body', 'speed', String(speedLevel(game)));
+  pageData(doc, 'body', 'remote', game.remote ? '1' : '0');
+
+  // Right cabinet: the opposition.
+  if (game.stage === 1) {
+    const alive = foes - down;
+    pageData(doc, bind('left'), 'v', alive === 0 ? 'ALL DOWN' : `${alive} LEFT`);
+    for (const r of game.rivals) {
+      const node = bind(`rival${r.id}`);
+      const state = r.hp <= 0 ? 'down' : r.invulnerability > 0 ? 'hit' : game.rivalPockets[r.id - 1]?.active ? 'hunt' : 'wait';
+      pageData(doc, node, 'hp', String(Math.max(0, r.hp)));
+      pageData(doc, node, 'state', state);
+      pageData(doc, bind(`rival${r.id}-bombs`), 'v', String(r.capacity));
+      pageData(doc, bind(`rival${r.id}-fire`), 'v', String(r.range));
+    }
+    const imps = game.minions.filter(m => !m.dead).length;
+    pageData(doc, bind('imps'), 'v', `${imps}/${game.minions.length}`);
+    game.minions.forEach((m, i) => pageData(doc, `.imp[data-imp="${i}"]`, 'down', m.dead ? '1' : null));
+  } else if (b) {
+    const fill = intro ? Math.floor(clamp01((stageAge - 0.15) / 0.8) * BOSS.hp) : Math.max(0, b.hp);
+    pageVar(doc, '--boss-hp', String(fill));
+    pageData(doc, bind('bosshp'), 'v', `${fill}/${BOSS.hp}`);
+    pageData(doc, bind('phase'), 'v', b.hp <= 0 ? 'DEFEATED' : intro ? 'WAKING' : `PHASE ${phaseOf(b.hp)}/3`);
+    // The move he is winding up or carrying out lights in the cabinet's move list.
+    const acting = b.hp > 0 && !intro && (b.state === 'telegraph' || b.state === 'flight' || b.state === 'rush');
+    pageData(doc, 'body', 'move', acting ? b.attack : null);
   }
+}
+
+/** Speed pickups taken, as the 1..4 bar level shown in the HUD and the cabinet. */
+function speedLevel(game: Game) {
+  return Math.max(1, Math.min(4, Math.round((game.speed - C.speed) / 12) + 1));
 }
 
 function bandBackground(ctx: Ctx, y: number, top: boolean, stage: 1 | 2, heat = 0) {
@@ -496,25 +628,57 @@ function stageBadge(ctx: Ctx, x: number, y: number, stage: 1 | 2, theme: Theme) 
   say(ctx, stage === 1 ? '01' : '02', x, y + 5, 14, theme.title, 'center', 800, 0);
 }
 
+/** Group caption on the HUD's label row. */
+const CAPTION_Y = 12;
+/** Every HUD group's gauge well spans this band under its caption. */
+const WELL_Y = 16, WELL_H = 28, WELL_MID = WELL_Y + WELL_H / 2;
+
+function caption(ctx: Ctx, label: string, x: number) {
+  say(ctx, label, x + 1, CAPTION_Y, 11, '#93abb0', 'left', 800, 1.5);
+  return measure(ctx, label, 11, 800, 1.5);
+}
+
+/** Small count chip that rides on a caption ("ENEMIES [8 LEFT]"). */
+function chip(ctx: Ctx, label: string, x: number, color: string, fill: string) {
+  const w = measure(ctx, label, 11, 800, 1) + 10;
+  box(ctx, x, 2, w, 13, fill, 3);
+  strokeRound(ctx, x + 0.5, 2.5, w - 1, 12, 3, '#ffffff14', 1);
+  say(ctx, label, x + 5, CAPTION_Y, 11, color, 'left', 800, 1);
+  return w;
+}
+
+const ROSTER_SCALE = 1.12;
 function enemiesGroup(ctx: Ctx, game: Game, x: number, w: number) {
   const alive = game.minions.filter(m => !m.dead).length + game.rivals.filter(r => r.hp > 0).length;
-  say(ctx, 'ENEMIES', x, 15, 11, '#93abb0', 'left', 800, 1.5);
-  say(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x + w, 15, 11, alive === 0 ? P.notice : '#e3eeea', 'right', 800, 1);
-  let ix = x + 9;
-  game.minions.forEach((m, i) => {
-    minionIcon(ctx, ix, 34, !m.dead, game.time, i);
-    if (m.dead) crossOut(ctx, ix, 34, 5);
-    ix += 22;
-  });
-  box(ctx, ix - 5, 23, 1, 20, '#24353f');
-  ix += 12;
+  const cw = caption(ctx, 'ENEMIES', x);
+  chip(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x + cw + 9, alive === 0 ? '#0c2a22' : '#f4faf7', alive === 0 ? P.notice : '#24414c');
+  well(ctx, x, WELL_Y, w, WELL_H, 6);
+  // Valve-imps, then piston-imps (each drawn as its arena variant), a divider, then the rivals.
+  const minions = [...game.minions].sort((a, b) => (a.id % 2) - (b.id % 2) || a.id - b.id);
+  const rivalPitch = 31, divider = 13, pad = 10;
+  const pitch = Math.max(22, Math.min(28, (w - 2 * pad - divider - rivalPitch * game.rivals.length) / Math.max(1, minions.length)));
+  const content = pitch * minions.length + divider + rivalPitch * game.rivals.length;
+  let ix = x + (w - content) / 2 + pitch / 2;
+  const cy = WELL_MID + 3;
+  for (const m of minions) {
+    ctx.save();
+    ctx.translate(ix, cy);
+    ctx.scale(ROSTER_SCALE, ROSTER_SCALE);
+    minionIcon(ctx, 0, 0, !m.dead, game.time, m.id);
+    ctx.restore();
+    if (m.dead) crossOut(ctx, ix, cy - 2, 5.5);
+    ix += pitch;
+  }
+  ix += divider / 2 - pitch / 2;
+  box(ctx, ix - 0.5, WELL_Y + 5, 1, WELL_H - 10, '#24353f');
+  ix += divider / 2 + rivalPitch / 2;
   for (const r of game.rivals) {
-    const alive = r.hp > 0;
-    const hurt = alive && r.invulnerability > 0 && Math.sin(game.time * 40) > 0;
-    rivalIcon(ctx, ix, 34, r.id, alive);
-    if (hurt) strokeRound(ctx, ix - 12, 22, 24, 22, 6, RIVAL_ICON[r.id === 1 ? 1 : 2].accent, 2);
-    if (!alive) crossOut(ctx, ix, 34, 6);
-    ix += 31;
+    const up = r.hp > 0;
+    const hurt = up && r.invulnerability > 0 && Math.sin(game.time * 40) > 0;
+    rivalIcon(ctx, ix, cy, r.id, up);
+    if (hurt) strokeRound(ctx, ix - 13.5, WELL_Y + 2, 27, WELL_H - 4, 6, RIVAL_ICON[r.id === 1 ? 1 : 2].accent, 2);
+    if (!up) crossOut(ctx, ix, cy - 2, 6.5);
+    ix += rivalPitch;
   }
 }
 
@@ -523,22 +687,22 @@ function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number) {
   const intro = game.clearAge < 0 && stageAge < STAGING.bossIntro;
   const phase = phaseOf(Math.max(1, b.hp));
   const colors = PHASE_COLORS[phase];
-  crownGlyph(ctx, x + 8, 13, P.bossCrown);
-  say(ctx, 'BOILER KING', x + 21, 17, 12, '#ffe2b0', 'left', 800, 1.5);
+  crownGlyph(ctx, x + 8, 8, P.bossCrown);
+  say(ctx, 'BOILER KING', x + 21, CAPTION_Y + 0.5, 12, '#ffe2b0', 'left', 800, 1.5);
   let status: string, statusColor: string;
   if (b.hp <= 0) { status = 'DEFEATED'; statusColor = P.gold; }
   else if (intro) { status = 'POWERING UP'; statusColor = '#ffab6b'; }
   else { status = `PHASE ${phase}/3`; statusColor = colors.label; }
-  say(ctx, status, x + w, 17, 11, statusColor, 'right', 800, 1);
+  say(ctx, status, x + w, CAPTION_Y, 11, statusColor, 'right', 800, 1);
 
   // Segmented bar: 12 slanted cells, thresholds notched between phases.
-  const n = BOSS.hp, gap = 2, h = 13, y = 25, skew = 3;
+  const n = BOSS.hp, gap = 2, h = 16, y = WELL_MID - 8, skew = 3;
   const cell = (w - skew - gap * (n - 1)) / n;
   const pulse = phase === 3 && b.hp > 0 && !intro ? 0.5 + 0.5 * Math.sin(game.time * 11) : 0;
-  well(ctx, x - 3, y - 3, w + 6, h + 6, 4);
+  well(ctx, x - 4, WELL_Y, w + 8, WELL_H, 6);
   if (pulse > 0) {
     ctx.globalAlpha = 0.35 + 0.45 * pulse;
-    strokeRound(ctx, x - 3.5, y - 3.5, w + 7, h + 7, 4.5, colors.mid, 1.5);
+    strokeRound(ctx, x - 4.5, WELL_Y - 0.5, w + 9, WELL_H + 1, 6.5, colors.mid, 1.5);
     ctx.globalAlpha = 1;
   }
   const fill = intro ? clamp01((stageAge - 0.15) / 0.8) * n : b.hp;
@@ -578,14 +742,14 @@ function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number) {
   // Final blow: the whole frame flashes and the bar cracks.
   if (b.hp <= 0 && game.clearAge >= 0) {
     const k = 1 - span(game.clearAge, 0, 0.6);
-    if (k > 0) { ctx.globalAlpha = k; strokeRound(ctx, x - 3, y - 3, w + 6, h + 6, 4, '#fff2c8', 2); ctx.globalAlpha = 1; }
+    if (k > 0) { ctx.globalAlpha = k; strokeRound(ctx, x - 4, WELL_Y, w + 8, WELL_H, 6, '#fff2c8', 2); ctx.globalAlpha = 1; }
   }
   // Phase thresholds (between hp 4|5 and 8|9).
   for (const t of [4, 8]) {
     const tx = x + t * (cell + gap) - gap / 2 + skew / 2;
-    box(ctx, tx - 1, y - 5, 2, h + 10, '#05090c');
-    box(ctx, tx - 0.5, y - 5, 1, 3, '#ffe2b0');
-    box(ctx, tx - 0.5, y + h + 2, 1, 3, '#ffe2b0');
+    box(ctx, tx - 1, y - 4, 2, h + 8, '#05090c');
+    box(ctx, tx - 0.5, y - 4, 1, 3, '#ffe2b0');
+    box(ctx, tx - 0.5, y + h + 1, 1, 3, '#ffe2b0');
   }
 }
 
@@ -598,11 +762,11 @@ function noticeFlare(game: Game, kind: string) {
 }
 
 function loadoutSlot(ctx: Ctx, x: number, w: number, flare: number, accent: string) {
-  well(ctx, x, 11, w, 28, 5);
+  well(ctx, x, WELL_Y, w, WELL_H, 5);
   if (flare > 0) {
     ctx.globalAlpha = flare;
-    strokeRound(ctx, x + 0.75, 11.75, w - 1.5, 26.5, 5, accent, 1.5);
-    box(ctx, x + 2, 13, w - 4, 24, `${accent}26`, 4);
+    strokeRound(ctx, x + 0.75, WELL_Y + 0.75, w - 1.5, WELL_H - 1.5, 5, accent, 1.5);
+    box(ctx, x + 2, WELL_Y + 2, w - 4, WELL_H - 4, `${accent}26`, 4);
     ctx.globalAlpha = 1;
   }
 }
@@ -643,49 +807,58 @@ function paintHud(ctx: Ctx, game: Game, theme: Theme) {
     : [[0, '#ffffff'], [0.55, theme.title], [1, '#a9d6d8']])), 'left', 800, 1.5);
   say(ctx, boss ? 'BOMB THE BOSS' : 'CLEAR THE FLOOR', 54, 38, 11, STAGE_ACCENT[game.stage], 'left', 700, 1.5);
 
-  // Middle: enemy roster or the boss health bar.
-  if (game.boss) bossGroup(ctx, game, game.boss, 196, 232);
-  else enemiesGroup(ctx, game, 196, 232);
+  // Right to left: loadout (the remote slot only once Remote is earned), lives, then the roster or
+  // the boss bar takes the rest.
+  const slots = { bomb: 47, fire: 40, speed: 50, remote: 44 }, gap = 3, right = C.size - 12;
+  const kitW = slots.bomb + slots.fire + slots.speed + 2 * gap + (game.remote ? gap + slots.remote : 0);
+  const kitX = right - kitW;
+  const livesW = 86, livesX = kitX - 12 - livesW;
+  const groupX = 192, groupW = livesX - 12 - groupX;
+  if (game.boss) bossGroup(ctx, game, game.boss, groupX + 4, groupW - 8);
+  else enemiesGroup(ctx, game, groupX, groupW);
 
-  // Right: lives as Stoker heads.
+  // Lives as Stoker heads.
+  caption(ctx, 'LIVES', livesX);
   const alarm = game.dead && game.lives === 0 ? 0.5 + 0.5 * Math.sin(game.time * 22) : 0;
-  well(ctx, 438, 8, 76, 32, 6);
+  well(ctx, livesX, WELL_Y, livesW, WELL_H, 6);
   for (let i = 0; i < 3; i++) {
     const state = i < game.lives ? 'full' : game.dead && i === game.lives ? 'lost' : 'empty';
-    stokerHead(ctx, 455 + i * 21, 25, state, game.time + i * 0.37, alarm);
+    ctx.save();
+    ctx.translate(livesX + 17 + i * 26, WELL_MID + 3);
+    ctx.scale(1.08, 1.08);
+    stokerHead(ctx, 0, 0, state, game.time + i * 0.37, alarm);
+    ctx.restore();
   }
 
   // Loadout: bombs ready / capacity, flame range, speed level, remote.
+  caption(ctx, 'LOADOUT', kitX);
   const ready = game.capacity - game.bombs.filter(b => b.owner === 0).length;
-  const sw = 46, sx = 520;
-  loadoutSlot(ctx, sx, sw, noticeFlare(game, 'bomb'), P.pickupBomb);
-  bombGlyph(ctx, sx + 12, 25, ready > 0, game.time);
-  say(ctx, `${Math.max(0, ready)}/${game.capacity}`, sx + 22, 30, 13, ready > 0 ? '#eef6f2' : P.alert, 'left', 800, 0);
+  const sx = kitX, gy = WELL_MID;
+  loadoutSlot(ctx, sx, slots.bomb, noticeFlare(game, 'bomb'), P.pickupBomb);
+  bombGlyph(ctx, sx + 12, gy, ready > 0, game.time);
+  say(ctx, `${Math.max(0, ready)}/${game.capacity}`, sx + 22, gy + 5, 13, ready > 0 ? '#eef6f2' : P.alert, 'left', 800, 0);
 
-  const fx = sx + sw + 3;
-  loadoutSlot(ctx, fx, sw, noticeFlare(game, 'fire'), P.pickupFire);
-  flameGlyph(ctx, fx + 12, 25, game.time);
-  say(ctx, String(game.range), fx + 24, 30, 13, '#eef6f2', 'left', 800, 0);
+  const fx = sx + slots.bomb + gap;
+  loadoutSlot(ctx, fx, slots.fire, noticeFlare(game, 'fire'), P.pickupFire);
+  flameGlyph(ctx, fx + 13, gy, game.time);
+  say(ctx, String(game.range), fx + 25, gy + 5, 13, '#eef6f2', 'left', 800, 0);
 
-  const px = fx + sw + 3;
-  loadoutSlot(ctx, px, sw, noticeFlare(game, 'speed'), P.pickupSpeed);
-  speedGlyph(ctx, px + 12, 25);
-  const level = Math.max(1, Math.min(4, Math.round((game.speed - C.speed) / 12) + 1));
+  const px = fx + slots.fire + gap;
+  loadoutSlot(ctx, px, slots.speed, noticeFlare(game, 'speed'), P.pickupSpeed);
+  speedGlyph(ctx, px + 12, gy);
+  const level = speedLevel(game);
   for (let i = 0; i < 4; i++) {
     const bh = 5 + i * 3;
-    box(ctx, px + 24 + i * 5, 33 - bh, 3.5, bh, i < level ? '#f2ef7a' : '#1f2c33', 1);
+    box(ctx, px + 25 + i * 5, gy + 8 - bh, 3.5, bh, i < level ? '#f2ef7a' : '#1f2c33', 1);
   }
 
-  const rx = px + sw + 3;
-  const remoteW = C.size - 8 - rx;
-  loadoutSlot(ctx, rx, remoteW, noticeFlare(game, 'remote'), P.pickupRemote);
-  remoteGlyph(ctx, rx + 12, 26, game.remote, game.time);
   if (game.remote) {
-    box(ctx, rx + 23, 17, 15, 15, '#1d5a48', 3);
-    box(ctx, rx + 23, 16, 15, 14, P.pickupRemote, 3);
-    say(ctx, LABELS.detonate, rx + 30.5, 27.5, 11, '#0c2a22', 'center', 800, 0);
-  } else {
-    box(ctx, rx + 24, 24, 12, 2.5, '#2a3a43', 1);
+    const rx = px + slots.speed + gap;
+    loadoutSlot(ctx, rx, slots.remote, noticeFlare(game, 'remote'), P.pickupRemote);
+    remoteGlyph(ctx, rx + 12, gy + 1, true, game.time);
+    box(ctx, rx + 23, gy - 7, 15, 15, '#1d5a48', 3);
+    box(ctx, rx + 23, gy - 8, 15, 14, P.pickupRemote, 3);
+    say(ctx, LABELS.detonate, rx + 30.5, gy + 3.5, 11, '#0c2a22', 'center', 800, 0);
   }
 }
 
@@ -706,6 +879,97 @@ export function drawFooter(ctx: Ctx, game: Game, input: Input, theme: Theme) {
     game.bestTime === null ? '-' : formatTime(game.bestTime), Math.round(furnaceHeat(game) * 30), resultPanelUp(game),
   ].join('|');
   cachedLayer(ctx, 'footer', 0, y, C.size, C.hud, key, c => paintFooter(c, game, input));
+  teachCallout(ctx, game, input);
+  ctx.restore();
+  ctx.letterSpacing = '0px';
+}
+
+/** The Stoker's sprite (pilot flame included) reaches this far above its center. */
+const PLAYER_HEAD = 61;
+const CALLOUT_H = 30, CALLOUT_TAIL = 8;
+
+/**
+ * Opening teach: a speech bubble with the controls' keycaps that points at the Stoker in stage 1
+ * (no camera there, so arena coords + the HUD offset are screen coords). It shares the footer's teach
+ * window and bows out once a bomb has gone down since the hint started; it sits above the Stoker (or
+ * below near the top wall) and never covers it.
+ */
+function teachCallout(ctx: Ctx, game: Game, input: Input) {
+  if (game.stage !== 1 || game.clearAge >= 0 || game.dead) return;
+  const age = game.time - game.hintStarted;
+  const teach = clamp01((game.moved && game.placed ? 5 : 10) - age);
+  const bombed = game.placed && game.placementAge < age;
+  const alpha = teach * span(age, 0.1, 0.4) * (bombed ? 1 - span(game.placementAge, 0.25, 0.55) : 1);
+  if (alpha <= 0.01) return;
+
+  // Content: ← ↑ ↓ → MOVE · X BOMB (· C DETONATE once Remote is earned).
+  const cap = 17, capH = 16, capGap = 2;
+  const items: { w: number; draw: (x: number, y: number) => void }[] = [];
+  const word = (label: string, color: string) => {
+    const w = measure(ctx, label, 12, 800, 1);
+    items.push({ w, draw: (x, y) => say(ctx, label, x, y + 12.5, 12, color, 'left', 800, 1) });
+  };
+  const key = (glyph: string | Direction, action: 'left' | 'up' | 'down' | 'right' | 'bomb' | 'detonate', w = cap) =>
+    items.push({ w, draw: (x, y) => keycap(ctx, x, y + 0.5, w, capH, input.down(action), glyph, 11) });
+  const space = (w: number) => items.push({ w, draw: () => undefined });
+  const dot = () => items.push({ w: 14, draw: (x, y) => disc(ctx, x + 7, y + 8.5, 1.6, '#5fd4c8') });
+  for (const [i, d] of (['left', 'up', 'down', 'right'] as const).entries()) { if (i) space(capGap); key(d, d); }
+  space(6); word('MOVE', '#e3eeea');
+  dot();
+  key(LABELS.bomb, 'bomb', 19); space(6); word('BOMB', '#e3eeea');
+  if (game.remote) { dot(); key(LABELS.detonate, 'detonate', 19); space(6); word('DETONATE', P.pickupRemote); }
+  const padX = 9;
+  const w = items.reduce((t, it) => t + it.w, 0) + padX * 2;
+  const h = CALLOUT_H;
+
+  const px = game.player.x, py = ARENA_TOP + game.player.y;
+  const above = py - PLAYER_HEAD - CALLOUT_TAIL - h >= ARENA_TOP + C.tile;
+  const by = above ? py - PLAYER_HEAD - CALLOUT_TAIL - h : py + 30 + CALLOUT_TAIL;
+  const bx = Math.max(C.tile + 4, Math.min(ARENA_W - C.tile - 4 - w, px - w / 2));
+  const tx = Math.max(bx + 14, Math.min(bx + w - 14, px));
+  const accent = STAGE_ACCENT[1];
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, ARENA_TOP, ARENA_W, ARENA_H);
+  ctx.clip();
+  ctx.globalAlpha = alpha;
+  const outline = () => {
+    ctx.beginPath();
+    ctx.roundRect(bx, by, w, h, 7);
+    if (above) { ctx.moveTo(tx - 7, by + h); ctx.lineTo(tx, by + h + CALLOUT_TAIL); ctx.lineTo(tx + 7, by + h); }
+    else { ctx.moveTo(tx - 7, by); ctx.lineTo(tx, by - CALLOUT_TAIL); ctx.lineTo(tx + 7, by); }
+  };
+  // Drop shadow, soft accent halo, body, then the accent rim drawn over the tail seam.
+  ctx.save();
+  ctx.translate(0, 3);
+  outline();
+  ctx.fillStyle = '#00000066';
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = `${accent}88`;
+  ctx.shadowBlur = 12;
+  outline();
+  ctx.fillStyle = '#0b141bf2';
+  ctx.fill();
+  ctx.restore();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(bx + 0.75, by + 0.75, w - 1.5, h - 1.5, 6.25);
+  ctx.stroke();
+  // Re-fill the tail over the rim so it reads as one shape, then outline the tail's two edges.
+  const tipY = above ? by + h + CALLOUT_TAIL : by - CALLOUT_TAIL, baseY = above ? by + h - 1.5 : by + 1.5;
+  poly(ctx, [tx - 7, baseY, tx, tipY, tx + 7, baseY], '#0b141b');
+  ctx.beginPath();
+  ctx.moveTo(tx - 7.5, baseY + (above ? 0.75 : -0.75)); ctx.lineTo(tx, tipY); ctx.lineTo(tx + 7.5, baseY + (above ? 0.75 : -0.75));
+  ctx.stroke();
+  box(ctx, bx + 8, by + (above ? 0 : h - 2), w - 16, 2, accent, 1);
+  let x = bx + padX;
+  const cy = by + (h - capH) / 2 - 1;
+  for (const it of items) { it.draw(x, cy); x += it.w; }
   ctx.restore();
   ctx.letterSpacing = '0px';
 }

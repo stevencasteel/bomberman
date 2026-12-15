@@ -5,28 +5,276 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a1014">
-<title>Bomberman · Boiler King</title>
+<title>Boiler King</title>
 </head>
 <body>
-<canvas id="game" aria-label="Bomberman arena. Arrow keys move. X places bombs. C detonates remote bombs. R restarts. M toggles sound. H shows controls." tabindex="0"></canvas>
-<!-- Wall plates bolted into the side gutters on wide screens: the run's route and the King's pressure. -->
+<canvas id="game" aria-label="Boiler King arena. Arrow keys move. X places bombs. C detonates remote bombs. R restarts. M toggles sound. H shows controls." tabindex="0"></canvas>
+<!--
+  Procedural icon sheet for the side cabinets: the same characters the arena and HUD draw, as vector
+  symbols. Colors that change with state are custom properties set from style.css.
+-->
+<svg class="icon-sheet" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="g-king-barrel" x1="0" y1="-62" x2="0" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e09f6c"/><stop offset="0.3" stop-color="#b46a3e"/><stop offset="0.75" stop-color="#6e3628"/><stop offset="1" stop-color="#3c1a1a"/>
+    </linearGradient>
+    <linearGradient id="g-king-fire" x1="0" y1="-10" x2="0" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0" style="stop-color: var(--fire-a, #e2401c)"/><stop offset="0.45" style="stop-color: var(--fire-b, #ff9a3a)"/><stop offset="1" style="stop-color: var(--fire-c, #ffe9a0)"/>
+    </linearGradient>
+    <symbol id="i-stoker" viewBox="-12 -17.5 24 28.5">
+      <rect x="-10" y="-7" width="20" height="17" rx="7" fill="#04080b"/>
+      <rect x="1.5" y="-11.5" width="7" height="6" rx="2" fill="#04080b"/>
+      <rect x="2.75" y="-10.25" width="4.5" height="4.5" rx="1" fill="#4a3a33"/>
+      <path class="pilot" d="M5-16.5 7.6-11 5-9.6 2.4-11Z" fill="#ffae4a"/>
+      <path class="pilot" d="M5-14 6.3-10.8 5-9.9 3.7-10.8Z" fill="#6fd2ff"/>
+      <rect x="-8.5" y="-5.5" width="17" height="14" rx="5.5" fill="#c9773a"/>
+      <path d="M-8.5 3H8.5A5.5 5.5 0 0 1 3 8.5H-3A5.5 5.5 0 0 1-8.5 3Z" fill="#8e4a24"/>
+      <rect x="-6.5" y="-4.5" width="8" height="2" rx="1" fill="#f4bf86"/>
+      <rect x="-5.5" y="7" width="11" height="2.5" rx="1.2" fill="#3d8cff"/>
+      <circle cy="1" r="5.1" fill="#04080b"/>
+      <circle cy="1" r="4.3" fill="#ffcc66"/>
+      <circle cy="1" r="3.3" fill="#0a5a73"/>
+      <circle cx="0.2" cy="1.2" r="2.6" fill="#2fd8f5"/>
+      <circle cx="-1.1" cy="-0.1" r="1" fill="#fff"/>
+    </symbol>
+    <symbol id="i-rival-a" viewBox="-13 -16 26 27">
+      <path d="M-1-7 1-14.5 8-12 5.5-7Z" fill="#04080b"/>
+      <path d="M.6-8 1.8-12.6 6.2-11 4.4-8Z" fill="#ffd38a"/>
+      <path d="M-9.3-9.3H9.3L11.6 0 7 9.3H-7L-11.6 0Z" fill="#04080b"/>
+      <path d="M-8-8H8L10 0 6 8H-6L-10 0Z" fill="#ffb547"/>
+      <path d="M-9.4 1.5H9.4L6 8H-6Z" fill="#c46f22"/>
+      <rect x="-7" y="-3.2" width="14" height="4.6" rx="1.5" fill="#1a1006"/>
+      <rect class="glow" x="-5.4" y="-1.8" width="10.8" height="1.8" rx="0.9" fill="#fff2a6"/>
+    </symbol>
+    <symbol id="i-rival-b" viewBox="-15.5 -17 31 28">
+      <path d="M5-6Q13.5-6.5 12.5-15 9.5-10 2-9Z M-5-6Q-13.5-6.5-12.5-15-9.5-10-2-9Z" fill="#5b3fa8" stroke="#04080b" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="-12" cy="-14" r="1.4" fill="#d9c4ff"/>
+      <circle cx="12" cy="-14" r="1.4" fill="#d9c4ff"/>
+      <path d="M-10.4 9.4-11.5-1.2-6.9-9.3 0-12.7 6.9-9.3 11.5-1.2 10.4 9.4Z" fill="#04080b"/>
+      <path d="M-9 8-10-1-6-8 0-11 6-8 10-1 9 8Z" fill="#ad7bff"/>
+      <path d="M3-9 6-8 10-1 9 8 5 8Z" fill="#6b45c8"/>
+      <circle cy="1.5" r="5.6" fill="#120a20"/>
+      <path class="glow" d="M-4.6 0-1.2 1.4-1.6 2.4-4.6 1.2Z M4.6 0 1.2 1.4 1.6 2.4 4.6 1.2Z" fill="#ffd6ff"/>
+    </symbol>
+    <symbol id="i-valve" viewBox="-10 -15 20 25">
+      <rect x="-1.5" y="-9" width="3" height="4" rx="1" fill="#04080b"/>
+      <circle cy="-10" r="3.8" fill="#04080b"/>
+      <circle cy="-10" r="2.5" fill="none" stroke="#ffcc66" stroke-width="1.4"/>
+      <path d="M-2.2-11.2 2.2-8.8 M-2.2-8.8 2.2-11.2" stroke="#ffcc66" stroke-width="1.1"/>
+      <path d="M-8.5-0.5A8 6 0 0 1 0-6.5 8 6 0 0 1 8.5-0.5V2.5A6 6 0 0 1 2.5 8.5H-2.5A6 6 0 0 1-8.5 2.5Z" fill="#04080b"/>
+      <path d="M-7.2 0.5A7 5.7 0 0 1 0-5.2 7 5.7 0 0 1 7.2 0.5V2.2A5 5 0 0 1 2.2 7.2H-2.2A5 5 0 0 1-7.2 2.2Z" fill="#ff5470"/>
+      <path d="M-7.2 3H7.2V2.2A5 5 0 0 1 2.2 7.2H-2.2A5 5 0 0 1-7.2 2.2Z" fill="#b02643"/>
+      <circle cy="-0.5" r="3.6" fill="#04080b"/>
+      <circle cy="-0.5" r="2.9" fill="#fff4cf"/>
+      <circle cx="0.5" cy="-0.2" r="1.5" fill="#1a0a10"/>
+      <path d="M-4.5-5H4.5L3.5-3.2H-3.5Z" fill="#b02643"/>
+      <path d="M-2.5 3.6-1.2 5.6 0 3.6 1.2 5.6 2.5 3.6Z" fill="#ffeccc"/>
+    </symbol>
+    <symbol id="i-piston" viewBox="-10 -16.5 20 26">
+      <path d="M-3.6-5-7.2-12.6 M3.6-5 7.2-12.6" stroke="#04080b" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M-3.8-6.2-6.6-12 M3.8-6.2 6.6-12" stroke="#8d98a2" stroke-width="1.4" stroke-linecap="round"/>
+      <ellipse cx="-7.3" cy="-13" rx="2.6" ry="1.6" fill="#6b7480" stroke="#04080b" stroke-width="1"/>
+      <ellipse cx="7.3" cy="-13" rx="2.6" ry="1.6" fill="#6b7480" stroke="#04080b" stroke-width="1"/>
+      <rect x="-7.2" y="-8.4" width="14.4" height="17.6" rx="6.4" fill="#04080b"/>
+      <rect x="-6" y="-7.2" width="12" height="15.2" rx="5.4" fill="#9be34a"/>
+      <rect x="-6" y="3" width="12" height="1.6" fill="#3f7a1c"/>
+      <rect x="-6" y="5.6" width="12" height="1.6" fill="#3f7a1c"/>
+      <rect x="-4" y="-6.2" width="3" height="1.4" rx="0.7" fill="#fff" fill-opacity="0.45"/>
+      <circle cy="-1.6" r="3.4" fill="#04080b"/>
+      <circle cy="-1.6" r="2.7" fill="#fff4cf"/>
+      <circle cx="0.5" cy="-1.3" r="1.4" fill="#10180a"/>
+      <path d="M-1.8 1.6 1.8 1.6 1.2 2.9-1.2 2.9Z" fill="#1c2a0d"/>
+    </symbol>
+    <symbol id="i-king" viewBox="-84 -112 168 146">
+      <!-- Smoke stacks. -->
+      <rect x="-45" y="-90" width="13" height="44" rx="2" fill="#4b5560" stroke="#04080b" stroke-width="2.5"/>
+      <rect x="-48" y="-95" width="19" height="7" rx="2" fill="#7d8a95" stroke="#04080b" stroke-width="2"/>
+      <rect x="31" y="-100" width="14" height="54" rx="2" fill="#4b5560" stroke="#04080b" stroke-width="2.5"/>
+      <rect x="28" y="-105" width="20" height="7" rx="2" fill="#7d8a95" stroke="#04080b" stroke-width="2"/>
+      <rect x="-43" y="-88" width="3" height="38" rx="1.5" fill="#7d8a95"/>
+      <rect x="33" y="-98" width="3" height="48" rx="1.5" fill="#7d8a95"/>
+      <!-- Shoulder spikes. -->
+      <g fill="#2c3036" stroke="#04080b" stroke-width="2" stroke-linejoin="round">
+        <path d="M-52-42-64-57-61-36Z M-61-33-76-38-62-24Z M52-42 64-57 61-36Z M61-33 76-38 62-24Z"/>
+      </g>
+      <path d="M-54-43-62-53-59-39Z M54-43 62-53 59-39Z" fill="#7d8a95"/>
+      <!-- Arms. -->
+      <g stroke="#04080b" stroke-width="2.5">
+        <rect x="-56.5" y="-26" width="13" height="28" rx="3" fill="#4b5560"/>
+        <rect x="43.5" y="-26" width="13" height="28" rx="3" fill="#4b5560"/>
+        <rect x="-63" y="-2" width="26" height="19" rx="7" fill="#6e3628"/>
+        <rect x="37" y="-2" width="26" height="19" rx="7" fill="#6e3628"/>
+      </g>
+      <rect x="-52.5" y="-24" width="5" height="24" rx="2" fill="#b9c6cf"/>
+      <rect x="47.5" y="-24" width="5" height="24" rx="2" fill="#b9c6cf"/>
+      <!-- Boiler barrel. -->
+      <rect x="-44" y="-62" width="88" height="92" rx="26" fill="url(#g-king-barrel)" stroke="#04080b" stroke-width="2.5"/>
+      <rect x="-39" y="-48" width="6" height="66" rx="3" fill="#ffe2be" fill-opacity="0.3"/>
+      <g fill="#6e3628"><circle cx="-27" cy="-51" r="1.5"/><circle cx="-18" cy="-51" r="1.5"/><circle cx="-9" cy="-51" r="1.5"/><circle cy="-51" r="1.5"/><circle cx="9" cy="-51" r="1.5"/><circle cx="18" cy="-51" r="1.5"/><circle cx="27" cy="-51" r="1.5"/></g>
+      <rect x="-44" y="20" width="88" height="7" rx="2" fill="#4b5560" stroke="#04080b" stroke-width="1.6"/>
+      <!-- Brow plate and eyes. -->
+      <path d="M-32-47H-7L0-54 7-47H32V-27L7-20H-7L-32-27Z" fill="#22262d" stroke="#04080b" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M-28-42-8-34V-26L-28-32Z M28-42 8-34V-26L28-32Z" fill="#0b0809"/>
+      <path d="M-27-41-9-33.5V-27L-27-32.5Z M27-41 9-33.5V-27L27-32.5Z" style="fill: var(--eye, #ffd98a)"/>
+      <path d="M-23-37.5-11-32V-29.5L-23-33.5Z M23-37.5 11-32V-29.5L23-33.5Z" fill="#fff8e2" class="king-eye-core"/>
+      <!-- Furnace mouth: fire behind the grate, copper fangs. -->
+      <rect x="-31" y="-13" width="62" height="31" rx="11" fill="#170e10" stroke="#04080b" stroke-width="2.2"/>
+      <rect class="king-fire" x="-28" y="-10" width="56" height="26" rx="9" fill="url(#g-king-fire)"/>
+      <g fill="#2a1a1a"><rect x="-23" y="-12" width="3.4" height="30" rx="1.2"/><rect x="-14" y="-12" width="3.4" height="30" rx="1.2"/><rect x="-5" y="-12" width="3.4" height="30" rx="1.2"/><rect x="4" y="-12" width="3.4" height="30" rx="1.2"/><rect x="13" y="-12" width="3.4" height="30" rx="1.2"/><rect x="22" y="-12" width="3.4" height="30" rx="1.2"/></g>
+      <g fill="#e09f6c" stroke="#04080b" stroke-width="1.2" stroke-linejoin="round">
+        <path d="M-28-13-22.4-2-16.8-13Z M-16.8-13-11.2-2-5.6-13Z M-5.6-13 0-2 5.6-13Z M5.6-13 11.2-2 16.8-13Z M16.8-13 22.4-2 28-13Z"/>
+        <path d="M-22 18-17 11-12 18Z M-11 18-6 11-1 18Z M0 18 5 11 10 18Z M11 18 16 11 21 18Z"/>
+      </g>
+      <!-- Shoulders: pressure gauge and riveted valve pauldron. -->
+      <circle cx="-50" cy="-30" r="15.5" fill="#4b5560" stroke="#04080b" stroke-width="2.5"/>
+      <circle cx="-50" cy="-30" r="12" fill="#f4ead7"/>
+      <path d="M-41.3-32.2A9 9 0 0 1-43.7-23.6" fill="none" stroke="#d4483a" stroke-width="3"/>
+      <path d="M-50-30-42-36" style="transform-origin: -50px -30px; transform: rotate(var(--needle-k, 0deg))" stroke="#c4322a" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="-50" cy="-30" r="2.2" fill="#22262d"/>
+      <circle cx="50" cy="-30" r="15.5" fill="#b46a3e" stroke="#04080b" stroke-width="2.5"/>
+      <path d="M34.8-27A15.5 15.5 0 0 0 65.2-27Z" fill="#6e3628"/>
+      <g fill="#e09f6c"><circle cx="61.5" cy="-30" r="1.4"/><circle cx="55.75" cy="-20" r="1.4"/><circle cx="44.25" cy="-20" r="1.4"/><circle cx="38.5" cy="-30" r="1.4"/><circle cx="44.25" cy="-40" r="1.4"/><circle cx="55.75" cy="-40" r="1.4"/></g>
+      <!-- Crown. -->
+      <g class="king-crown" transform="translate(0 -62)">
+        <path d="M-30 4-34-18-21-8-10-26 0-12 10-26 21-8 34-18 30 4Z" fill="#f2b84b" stroke="#04080b" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M-30 4-34-18-28-6-10-26-12-6Z" fill="#ffe08a"/>
+        <rect x="-32" y="-4" width="64" height="10" rx="3" fill="#ffe08a" stroke="#04080b" stroke-width="2"/>
+        <rect x="-31" y="1.5" width="62" height="3.5" rx="1.5" fill="#a86a1e"/>
+        <g fill="#ffe08a" stroke="#04080b" stroke-width="1.4"><circle cx="-34" cy="-18" r="2.8"/><circle cx="-10" cy="-26" r="2.8"/><circle cx="10" cy="-26" r="2.8"/><circle cx="34" cy="-18" r="2.8"/></g>
+        <circle cy="1" r="4.6" fill="#e0283a" stroke="#04080b" stroke-width="1.6"/>
+        <circle cx="-1.3" cy="-0.4" r="1.4" fill="#ffd0c4"/>
+        <circle cx="-18" cy="1" r="2.6" fill="#45d8c8" stroke="#04080b" stroke-width="1.2"/>
+        <circle cx="18" cy="1" r="2.6" fill="#45d8c8" stroke="#04080b" stroke-width="1.2"/>
+      </g>
+    </symbol>
+    <symbol id="i-bomb" viewBox="-9.5 -13 20.5 23">
+      <circle cx="-0.5" cy="1.5" r="7.3" fill="#04080b"/>
+      <circle cx="-0.5" cy="1.5" r="6" fill="#24394a"/>
+      <rect x="-6.5" y="0.2" width="12" height="2.6" rx="0.5" fill="#27b8b8"/>
+      <circle cx="-3" cy="-1.3" r="1.6" fill="#d7eef2"/>
+      <rect x="1.5" y="-7" width="4" height="3.5" rx="1" fill="#04080b"/>
+      <path d="M3.5-6.5Q5.5-10 7.5-9.5" fill="none" stroke="#ffbc69" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M7.8-12.4 8.5-10.5 10.4-9.8 8.5-9.1 7.8-7.2 7.1-9.1 5.2-9.8 7.1-10.5Z" fill="#fff3b0"/>
+    </symbol>
+    <symbol id="i-flame" viewBox="-11 -12.5 22 25">
+      <path d="M0-11.25Q10-1.25 6.9 5.6 0 11.9-6.9 5.6-10-1.25 0-11.25Z" fill="#04080b"/>
+      <path d="M0-9Q8-1 5.5 4.5 0 9.5-5.5 4.5-8-1 0-9Z" fill="#ff7a32"/>
+      <path d="M0-3.4Q5 1.6 3.4 5 0 8.1-3.4 5-5 1.6 0-3.4Z" fill="#ffc04a"/>
+      <path d="M0 .7Q2.6 3.3 1.8 5 0 6.6-1.8 5-2.6 3.3 0 .7Z" fill="#fff4c4"/>
+    </symbol>
+    <symbol id="i-speed" viewBox="-10 -9 20 18">
+      <path d="M-9.5-6-3.5 0-9.5 6 M-3-6 3 0-3 6" fill="none" stroke="#04080b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M-9.5-6-3.5 0-9.5 6 M-3-6 3 0-3 6" fill="none" stroke="#f2ef7a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-remote" viewBox="-8 -13 16 22">
+      <path d="M3-3 5-9" stroke="#04080b" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M3-3 5-9" stroke="#cfe7dc" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="5" cy="-9.5" r="2" fill="#ff6a4a"/>
+      <rect x="-6.5" y="-4.5" width="13" height="12" rx="3" fill="#04080b"/>
+      <rect x="-5.3" y="-3.3" width="10.6" height="9.6" rx="2.2" fill="#9ef0c4"/>
+      <circle cy="1.5" r="2.6" fill="#e8553c"/>
+    </symbol>
+  </defs>
+</svg>
+<!--
+  Side cabinets bolted into the wall on wide screens. Left: the Stoker's run (route, lives, clock,
+  loadout). Right: the boiler's side (pressure gauge, the opposition and the goal). hud.ts writes the
+  live values as data attributes on <body> and on [data-bind] elements, only when they change.
+-->
 <aside class="gutter gutter-left" aria-hidden="true">
-  <div class="plate">
-    <span class="plate-kicker">The Stoker vs</span>
-    <span class="plate-title">Boiler<br>King</span>
-    <span class="plate-rule"></span>
-    <ol class="route">
-      <li class="stop" data-stop="1"><i class="lamp"></i><span class="stop-no">Stage 01</span><span class="stop-name">Boilerworks</span></li>
-      <li class="stop" data-stop="2"><i class="lamp"></i><span class="stop-no">Stage 02</span><span class="stop-name">The Furnace</span></li>
-    </ol>
+  <div class="cab">
+    <header class="cab-name">
+      <span class="kicker">The Stoker vs</span>
+      <span class="title">Boiler<br>King</span>
+    </header>
+    <section class="sec">
+      <h2 class="sec-h"><span>Route</span></h2>
+      <ol class="route">
+        <li class="stop" data-stop="1"><i class="lamp"></i><span class="stop-no">Stage 01</span><span class="stop-name">Boilerworks</span></li>
+        <li class="stop" data-stop="2"><i class="lamp"></i><span class="stop-no">Stage 02</span><span class="stop-name">The Furnace</span></li>
+      </ol>
+    </section>
+    <section class="sec">
+      <h2 class="sec-h"><span>Lives</span><b class="sec-count" data-bind="lives"></b></h2>
+      <div class="lives well">
+        <svg class="life" data-life="1"><use href="#i-stoker"/></svg>
+        <svg class="life" data-life="2"><use href="#i-stoker"/></svg>
+        <svg class="life" data-life="3"><use href="#i-stoker"/></svg>
+      </div>
+    </section>
+    <section class="sec">
+      <h2 class="sec-h"><span>Run</span></h2>
+      <div class="readout well"><span class="rd-label">Time</span><b class="rd-value" data-bind="time"></b></div>
+      <div class="readout well best"><span class="rd-label">Best</span><b class="rd-value" data-bind="best"></b></div>
+    </section>
+    <section class="sec">
+      <h2 class="sec-h"><span>Loadout</span></h2>
+      <ul class="kit">
+        <li class="kit-row" data-kit="bomb"><svg><use href="#i-bomb"/></svg><span>Bombs</span><b data-bind="bombs"></b></li>
+        <li class="kit-row" data-kit="fire"><svg><use href="#i-flame"/></svg><span>Flame</span><b data-bind="fire"></b></li>
+        <li class="kit-row" data-kit="speed"><svg><use href="#i-speed"/></svg><span>Speed</span><i class="bars"><i></i><i></i><i></i><i></i></i></li>
+        <li class="kit-row" data-kit="remote"><svg><use href="#i-remote"/></svg><span>Remote</span><b class="remote-state"></b></li>
+      </ul>
+    </section>
+    <div class="vent" aria-hidden="true"></div>
   </div>
 </aside>
 <aside class="gutter gutter-right" aria-hidden="true">
-  <div class="plate">
-    <span class="plate-kicker">Boiler pressure</span>
-    <div class="gauge"><i class="needle"></i></div>
-    <span class="gauge-read"></span>
-    <ul class="pips"><li></li><li></li><li></li></ul>
+  <div class="cab">
+    <section class="sec pressure">
+      <h2 class="sec-h"><span>Boiler pressure</span></h2>
+      <div class="gauge"><i class="needle"></i></div>
+      <span class="gauge-read"></span>
+      <ul class="pips"><li></li><li></li><li></li></ul>
+    </section>
+    <section class="sec foes foes-floor">
+      <h2 class="sec-h"><span>Enemies</span><b class="sec-count" data-bind="left"></b></h2>
+      <div class="foe well" data-bind="rival1">
+        <div class="portrait"><svg><use href="#i-rival-a"/></svg></div>
+        <div class="foe-info"><span class="foe-name">Rival A</span><span class="foe-state"></span><span class="hp"><i></i><i></i><i></i></span><span class="foe-kit"><svg><use href="#i-bomb"/></svg><b data-bind="rival1-bombs"></b><svg><use href="#i-flame"/></svg><b data-bind="rival1-fire"></b></span></div>
+      </div>
+      <div class="foe well" data-bind="rival2">
+        <div class="portrait"><svg><use href="#i-rival-b"/></svg></div>
+        <div class="foe-info"><span class="foe-name">Rival B</span><span class="foe-state"></span><span class="hp"><i></i><i></i><i></i></span><span class="foe-kit"><svg><use href="#i-bomb"/></svg><b data-bind="rival2-bombs"></b><svg><use href="#i-flame"/></svg><b data-bind="rival2-fire"></b></span></div>
+      </div>
+      <div class="imps well">
+        <div class="imps-head"><span>Imps</span><b data-bind="imps"></b></div>
+        <span class="imp-kind valve">Valve-imps</span>
+        <div class="imp-row">
+          <i class="imp" data-imp="1"><svg><use href="#i-valve"/></svg></i>
+          <i class="imp" data-imp="3"><svg><use href="#i-valve"/></svg></i>
+          <i class="imp" data-imp="5"><svg><use href="#i-valve"/></svg></i>
+        </div>
+        <span class="imp-kind piston">Piston-imps</span>
+        <div class="imp-row">
+          <i class="imp" data-imp="0"><svg><use href="#i-piston"/></svg></i>
+          <i class="imp" data-imp="2"><svg><use href="#i-piston"/></svg></i>
+          <i class="imp" data-imp="4"><svg><use href="#i-piston"/></svg></i>
+        </div>
+      </div>
+    </section>
+    <section class="sec foes foes-boss">
+      <h2 class="sec-h"><span>Boss</span><b class="sec-count" data-bind="phase"></b></h2>
+      <div class="king well">
+        <div class="king-portrait"><svg><use href="#i-king"/></svg></div>
+        <span class="foe-name">Boiler King</span>
+        <span class="king-bar"><i class="king-fill"></i></span>
+        <span class="king-hp"><span>Plating</span><b data-bind="bosshp"></b></span>
+      </div>
+      <ul class="moves well">
+        <li class="move" data-move="forge"><span>Forge drop</span></li>
+        <li class="move" data-move="kick"><span>Boiler kick</span></li>
+        <li class="move" data-move="charge"><span>Pressure charge</span></li>
+      </ul>
+    </section>
+    <section class="sec goal">
+      <h2 class="sec-h"><span>Goal</span></h2>
+      <div class="goal-card well">
+        <b class="goal-text" data-bind="goal"></b>
+        <span class="goal-bar"><i></i></span>
+      </div>
+    </section>
+    <div class="vent" aria-hidden="true"></div>
   </div>
 </aside>
 <script type="module" src="/src/main.ts"></script>
