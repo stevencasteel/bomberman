@@ -220,8 +220,10 @@ function blit(ctx: Ctx, spr: Sprite, x: number, y: number) {
 // Pickups
 // ---------------------------------------------------------------------------------------------
 
+/** Bomb Up wears steel-white (never the Stoker's cyan): pale rim, dark bomb, ember spark. */
+const PICKUP_STEEL = '#e8eef5';
 export const PICKUP_COLORS: Record<Pickup['kind'], string> = {
-  bomb: P.pickupBomb, fire: P.pickupFire, speed: P.pickupSpeed, heart: P.pickupHeart, remote: P.pickupRemote,
+  bomb: PICKUP_STEEL, fire: P.pickupFire, speed: P.pickupSpeed, heart: P.pickupHeart, remote: P.pickupRemote,
 };
 
 export function drawPickup(ctx: Ctx, game: Game, pickup: Pickup) {
@@ -276,20 +278,33 @@ export function drawPickupIcon(ctx: Ctx, kind: Pickup['kind'], px: number, py: n
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (kind === 'bomb') {
+    // Dark iron bomb with a steel-white rim and sheen, its fuse lit by an ember spark.
     ctx.beginPath();
     ctx.moveTo(4, -6);
     ctx.quadraticCurveTo(7, -11, 10, -11);
     strokeInk(ctx, P.fuseCord, 2, 1.3);
     rr(ctx, 1, -9, 6, 5, 1.5);
-    inked(ctx, '#8aa0a8', 1.3);
+    inked(ctx, '#9fb0ba', 1.3);
     circ(ctx, -1, 2, 8.5);
-    inked(ctx, color, 1.4);
+    inked(ctx, '#26313b', 1.4);
     circ(ctx, -1, 2, 8.5);
     ctx.save(); ctx.clip();
-    rr(ctx, -10, 4, 20, 3, 0); flat(ctx, 'rgba(10,13,18,0.35)');
+    ell(ctx, -2, -2.5, 7, 4.4); flat(ctx, 'rgba(214,228,238,0.32)');
+    rr(ctx, -10, 5, 20, 2.6, 0); flat(ctx, 'rgba(232,238,245,0.22)');
     ctx.restore();
-    ell(ctx, -4, -1.5, 2.6, 1.8, -0.6); flat(ctx, '#ffffffcc');
-    circ(ctx, 10.5, -11.5, 2.4); flat(ctx, P.spark);
+    circ(ctx, -1, 2, 7.4);
+    if (!tintColor) { ctx.strokeStyle = PICKUP_STEEL; ctx.lineWidth = 1.3; ctx.stroke(); }
+    ell(ctx, -4.2, -1.8, 2.6, 1.7, -0.6); flat(ctx, '#ffffff');
+    // Ember spark at the fuse tip.
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 4 + 0.4;
+      ctx.moveTo(10.5 - Math.cos(a) * 5, -11.5 - Math.sin(a) * 5);
+      ctx.lineTo(10.5 + Math.cos(a) * 5, -11.5 + Math.sin(a) * 5);
+    }
+    if (!tintColor) { ctx.strokeStyle = '#ff9a3a'; ctx.lineWidth = 1.3; ctx.stroke(); }
+    circ(ctx, 10.5, -11.5, 3); flat(ctx, '#ff8a2a');
+    circ(ctx, 10.5, -11.5, 1.6); flat(ctx, '#fff3c0');
   } else if (kind === 'fire') {
     ctx.beginPath();
     ctx.moveTo(0, -12.5);
@@ -415,8 +430,8 @@ function drawBombShell(ctx: Ctx, bx: number, by: number, R: number, owner: strin
 /** Shell + owner band + rim light, centered at (bx, by). `heat` 0..1 turns the shell red-hot. */
 function drawBombShellRaw(ctx: Ctx, bx: number, by: number, R: number, owner: string, heat: number) {
   const g = ctx.createRadialGradient(bx - R * 0.35, by - R * 0.4, 1, bx, by, R);
-  g.addColorStop(0, mix('#6f899a', '#ffd08a', heat));
-  g.addColorStop(0.5, mix('#30434f', '#e0452e', heat));
+  g.addColorStop(0, mix('#7f99aa', '#ffd08a', heat));
+  g.addColorStop(0.5, mix('#364b58', '#e0452e', heat));
   g.addColorStop(1, mix('#151f27', '#6e1410', heat));
   circ(ctx, bx, by, R);
   inked(ctx, g, 2);
@@ -439,21 +454,33 @@ function drawBombShellRaw(ctx: Ctx, bx: number, by: number, R: number, owner: st
   ctx.strokeStyle = 'rgba(255,255,255,0.45)';
   ctx.lineWidth = 1.2;
   ctx.stroke();
+  // Brushed-steel top: a broad pale sheen across the upper dome so the shell's shape reads even
+  // where the floor is as dark as the iron.
+  const sheen = ctx.createLinearGradient(bx, by - R, bx, by - R * 0.15);
+  sheen.addColorStop(0, heat > 0.5 ? 'rgba(255,236,200,0.7)' : 'rgba(226,238,246,0.72)');
+  sheen.addColorStop(1, 'rgba(226,238,246,0)');
+  ell(ctx, bx - R * 0.08, by - R * 0.5, R * 0.8, R * 0.46);
+  ctx.fillStyle = sheen;
+  ctx.fill();
   ctx.restore();
-  // Rim light so the shell reads on dark floors.
+  // Pale rim all round, just inside the ink, brightest along the lit upper edge.
   ctx.lineCap = 'round';
-  ctx.strokeStyle = heat > 0.5 ? '#ffe7b8' : '#cfe6f2';
-  ctx.lineWidth = 1.8;
+  circ(ctx, bx, by, R - 1.1);
+  ctx.strokeStyle = heat > 0.5 ? 'rgba(255,214,170,0.8)' : 'rgba(196,214,226,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = heat > 0.5 ? '#ffe7b8' : '#e8f3fa';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(bx, by, R - 1.6, Math.PI * 0.98, Math.PI * 1.62);
+  ctx.arc(bx, by, R - 1.6, Math.PI * 0.95, Math.PI * 1.75);
   ctx.stroke();
   ctx.strokeStyle = `rgba(${rgb(owner)},0.9)`;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(bx, by, R - 1.6, Math.PI * 0.08, Math.PI * 0.55);
   ctx.stroke();
-  ell(ctx, bx - R * 0.38, by - R * 0.42, R * 0.2, R * 0.12, -0.7);
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ell(ctx, bx - R * 0.38, by - R * 0.44, R * 0.24, R * 0.14, -0.7);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.fill();
 }
 
@@ -550,9 +577,11 @@ const MINION_SOOT = ['#2a0a22', '#0f1f08'] as const;
 const MINION_FEET = ['#2a1026', '#16240d'] as const;
 /** Per-variant eye height (body-local, origin at the body's bottom center) and cached sprite box. */
 const MINION_LAYOUT = [
-  { eyeY: -12, eyeR: 7, box: [-24, -36, 48, 40] },
-  { eyeY: -21, eyeR: 6.4, box: [-24, -52, 48, 56] },
+  { eyeY: -14, eyeR: 7.4, box: [-24, -36, 48, 40] },
+  { eyeY: -19, eyeR: 6.2, box: [-20, -48, 40, 54] },
 ] as const;
+/** Piston-imp spring: rest length under the canister and how far a hop stretches it. */
+const SPRING = { rest: 7, stretch: 8 } as const;
 
 function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
   const v = m.id % 2;
@@ -597,15 +626,22 @@ function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
   const sq = 1 + (1 - hop) * (v === 0 ? 0.12 : 0.08);
   const step = Math.sin(game.time * 18 + m.id) * 2;
   const scale = deviceScale(ctx, 1.1);
-  oval(ctx, mx, my + 12, (v === 0 ? 16 : 12.5) - hop * 3, 4.5, P.shadow);
-  // Feet stay planted while the body hops.
-  const feet = sprite(`minion-foot-${v}`, scale, -5, -4, 10, 8, c => { rr(c, -4, -3, 8, 6, [2, 2, 3, 3]); inked(c, MINION_FEET[v], 1.6); });
-  const fw = v === 0 ? 7 : 5;
-  blit(ctx, feet, mx - fw, my + 10 + step * 0.4);
-  blit(ctx, feet, mx + fw, my + 10 - step * 0.4);
+  oval(ctx, mx, my + 12, (v === 0 ? 16 : 11) - hop * 3, 4.5, P.shadow);
+  let baseY = my + 10 + bob * 0.6;
+  if (v === 0) {
+    // Stubby feet stay planted while the blob hops.
+    const feet = sprite('minion-foot-0', scale, -5, -4, 10, 8, c => { rr(c, -4, -3, 8, 6, [2, 2, 3, 3]); inked(c, MINION_FEET[0], 1.6); });
+    blit(ctx, feet, mx - 7, my + 10 + step * 0.4);
+    blit(ctx, feet, mx + 7, my + 10 - step * 0.4);
+  } else {
+    // The canister bounces on one coiled spring over a round foot pad.
+    const len = SPRING.rest + hop * SPRING.stretch;
+    baseY = my + 9 - len;
+    drawImpSpring(ctx, mx, my + 10, len);
+  }
   // Body (cached), squashed around its base.
   ctx.save();
-  ctx.translate(mx, my + 10 + bob * 0.6);
+  ctx.translate(mx, baseY);
   ctx.scale(sq, 1 / Math.sqrt(sq));
   const [bx0, by0, bw, bh] = L.box;
   blit(ctx, sprite(`minion-${v}`, scale, bx0, by0, bw, bh, c => (v === 0 ? drawValveImpBody : drawPistonImpBody)(c, body, dark)), 0, 0);
@@ -620,18 +656,18 @@ function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
   ctx.fill();
   if (v === 0) {
     // Spinning valve-wheel crest.
-    ctx.translate(0, -29);
+    ctx.translate(0, -33);
     ctx.rotate(game.time * 4 + m.id);
     blit(ctx, sprite('valve-wheel', scale, -8, -8, 16, 16, c => drawValveWheel(c, 0, 0, 5.4)), 0, 0);
   } else {
     // Exhaust puffs from both pipes.
     const alpha = ctx.globalAlpha;
-    for (const [px, side] of [[-14.5, -1], [14.5, 1]] as const) {
+    for (const [px, side] of [[-6.5, -1], [6.5, 1]] as const) {
       for (let k = 0; k < 2; k++) {
         const u = (game.time * 1.6 + k * 0.5 + m.id * 0.31 + (side > 0 ? 0.25 : 0)) % 1;
         const r = 2.5 + u * 5;
         ctx.globalAlpha = alpha * (1 - u) * 0.75;
-        ctx.drawImage(puffSprite('#5e5257'), px + side * u * 5 - r * 1.4, -45 - u * 12 - r * 1.4, r * 2.8, r * 2.8);
+        ctx.drawImage(puffSprite('#5e5257'), px + side * u * 4 - r * 1.4, -46 - u * 12 - r * 1.4, r * 2.8, r * 2.8);
       }
     }
     ctx.globalAlpha = alpha;
@@ -639,71 +675,100 @@ function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
   ctx.restore();
 }
 
-/** Squat valve-imp (origin at the body's bottom center): wide body, cheek knobs, stubby horns. */
+/** Squat round valve-imp blob (origin at the body's bottom center): stubby horns, wide fanged grin. */
 function drawValveImpBody(c: Ctx, body: string, dark: string) {
-  pts(c, [-11, -19, -17, -27, -7, -22]); inked(c, '#f3d2a2', 1.4);
-  pts(c, [11, -19, 17, -27, 7, -22]); inked(c, '#f3d2a2', 1.4);
-  circ(c, -17, -7, 4.2); inked(c, dark, 1.6);
-  circ(c, 17, -7, 4.2); inked(c, dark, 1.6);
-  rr(c, -1.8, -29, 3.6, 8, 1); inked(c, '#3b4148', 1.3);
-  rr(c, -17, -22, 34, 22, [13, 13, 9, 9]);
+  pts(c, [-8, -22, -14, -31, -3, -25]); inked(c, '#f3d2a2', 1.4);
+  pts(c, [8, -22, 14, -31, 3, -25]); inked(c, '#f3d2a2', 1.4);
+  rr(c, -1.8, -33, 3.6, 8, 1); inked(c, '#3b4148', 1.3);
+  ell(c, 0, -12.5, 18.5, 13.5);
   inked(c, body, 2);
-  // Thin white highlight edge along the lit top-left rim (the body minus a copy nudged off the light).
   c.save();
-  rr(c, -17, -22, 34, 22, [13, 13, 9, 9]);
+  ell(c, 0, -12.5, 18.5, 13.5);
   c.clip();
+  // Thin white highlight edge along the lit top-left rim (the body minus a copy nudged off the light),
+  // a soot-dark belly underneath.
   flat(c, '#ffffff');
-  rr(c, -15, -20, 34, 22, [13, 13, 9, 9]);
+  ell(c, 2, -11, 18.5, 13.5);
   flat(c, body);
-  c.restore();
-  rr(c, -15, -6, 30, 5.5, [2, 2, 8, 8]);
+  ell(c, 0, 1, 20, 6);
   flat(c, dark);
-  rr(c, -11, -19, 8, 3, 1.5);
-  flat(c, 'rgba(255,255,255,0.45)');
+  c.restore();
+  ell(c, -9, -20, 4.5, 2.2, -0.4);
+  flat(c, 'rgba(255,255,255,0.5)');
   // Wide soot grin with fangs.
-  rr(c, -9, -6.5, 18, 5, 2.5);
+  rr(c, -10, -5.5, 20, 5, 2.5);
   flat(c, MINION_SOOT[0]);
-  for (const fx of [-7, -2.5, 2.5]) { pts(c, [fx, -6.5, fx + 2, -3.4, fx + 4, -6.5]); flat(c, '#ffeccc'); }
-  circ(c, 0, -12, 7);
+  for (const fx of [-8, -3, 2]) { pts(c, [fx, -5.5, fx + 2.2, -2.2, fx + 4.4, -5.5]); flat(c, '#ffeccc'); }
+  circ(c, 0, -14, 7.4);
   inked(c, '#fff4cf', 1.6);
-  pts(c, [-9, -21, 9, -21, 7, -18, 0, -19.2, -7, -18]);
+  pts(c, [-9.5, -23.5, 9.5, -23.5, 7.5, -20.2, 0, -21.6, -7.5, -20.2]);
   inked(c, dark, 1);
 }
 
-/** Tall piston-imp (origin at the body's bottom center): narrow body, piston rings, twin exhausts. */
+/**
+ * Piston-imp canister bot (origin at the canister's bottom center, where its spring attaches): an
+ * upright cylinder with a lid, banded with steel piston rings, twin exhaust stacks straight up.
+ */
 function drawPistonImpBody(c: Ctx, body: string, dark: string) {
-  // Twin exhaust pipes angling up from the shoulders.
+  // Twin exhaust stacks out of the lid.
   for (const side of [-1, 1]) {
-    c.beginPath();
-    c.moveTo(side * 7, -26);
-    c.lineTo(side * 14.5, -43);
-    strokeInk(c, '#4a525c', 5, 1.6);
-    c.beginPath();
-    c.moveTo(side * 8.3, -29);
-    c.lineTo(side * 13.6, -41);
-    c.strokeStyle = '#8d98a2';
-    c.lineWidth = 1.2;
-    c.stroke();
-    ell(c, side * 14.6, -44, 4.2, 2.4, side * 0.4); inked(c, '#6b7480', 1.2);
-    ell(c, side * 14.6, -44, 2.4, 1.2, side * 0.4); flat(c, '#140c10');
+    rr(c, side * 6.5 - 2.6, -44, 5.2, 16, 1.5); inked(c, '#4a525c', 1.5);
+    rr(c, side * 6.5 - 1.6, -42, 1.4, 12, 0.7); flat(c, '#8d98a2');
+    ell(c, side * 6.5, -44.5, 4, 1.8); inked(c, '#6b7480', 1.2);
+    ell(c, side * 6.5, -44.5, 2.2, 0.9); flat(c, '#140c10');
   }
-  rr(c, -12.5, -33, 25, 33, [12, 12, 8, 8]);
-  inked(c, body, 2.4);
-  // Shaded flank and piston rings around the belly.
-  rr(c, 4.5, -30, 7, 29, [0, 10, 7, 0]);
+  // Cylinder: straight sides, elliptical lid and base.
+  const W = 12, TOP = -32, RY = 3.6;
+  c.beginPath();
+  c.moveTo(-W, TOP);
+  c.lineTo(-W, 0);
+  c.ellipse(0, 0, W, RY, 0, Math.PI, 0, true);
+  c.lineTo(W, TOP);
+  c.ellipse(0, TOP, W, RY, 0, 0, Math.PI, true);
+  c.closePath();
+  inked(c, body, 2.2);
+  // Shaded flank, lit edge, then the ring bands round the barrel.
+  rr(c, 5, TOP + 1, 6.5, 31, [0, 4, 4, 0]);
   flat(c, `rgba(${rgb(dark)},0.55)`);
-  for (const ry of [-9, -5]) { rr(c, -12, ry, 24, 2.2, 1); flat(c, dark); }
-  rr(c, -8, -30, 6, 3, 1.5);
-  flat(c, 'rgba(255,255,255,0.45)');
-  // Small round mouth with two fangs.
-  rr(c, -4.5, -13.5, 9, 4.6, 2.3);
+  rr(c, -10, TOP + 2, 3, 28, 1.5);
+  flat(c, 'rgba(255,255,255,0.4)');
+  for (const ry of [-26.5, -4.5]) {
+    c.beginPath();
+    c.ellipse(0, ry, W + 0.6, RY, 0, 0, Math.PI);
+    c.lineTo(-W - 0.6, ry - 2.6);
+    c.ellipse(0, ry - 2.6, W + 0.6, RY, 0, Math.PI, 0, true);
+    c.closePath();
+    inked(c, '#7d8a95', 1.1);
+  }
+  // Lid: a lit rim round the dark open top.
+  ell(c, 0, TOP, W, RY);
+  inked(c, mix(body, '#ffffff', 0.35), 1.4);
+  ell(c, 0, TOP, W - 3.5, RY - 1.4);
+  flat(c, dark);
+  // Slot mouth with two fangs.
+  rr(c, -4.5, -11.5, 9, 4, 2);
   flat(c, MINION_SOOT[1]);
-  pts(c, [-3, -13.5, -1.5, -10.8, 0, -13.5]); flat(c, '#ffeccc');
-  pts(c, [0.5, -13.5, 2, -10.8, 3.5, -13.5]); flat(c, '#ffeccc');
-  circ(c, 0, -21, 6.4);
+  pts(c, [-3, -11.5, -1.5, -8.8, 0, -11.5]); flat(c, '#ffeccc');
+  pts(c, [0.5, -11.5, 2, -8.8, 3.5, -11.5]); flat(c, '#ffeccc');
+  circ(c, 0, -19, 6.2);
   inked(c, '#fff4cf', 1.6);
-  pts(c, [-8, -29.5, 8, -29.5, 6.5, -26.6, 0, -28, -6.5, -26.6]);
+  pts(c, [-7.5, -26.6, 7.5, -26.6, 6, -24, 0, -25.3, -6, -24]);
   inked(c, dark, 1);
+}
+
+/** The piston-imp's coil spring (live: it stretches with each hop), standing on a round foot pad. */
+function drawImpSpring(ctx: Ctx, x: number, floor: number, len: number) {
+  ell(ctx, x, floor, 7.5, 2.8);
+  inked(ctx, MINION_FEET[1], 1.6);
+  ctx.beginPath();
+  const coils = 4, top = floor - 1 - len;
+  ctx.moveTo(x, floor - 1);
+  for (let i = 0; i < coils * 2; i++) {
+    const y = floor - 1 - (len * (i + 0.5)) / (coils * 2);
+    ctx.lineTo(x + (i % 2 ? 5.5 : -5.5), y);
+  }
+  ctx.lineTo(x, top);
+  strokeInk(ctx, '#aab6c0', 2, 1.4);
 }
 
 function drawValveWheel(ctx: Ctx, x: number, y: number, r: number) {
@@ -1624,7 +1689,11 @@ function bossRig(look: BossLook): { arms: Limb[]; feet: Foot[] } {
   const k = look.poseK, lift = look.armLift, ks = kickSide(look);
   const arms: Limb[] = [], feet: Foot[] = [];
   for (const side of [-1, 1]) {
-    const idle: Limb = { ax: side * 50, ay: -26 - lift, fx: side * 50, fy: 7.5 - lift, ang: Math.PI / 2, s: 1 };
+    // Phase 3: the left arm hangs limp, out past the torn flank (the wound stays in view).
+    const limp = look.phase === 3 && side < 0;
+    const idle: Limb = limp
+      ? { ax: -53, ay: -26 - lift, fx: -61, fy: 12 - lift, ang: Math.PI / 2 + 0.25, s: 1 }
+      : { ax: side * 50, ay: -26 - lift, fx: side * 50, fy: 7.5 - lift, ang: Math.PI / 2, s: 1 };
     let to = idle;
     if (look.pose === 'forge') to = { ax: side * 46, ay: -38, fx: side * 66, fy: -86, ang: -Math.PI / 2 + side * 0.4, s: 1.05 };
     else if (look.pose === 'charge') {
@@ -1705,19 +1774,35 @@ function bossCanvas(scale: number) {
   return bossLayer;
 }
 
-function drawCrown(c: Ctx, x: number, y: number, rot: number) {
+function drawCrown(c: Ctx, x: number, y: number, rot: number, dented = false) {
   c.save();
   c.translate(x, y);
   c.rotate(rot);
-  pts(c, [-30, 4, -34, -18, -21, -8, -10, -26, 0, -12, 10, -26, 21, -8, 34, -18, 30, 4]);
+  // Dented (phase 3): the right inner point is knocked sideways, the right outer point folded down,
+  // the band creased and one jewel lost.
+  const tips = dented
+    ? [[-34, -18], [-10, -26], [16, -21], [33, -11]] as const
+    : [[-34, -18], [-10, -26], [10, -26], [34, -18]] as const;
+  pts(c, [-30, 4, ...tips[0], -21, -8, ...tips[1], 0, -12, ...tips[2], dented ? 22 : 21, dented ? -6 : -8, ...tips[3], 30, 4]);
   inked(c, K.gold, 2.5);
   pts(c, [-30, 4, -34, -18, -28, -6, -10, -26, -12, -6]);
   flat(c, K.goldLight);
-  rr(c, -32, -4, 64, 10, 3);
+  if (dented) {
+    // Crumpled right side: a shadowed fold down the bent points.
+    pts(c, [6, -10, 16, -21, 15, -8]); flat(c, K.goldDark);
+    pts(c, [23, -5, 33, -11, 29, 0]); flat(c, K.goldDark);
+  }
+  if (dented) pts(c, [-32, -4, 10, -4, 15, 0, 20, -4, 32, -4, 32, 6, 20, 6, 15, 2, 10, 6, -32, 6]);
+  else rr(c, -32, -4, 64, 10, 3);
   inked(c, K.goldLight, 2);
   rr(c, -31, 1.5, 62, 3.5, 1.5);
   flat(c, K.goldDark);
-  for (const [px, py] of [[-34, -18], [-10, -26], [10, -26], [34, -18]]) {
+  if (dented) {
+    // The crease in the band.
+    c.beginPath(); c.moveTo(10, -4); c.lineTo(15, 1); c.lineTo(20, -4);
+    if (!tintColor) { c.strokeStyle = K.goldDark; c.lineWidth = 1.6; c.stroke(); }
+  }
+  for (const [px, py] of tips) {
     circ(c, px, py, 2.8);
     inked(c, K.goldLight, 1.4);
   }
@@ -1727,13 +1812,59 @@ function drawCrown(c: Ctx, x: number, y: number, rot: number) {
   flat(c, '#ffd0c4');
   for (const sx of [-18, 18]) {
     circ(c, sx, 1, 2.6);
-    inked(c, '#45d8c8', 1.2);
+    if (dented && sx > 0) inked(c, '#1a0c08', 1.2);
+    else inked(c, '#45d8c8', 1.2);
   }
   c.restore();
 }
 
 /** Shoulder/gauge/mouth layout shared by the armor, emissive and bloom passes (boss-local units). */
 const KB = { shoulderX: 50, shoulderY: -30, eyeY: -35, mouthY: 3 } as const;
+
+/**
+ * Phase-3 damage geometry (body-local). The right smokestack is snapped at SNAP: a jagged stub stays
+ * on the body venting fire, the capped top hangs bent over to the right. A plate is torn off the left
+ * flank (HOLE, cutting into the barrel's outline) exposing the white-hot boiler core.
+ */
+const SNAP = { x: 38, y: -70, hingeX: 45, bend: 0.95 } as const;
+const HOLE = [-50, -15, -44, -11, -38, -16, -33, -8, -35, 0, -32, 8, -34, 16, -31, 25, -38, 29, -43, 25, -49, 29, -53, 18, -57, 9, -52, 0, -56, -8] as const;
+const CORE = { x: -44, y: 6, r: 10 } as const;
+
+function drawSnappedStack(c: Ctx) {
+  // Bent-over top: the capped section folds out to the right about a torn hinge on the stub's rim.
+  c.save();
+  c.translate(SNAP.hingeX, SNAP.y - 2);
+  c.rotate(SNAP.bend);
+  pts(c, [-14, 0, -12, -4, -9, -1, -6, -5, -3, -2, 0, -4, 0, -30, -14, -30]); inked(c, K.iron, 2.5);
+  rr(c, -17, -35, 20, 7, 2); inked(c, K.ironLight, 2);
+  rr(c, -12, -28, 3, 24, 1.5); flat(c, K.ironLight);
+  rr(c, -14, -18, 14, 3, 0); flat(c, K.ironDark);
+  c.restore();
+  // Jagged stub still riveted to the body; its torn mouth glows (live pass) and vents.
+  pts(c, [31, -46, 31, -68, 34, -73, 37, -69, 40, -74, 42, -70, 45, -72, 45, -46]); inked(c, K.iron, 2.5);
+  rr(c, 33, -66, 3, 18, 1.5); flat(c, K.ironLight);
+  pts(c, [32, -69, 34, -71.5, 37, -68, 40, -72, 42, -69, 44, -70.5, 44, -67, 32, -66]); flat(c, '#1a0c08');
+}
+
+/** Torn flank plate (baked): the dark cavity and the plate edges curled back around it. */
+function drawFlankWound(c: Ctx) {
+  pts(c, HOLE); inked(c, '#1a0a08', 2.4);
+  // Plate edges peeled back around the wound (lit copper lips); the outer one bends out past the hull.
+  pts(c, [-44, -11, -38, -16, -33, -8, -29, -13, -33, -20, -41, -19]); inked(c, K.copperLight, 1.6);
+  pts(c, [-31, 25, -38, 29, -43, 25, -41, 33, -30, 32]); inked(c, K.copper, 1.6);
+  pts(c, [-53, 18, -57, 9, -64, 12, -62, 21]); inked(c, K.copperDark, 1.6);
+}
+
+/**
+ * Glowing seams (live): plates splitting along their joins. Phase 2 splits the visor seam beside a few
+ * plate cracks; phase 3 also splits the skirt band, the right flank and the brow.
+ */
+const SEAMS: readonly (readonly number[])[] = [
+  [-27, -28, -7, -21, 7, -21, 31, -28],
+  [-24, 20.5, 30, 20.5],
+  [34, -13, 33, -2, 35, 6, 34, 17],
+  [-20, -52, 26, -52],
+];
 
 /** Non-emissive armor, drawn at the origin into the boss layer. */
 function drawBossArmor(c: Ctx, look: BossLook) {
@@ -1744,12 +1875,15 @@ function drawBossArmor(c: Ctx, look: BossLook) {
   c.translate(bx, by);
   rr(c, -45, -90, 13, 44, 2); inked(c, K.iron, 2.5);
   rr(c, -48, -95, 19, 7, 2); inked(c, K.ironLight, 2);
-  rr(c, 31, -100, 14, 54, 2); inked(c, K.iron, 2.5);
-  rr(c, 28, -105, 20, 7, 2); inked(c, K.ironLight, 2);
   rr(c, -43, -88, 3, 38, 1.5); flat(c, K.ironLight);
-  rr(c, 33, -98, 3, 48, 1.5); flat(c, K.ironLight);
   rr(c, -45, -80, 13, 3, 0); flat(c, K.ironDark);
-  rr(c, 31, -86, 14, 3, 0); flat(c, K.ironDark);
+  if (look.phase === 3) drawSnappedStack(c);
+  else {
+    rr(c, 31, -100, 14, 54, 2); inked(c, K.iron, 2.5);
+    rr(c, 28, -105, 20, 7, 2); inked(c, K.ironLight, 2);
+    rr(c, 33, -98, 3, 48, 1.5); flat(c, K.ironLight);
+    rr(c, 31, -86, 14, 3, 0); flat(c, K.ironDark);
+  }
   c.restore();
   // Legs (hip rides with the body, foot planted or drawn up) and big riveted feet.
   for (const [i, side] of [-1, 1].entries()) {
@@ -1785,11 +1919,13 @@ function drawBossArmor(c: Ctx, look: BossLook) {
   // Furnace mouth recess (the jaw drops open for the forge).
   rr(c, -31, -13 - 2 * look.jaw, 62, 31 + 11 * look.jaw, 11);
   inked(c, '#170e10', 2.2);
-  // Side vents.
+  // Side vents (phase 3 tears the left one away with its plate).
   for (const side of [-1, 1]) {
+    if (look.phase === 3 && side < 0) continue;
     rr(c, side * 39 - 4, -10, 8, 22, 2);
     inked(c, K.ironDark, 1.6);
   }
+  if (look.phase === 3) drawFlankWound(c);
   // Shoulders: left is the pressure gauge, right a riveted pauldron with a valve wheel; iron spikes on both.
   const sx = KB.shoulderX, sy = KB.shoulderY;
   for (const side of [-1, 1]) {
@@ -1824,7 +1960,9 @@ function drawBossArmor(c: Ctx, look: BossLook) {
     c.save();
     c.translate(0, -62 + 5 * duck);
     c.scale(1, 1 - 0.14 * duck);
-    drawCrown(c, 0, 0, 0);
+    // Phase 3: the dented crown sits knocked askew.
+    if (look.phase === 3) drawCrown(c, -4, 2, -0.22, true);
+    else drawCrown(c, 0, 0, 0);
     c.restore();
   }
   c.restore();
@@ -1861,6 +1999,8 @@ function drawBossWheel(c: Ctx, look: BossLook) {
   c.restore();
 }
 
+/** Which plate cracks open per phase (indices into CRACKS); phase 3 adds the split seams on top. */
+const CRACK_SETS: readonly (readonly number[])[] = [[0, 2, 4], [0, 2, 4], [0, 2, 4, 5]];
 const CRACKS: readonly (readonly number[])[] = [
   [-22, -47, -19, -41, -23, -37, -20, -33],
   [-40, -2, -34, 3, -37, 9, -31, 14],
@@ -1957,29 +2097,73 @@ function drawBossEmissive(c: Ctx, look: BossLook, pressure: number, dying: numbe
       }
     }
   }
-  // Overpressure cracks.
+  // Overpressure: phase 2 cracks a few plates; phase 3 splits the plate seams too.
   if (look.cracks > 0) {
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    const n = Math.max(1, Math.ceil(CRACKS.length * clamp01(look.cracks)));
     const hot = 0.8 + 0.2 * Math.sin(t * 13);
-    for (let k = 0; k < n; k++) {
-      const p = CRACKS[k];
+    const cracks = CRACK_SETS[phase - 1], n = cracks.length;
+    const lines = [...cracks.map(i => CRACKS[i]), ...SEAMS.slice(0, phase === 3 ? SEAMS.length : 1)];
+    for (const [k, p] of lines.entries()) {
+      const seam = k >= n;
       c.beginPath();
       c.moveTo(p[0], p[1]);
       for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
       c.strokeStyle = '#1e0804';
-      c.lineWidth = 3.4;
+      c.lineWidth = seam ? 4.6 : 3.4;
       c.stroke();
       c.strokeStyle = mix('#ff4a12', '#ff9a3a', hot);
-      c.lineWidth = 1.9;
+      c.lineWidth = seam ? 2.8 : 1.9;
       c.stroke();
       c.strokeStyle = '#ffd59a';
-      c.lineWidth = 0.7;
+      c.lineWidth = seam ? 1.1 : 0.7;
       c.stroke();
     }
   }
+  if (phase === 3) drawBossWounds(c, t);
   c.restore();
+}
+
+/** Phase-3 live glow: the bared core behind the torn flank and the snapped stack's burning mouth. */
+function drawBossWounds(c: Ctx, t: number) {
+  const pulse = 0.88 + 0.12 * Math.sin(t * 11) * Math.sin(t * 4.3);
+  c.save();
+  pts(c, HOLE);
+  c.clip();
+  // Hot cavity wall, then the round white-hot core inside its cage.
+  const g = c.createRadialGradient(CORE.x, CORE.y, CORE.r * 0.6, CORE.x, CORE.y, CORE.r * 2.8);
+  g.addColorStop(0, '#ff7a22');
+  g.addColorStop(0.5, '#9a2410');
+  g.addColorStop(1, '#2a0a06');
+  c.fillStyle = g;
+  c.fillRect(CORE.x - 16, CORE.y - 26, 32, 52);
+  circ(c, CORE.x, CORE.y, CORE.r + 2);
+  c.fillStyle = '#2a0e08'; c.fill();
+  circ(c, CORE.x, CORE.y, CORE.r * (0.94 + 0.06 * pulse));
+  const core = c.createRadialGradient(CORE.x - 2, CORE.y - 2, 0, CORE.x, CORE.y, CORE.r);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.45, '#fff0b0');
+  core.addColorStop(1, '#ffa23a');
+  c.fillStyle = core; c.fill();
+  // The boiler cage's straps cross in front of the core.
+  c.beginPath();
+  c.moveTo(CORE.x - 14, CORE.y - 2); c.lineTo(CORE.x + 14, CORE.y - 2);
+  c.moveTo(CORE.x - 2, CORE.y - 16); c.lineTo(CORE.x - 2, CORE.y + 16);
+  c.strokeStyle = '#2a120c'; c.lineWidth = 2.6; c.stroke();
+  c.restore();
+  // The stub's torn mouth burns: a hot opening with flame tongues licking out of the break.
+  c.fillStyle = '#ff8a2a';
+  for (let i = 0; i < 3; i++) {
+    const x0 = 34.5 + i * 3.5, h = 6 + 4 * Math.abs(Math.sin(t * (13 + i * 3) + i));
+    c.beginPath();
+    c.moveTo(x0 - 2.4, -67);
+    c.quadraticCurveTo(x0 - 1.5, -67 - h * 0.6, x0 + Math.sin(t * 17 + i) * 1.2, -67 - h);
+    c.quadraticCurveTo(x0 + 1.5, -67 - h * 0.6, x0 + 2.4, -67);
+    c.fill();
+  }
+  ell(c, 38, -67.5, 5.6, 1.9);
+  c.fillStyle = mix('#ffd27a', '#ffffff', pulse - 0.76);
+  c.fill();
 }
 
 function bossLookFor(game: Game, b: Boss, dying: number): BossLook {
@@ -1992,7 +2176,7 @@ function bossLookFor(game: Game, b: Boss, dying: number): BossLook {
   const look: BossLook = {
     phase, t, stomp: moving ? Math.sin(t * 15) : 0, armLift: 0,
     eyes: 1, furnace: b.state === 'telegraph' && b.attack === 'forge' ? 1.2 : 1,
-    cracks: phase === 3 ? 1 : 0, vents: phase >= 2 ? (phase === 3 ? 1 : 0.7) : 0,
+    cracks: phase >= 2 ? 1 : 0, vents: phase >= 2 ? (phase === 3 ? 1 : 0.7) : 0,
     crown: true, lookX: Math.sign(game.player.x - b.x) * 2, dim: 0, flash: null, flashAlpha: 0,
     flare: 0, backlight: 0,
     pose: 'none', poseK: 0, dirX, dirY, bodyX: 0, bodyY: 0, jaw: 0, squint: 0,
@@ -2186,9 +2370,15 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
     bloom(ctx, ...at(0, KB.mouthY), 60 + 70 * look.flare, '#ffc46a', 0.75 * look.flare);
     bloom(ctx, ...at(0, KB.mouthY), 28, '#fff2d0', 0.8 * look.flare);
   }
-  if (look.cracks > 0) {
-    bloom(ctx, ...at(-35, 6), 20, '#ff6a2a', 0.45);
-    bloom(ctx, ...at(29, -16), 18, '#ff6a2a', 0.4);
+  if (look.phase === 3) {
+    // The bared core and the snapped stack's mouth throw hot light.
+    const pulse = 0.85 + 0.15 * Math.sin(t * 11);
+    bloom(ctx, ...at(CORE.x, CORE.y), 44, '#ff9a3a', 0.6 * pulse);
+    bloom(ctx, ...at(CORE.x, CORE.y), 18, '#fff2d0', 0.7 * pulse);
+    bloom(ctx, ...at(SNAP.x, SNAP.y), 26, '#ff8a2a', 0.6 * pulse);
+  } else if (look.cracks > 0) {
+    bloom(ctx, ...at(-21, -40), 16, '#ff6a2a', 0.35);
+    bloom(ctx, ...at(29, -16), 16, '#ff6a2a', 0.35);
   }
   drawBossSteam(ctx, game, b, look, at, dying);
 }
@@ -2224,8 +2414,16 @@ function drawBossSteam(ctx: Ctx, game: Game, b: Boss, look: BossLook, at: At, dy
     ctx.globalAlpha = Math.min(1, a) * alpha;
     ctx.drawImage(puffSprite(color), x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8);
   };
-  // Chimney smoke.
-  const stacks: [number, number][] = [[-38.5, -96], [38, -106]];
+  // Chimney smoke (phase 3: the right stack vents from its snapped stub).
+  const stacks: [number, number][] = [[-38.5, -96], look.phase === 3 ? [SNAP.x, SNAP.y - 2] : [38, -106]];
+  if (look.phase === 3 && dying < 0) {
+    // The snapped stub hisses a ragged jet, leaning off the bent pipe, dark smoke over hot steam.
+    const [mx, my] = at(SNAP.x, SNAP.y - 2);
+    for (let k = 0; k < 5; k++) {
+      const u = (t * 2.2 + k / 5) % 1;
+      puff(mx - u * 10 + Math.sin(u * 8 + k) * 3, my - 3 - u * 34, 3.5 + u * 9, (1 - u) * 0.75, k % 2 ? '#6c7278' : '#d8dde0');
+    }
+  }
   const rate = intro >= 0 ? 0.6 : 0.9 + look.phase * 0.35 + (dying >= 0 ? 2 : 0);
   // During the reveal only small, thin puffs leave the stack tops: nothing veils the face or crown.
   const smokeOn = (intro >= 0 ? smooth(0.5, 0.8, intro) * 0.55 : 1) * (look.pose === 'charge' ? 1 - look.poseK : 1);
@@ -2681,10 +2879,11 @@ function drawBossDeathOverlays(ctx: Ctx, game: Game, bx: number, by: number) {
     ctx.translate(gx, gy - st.z - 12);
     ctx.rotate(st.rot);
     ctx.scale(1.08, 1.08 * (1 - 0.18 * lying));
-    blit(ctx, sprite('crown', deviceScale(ctx, 1.2), -40, -34, 80, 46, c => drawCrown(c, 0, 0, 0)), 0, 0);
+    // The same dented crown he wore through phase 3.
+    blit(ctx, sprite('crown-dented', deviceScale(ctx, 1.2), -40, -34, 80, 46, c => drawCrown(c, 0, 0, 0, true)), 0, 0);
     ctx.restore();
     // Glints dancing over the gold.
-    const spots = [[-34, -18], [-10, -26], [10, -26], [34, -18], [0, 1]] as const;
+    const spots = [[-34, -18], [-10, -26], [16, -21], [33, -11], [0, 1]] as const;
     for (let i = 0; i < 2; i++) {
       const g = (t * 1.3 + i * 0.5) % 1;
       if (g > 0.3) continue;
@@ -2784,8 +2983,8 @@ type Reach = { half: number; len: number };
  * A straight boss-movement hazard lane. Dim hazard stripes mark the whole true path, the countdown
  * sweep fills it with solid tape from the origin toward the stop, hazard tape runs unbroken down both
  * long edges, black/white chevrons point the way and a striped bar caps the stop. Where a red blast
- * footprint already marks a cell, the lane's interior steps aside so the red hatch shows between the
- * yellow tapes: both threats stay legible as distinct shapes. With `reach`, a translucent band with a
+ * footprint already marks a cell on the path, that tile carries one combined crossing marker (see
+ * drawCrossingMarker) instead of yellow laid over red. With `reach`, a translucent band with a
  * dashed rim widens the lane to the full lethal width (body radius plus the Stoker's), centered on the
  * path. Chevrons sit only on cells that carry no other marker (`busy`, blast crossings, the stop).
  */
@@ -2910,6 +3109,52 @@ function drawHazardLane(
   ctx.fill();
   hazardOutline(ctx, 2.2);
   bloom(ctx, ex, ey, 34, HAZ_GLOW, 0.18 + 0.1 * pulse);
+  for (const c of crossings) drawCrossingMarker(ctx, c, t, flow);
+}
+
+/** Blast-footprint red (matches the world's danger preview). */
+const BLAST_RED = '#ff3a5c';
+
+/**
+ * Where the King's path crosses a live blast footprint the tile carries one combined marker instead
+ * of two overlapping fills: split on the diagonal, solid blast red above and hazard tape below, with
+ * a bold white "!" badge on the corner where the halves meet.
+ */
+function drawCrossingMarker(ctx: Ctx, cell: Cell, t: number, flow: number) {
+  const x = cell.col * T + 2, y = cell.row * T + 2, s = T - 4;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 16);
+  ctx.save();
+  rr(ctx, x, y, s, s, 5);
+  ctx.save();
+  ctx.clip();
+  // Hazard-tape half (lower right), then the solid red half (upper left).
+  ctx.fillStyle = hazardPattern(ctx, flow);
+  ctx.fillRect(x, y, s, s);
+  pts(ctx, [x, y, x + s, y, x, y + s]);
+  ctx.fillStyle = mix(BLAST_RED, '#ff8fa3', 0.25 * pulse);
+  ctx.fill();
+  // Divider on the diagonal.
+  ctx.beginPath();
+  ctx.moveTo(x + s + 2, y - 2);
+  ctx.lineTo(x - 2, y + s + 2);
+  strokeInk(ctx, WHITE, 2.6, 1.8);
+  ctx.restore();
+  rr(ctx, x, y, s, s, 5);
+  hazardOutline(ctx, 2.4);
+  // "!" badge in the top-right corner, where the halves meet.
+  const bx = x + s - 11, by = y + 11, r = 9.6 + 0.6 * pulse;
+  circ(ctx, bx, by, r);
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.fillStyle = WHITE;
+  ctx.fill();
+  ctx.fillStyle = INK;
+  rr(ctx, bx - 2.1, by - 7, 4.2, 8.6, 1.8);
+  ctx.fill();
+  circ(ctx, bx, by + 4.8, 2.2);
+  ctx.fill();
+  ctx.restore();
 }
 
 /**
