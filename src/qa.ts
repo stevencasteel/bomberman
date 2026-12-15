@@ -82,6 +82,8 @@ export function install(b: Bridge) {
     /** Four bombs chain through the lower-left pocket and open three crates. */
     '02_chain_reaction': () => {
       restore();
+      // Later in the same run: the player has collected Bomb Up and Fire Up pickups.
+      game.time = 14.3; game.hintStarted = -20;
       step(0.3);
       game.range = 3; game.capacity = 4;
       teleport(5, 11);
@@ -89,7 +91,7 @@ export function install(b: Bridge) {
       bomb(1, 11, 0.05, 3); bomb(3, 11, 1.2, 3); bomb(1, 9, 1.2, 3); bomb(3, 9, 1.2, 3);
       step(0.2);
     },
-    /** Mid-run duel: a player bomb tags Rival A while Rival B flanks and minions roam. */
+    /** Mid-run duel: a player bomb tags Rival A while Rival B flanks behind its own ticking bomb. */
     '03_rival_duel': () => {
       restore();
       game.time = 41.6;
@@ -107,6 +109,8 @@ export function install(b: Bridge) {
       if (speed) { speed.visible = true; speed.revealedAt = game.time - 1; }
       game.sync();
       bomb(5, 9, 0.06, 3);
+      // Rival B has a bomb of its own ticking in the flank lane.
+      bomb(9, 7, 1.3, 3, 2);
       stepUntil(() => a.invulnerability > 0, 0.5);
       step(C.step * 2);
     },
