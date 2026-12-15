@@ -3,8 +3,9 @@ import {
 } from '../config';
 import type { Game, Flame } from '../game';
 import { footprint } from '../rivals';
+import { BOSS_BURSTS } from '../boss';
 import {
-  type Ctx, TAU, T, ARENA_W, ARENA_H, box, disc, glow, blob, clamp01, lerp, hash, makeCanvas,
+  type Ctx, TAU, T, ARENA_W, ARENA_H, box, disc, glow, blob, clamp01, lerp, hash, makeCanvas, sprite, beginLight, endLight, clipPlayfield,
 } from './draw';
 import { PICKUP_COLORS, bossPhase } from './actors';
 
@@ -15,14 +16,19 @@ import { PICKUP_COLORS, bossPhase } from './actors';
 let deviceScale = 1;
 
 type Remembered = { id: number; born: number; ox: number; oy: number; cells: { col: number; row: number }[]; tips: { x: number; y: number; dx: number; dy: number }[] };
+/** A persistent soot mark left by one blast: a star at the origin plus a charred streak per arm. */
+type Burn = { born: number; ox: number; oy: number; seed: number; arms: { dx: number; dy: number; len: number }[] };
 const memory = {
   epoch: -1, stage: 0, lastTime: -1,
   flames: new Map<number, Remembered>(),
-  /** cell key -> time the cell was last scorched and how hard. */
+  /** cell key -> time the cell was last scorched and how hard (drives the cooling glow). */
   scorch: new Map<number, { born: number; heavy: boolean }>(),
+  /** flame id -> soot mark; persists until the stage resets (capped, oldest dropped). */
+  burns: new Map<number, Burn>(),
 };
-const SCORCH_LIFE = 6;
-const SMOKE_LIFE = 1.7;
+const SCORCH_GLOW = 1.8;
+const SMOKE_LIFE = 1.5;
+const MAX_BURNS = 48;
 
 /**
  * Called once per frame before any world drawing. `scale` is the canvas transform scale (device
@@ -41,20 +47,27 @@ export function observeWorld(game: Game) {
   if (game.epoch !== memory.epoch || game.stage !== memory.stage || game.time < memory.lastTime - 1e-6) {
     memory.flames.clear();
     memory.scorch.clear();
+    memory.burns.clear();
     memory.epoch = game.epoch;
     memory.stage = game.stage;
   }
   memory.lastTime = game.time;
   for (const f of game.flames) {
-    if (memory.flames.has(f.id)) continue;
+    if (memory.flames.has(f.id) || memory.burns.has(f.id)) continue;
     const born = game.time - f.age;
     const o = f.cells[0];
     const tips: Remembered['tips'] = [];
+    const burnArms: Burn['arms'] = [];
     for (const arm of arms(f)) {
       if (arm.length === 0) continue;
       tips.push({ x: (o.col + 0.5 + arm.dx * arm.length) * T, y: (o.row + 0.5 + arm.dy * arm.length) * T, dx: arm.dx, dy: arm.dy });
+      // The soot runs a little past the last burning cell when open floor lies beyond it.
+      const beyond = game.board[o.row + arm.dy * (arm.length + 1)]?.[o.col + arm.dx * (arm.length + 1)];
+      burnArms.push({ dx: arm.dx, dy: arm.dy, len: arm.length * T + (beyond === 'floor' ? 34 : 22) });
     }
     memory.flames.set(f.id, { id: f.id, born, ox: (o.col + 0.5) * T, oy: (o.row + 0.5) * T, cells: f.cells.slice(), tips });
+    memory.burns.set(f.id, { born, ox: (o.col + 0.5) * T, oy: (o.row + 0.5) * T, seed: f.id, arms: burnArms });
+    if (memory.burns.size > MAX_BURNS) memory.burns.delete(memory.burns.keys().next().value as number);
     f.cells.forEach((c, i) => {
       const k = c.col * 64 + c.row;
       const prev = memory.scorch.get(k);
@@ -62,7 +75,7 @@ export function observeWorld(game: Game) {
     });
   }
   for (const [id, m] of memory.flames) if (game.time - m.born > SMOKE_LIFE) memory.flames.delete(id);
-  for (const [k, s] of memory.scorch) if (game.time - s.born > SCORCH_LIFE) memory.scorch.delete(k);
+  for (const [k, s] of memory.scorch) if (game.time - s.born > SCORCH_GLOW) memory.scorch.delete(k);
 }
 
 type Arm = { dx: number; dy: number; length: number };
@@ -88,7 +101,7 @@ const S1 = {
   plateA: '#1f2f37', plateB: '#1c2b33', bevel: '#2b414b', seam: '#0f1a20', bolt: '#3a5560', tread: '#243640',
   frame: '#16222a', frameDark: '#0b1318', frameLight: '#33505b', frameEdge: '#45646f',
   pipe: '#41606a', pipeLight: '#83a4ab', pipeDark: '#213239', copper: '#a2603a', copperLight: '#dc935d', copperDark: '#5a321c',
-  hazardA: '#c99a2e', hazardB: '#151b1f', lamp: '#6cf0b6',
+  hazardA: '#9c8038', hazardB: '#172026', lamp: '#6cf0b6',
   pillarTop: '#5a7984', pillarLight: '#8cabb2', pillarFace: '#38535d', pillarDark: '#1d2f37', pillarTrim: '#9fb6b2',
 };
 const S2 = {
@@ -243,8 +256,8 @@ function rivetRow(g: Ctx, x0: number, y0: number, x1: number, y1: number, spacin
 
 function paintWorksFloor(g: Ctx) {
   // Painted safety markings around the spawn bay and the centre hatch.
-  g.globalAlpha = 0.55;
-  hazard(g, 1 * T + 4, 12 * T - 7, 3 * T - 8, 4, '#a98129', '#1c2a32', 6);
+  g.globalAlpha = 0.4;
+  box(g, 1 * T + 4, 12 * T - 7, 3 * T - 8, 3, '#8a7444', 1);
   g.globalAlpha = 1;
   // Stencilled bay number.
   g.globalAlpha = 0.16;
@@ -384,7 +397,12 @@ function paintPillar(g: Ctx, x: number, y: number, two: boolean) {
       disc(g, px + rx, py + ry + 0.8, 2.1, pal.pillarDark);
       disc(g, px + rx, py + ry, 1.7, pal.pillarTrim);
     }
-    if (v > 0.72) hazard(g, px + 6, py + 34, 36, 6, S1.hazardA, S1.hazardB, 5);
+    if (v > 0.72) {
+      box(g, px + 9, py + 34, 30, 7, '#14202a', 2);
+      box(g, px + 10, py + 35, 28, 5, '#7c6a42', 1.5);
+      box(g, px + 10, py + 35, 28, 1.2, '#b09a64');
+      for (const rx of [13, 35]) disc(g, px + rx, py + 37.5, 1.1, '#3a3222');
+    }
     else for (let n = 0; n < 4; n++) box(g, px + 9 + n * 8, py + 34, 4, 8, pal.pillarDark, 1);
   } else {
     // Cast-iron furnace pillar: heavy cap, riveted band, glowing slot on the face.
@@ -451,12 +469,16 @@ function paintFurnaceFloor(g: Ctx) {
   // Charred cracks with a dim molten bed (the bright line lives in the animated molten layer).
   const { polys } = furnaceCracks();
   strokePolys(g, polys, 3.4, '#0d0708');
-  strokePolys(g, polys, 1.5, S2.moltenDim);
-  // Furnace vents: recessed grate wells.
+  strokePolys(g, polys, 1.5, '#4a2214');
+  // Furnace vents: flush floor grates. A bevelled frame level with the plates, a recessed well.
   for (const [vx, vy] of VENTS) {
     const px = vx * T, py = vy * T;
-    box(g, px + 4, py + 8, 40, 32, '#0b0607', 7);
-    box(g, px + 6, py + 10, 36, 28, '#1d0d0a', 5);
+    box(g, px + 5, py + 7, 38, 34, '#100a0b', 5);
+    box(g, px + 6, py + 8, 36, 32, '#35282a', 4);
+    box(g, px + 7, py + 8.5, 34, 1.5, '#55423e', 1);
+    box(g, px + 9, py + 11, 30, 26, '#080506', 3);
+    box(g, px + 9, py + 11, 30, 3, '#000000', [3, 3, 0, 0]);
+    for (const [sx, sy] of [[8.5, 10.5], [39.5, 10.5], [8.5, 37.5], [39.5, 37.5]]) disc(g, px + sx, py + sy, 1.3, '#5f4a44');
   }
   // Warm floor bounce near the furnace mouths.
   g.globalCompositeOperation = 'lighter';
@@ -492,7 +514,7 @@ function paintFurnaceFrame(g: Ctx) {
   // Molten moat channels along the side and bottom walls (U shape), glow added live.
   const channel = (x: number, y: number, w: number, h: number) => {
     box(g, x - 2, y - 2, w + 4, h + 4, '#0b0606', 3);
-    box(g, x, y, w, h, '#5c1a08', 2);
+    box(g, x, y, w, h, '#3c1c10', 2);
   };
   channel(14, 70, 10, H - 120);
   channel(W - 24, 70, 10, H - 120);
@@ -545,29 +567,30 @@ const channelPoint = (c: typeof CHANNELS[number], s: number) => (c.vertical ? { 
 function paintMolten(g: Ctx, game: Game) {
   // Additive layer: crack cores, channel lava with crust, glowing pillar slots.
   const { polys, hot } = furnaceCracks();
-  for (const [x, y] of hot) blob(g, x, y, 16, '#ff8a1e', 0.3);
-  strokePolys(g, polys, 4, 'rgba(255,110,30,0.14)');
-  strokePolys(g, polys, 1.2, 'rgba(255,160,64,0.75)');
+  // Decoration is dim ember-amber: the hot reds, magentas and yellows belong to threats.
+  for (const [x, y] of hot) blob(g, x, y, 14, '#b85e22', 0.16);
+  strokePolys(g, polys, 4, 'rgba(190,90,36,0.09)');
+  strokePolys(g, polys, 1.2, 'rgba(206,124,62,0.5)');
   CHANNELS.forEach((c, ci) => {
     const seg = (s0: number, s1: number, inset: number, color: string) => {
       if (c.vertical) box(g, c.x + inset, c.y + s0, 10 - inset * 2, s1 - s0, color, 2);
       else box(g, c.x + s0, c.y + inset, s1 - s0, 10 - inset * 2, color, 2);
     };
-    seg(-4, c.len + 4, -5, 'rgba(255,100,24,0.1)');
-    seg(0, c.len, 0, '#9a4410');
+    seg(-4, c.len + 4, -5, 'rgba(190,86,30,0.07)');
+    seg(0, c.len, 0, '#4e2210');
     let s = 2, i = 0;
     while (s < c.len - 4) {
       const len = 14 + hash(ci, i, 90) * 26, gap = 3 + hash(ci, i, 91) * 5;
       const end = Math.min(c.len - 2, s + len);
-      seg(s, end, 1.5, hash(ci, i, 92) < 0.35 ? '#ffb347' : '#ff8a2a');
-      if (end - s > 10) seg(s + 4, end - 4, 3.5, '#ffd27a');
+      seg(s, end, 1.5, hash(ci, i, 92) < 0.35 ? '#8a5028' : '#76401e');
+      if (end - s > 10) seg(s + 4, end - 4, 3.5, '#a6703e');
       s = end + gap; i++;
     }
   });
   for (let y = 1; y < C.rows - 1; y++) for (let x = 1; x < C.columns - 1; x++) {
     if (game.board[y][x] !== 'hard') continue;
-    box(g, x * T + 10, y * T + 36.5, 28, 3, '#ff9a2a', 1);
-    blob(g, x * T + 24, y * T + 38, 18, '#ff8a1e', 0.22);
+    box(g, x * T + 10, y * T + 36.5, 28, 3, '#a8622a', 1);
+    blob(g, x * T + 24, y * T + 38, 16, '#9a5424', 0.1);
   }
 }
 
@@ -581,8 +604,9 @@ function paintCrates(g: Ctx, game: Game) {
 }
 
 function paintCrate(g: Ctx, px: number, py: number, two: boolean, v: number) {
-  const top = two ? '#a65d3f' : '#b57c4c', topLight = two ? '#d98b5e' : '#dca570', face = two ? '#6b3a2e' : '#7d4f34';
-  const brace = two ? '#e8ad78' : '#e7c08f', band = two ? '#3a3133' : '#3d4448', outline = '#0c0706';
+  // Furnace crates are scorched-pale ash timber so they stand off the dark brown deck.
+  const top = two ? '#c58a5c' : '#b57c4c', topLight = two ? '#f3c894' : '#dca570', face = two ? '#7a4734' : '#7d4f34';
+  const brace = two ? '#f6d2a0' : '#e7c08f', band = two ? '#3a3133' : '#3d4448', outline = '#0c0706';
   box(g, px + 2, py + 2, 44, 45, outline, 7);
   box(g, px + 3, py + 29, 42, 16, face, [0, 0, 6, 6]);
   box(g, px + 3, py + 3, 42, 29, top, 6);
@@ -604,7 +628,12 @@ function paintCrate(g: Ctx, px: number, py: number, two: boolean, v: number) {
   box(g, px + 37, py + 3, 5, 1.5, '#6f777b');
   disc(g, px + 8.5, py + 37, 1.5, brace);
   disc(g, px + 39.5, py + 37, 1.5, brace);
-  if (two && v < 0.5) { g.globalAlpha = 0.35; disc(g, px + 30, py + 38, 5, '#1a0c08'); g.globalAlpha = 1; }
+  if (two) {
+    // Light rim around the top face.
+    g.strokeStyle = 'rgba(255,222,180,0.55)'; g.lineWidth = 1.2;
+    g.beginPath(); g.roundRect(px + 3.6, py + 3.6, 40.8, 27.8, 5.5); g.stroke();
+    if (v < 0.5) { g.globalAlpha = 0.35; disc(g, px + 30, py + 38, 5, '#1a0c08'); g.globalAlpha = 1; }
+  }
 }
 
 // ---- Live (per-frame) dressing -------------------------------------------------------------
@@ -628,16 +657,16 @@ function drawFurnaceLive(ctx: Ctx, game: Game) {
     ctx.beginPath(); ctx.roundRect(x0, 3, m.w, 31, [m.w / 2, m.w / 2, 3, 3]); ctx.clip();
     box(ctx, x0, 3, m.w, 31, '#3a0d05');
     ctx.globalAlpha = ignite;
-    box(ctx, x0, 14, m.w, 20, '#a8480c');
+    box(ctx, x0, 14, m.w, 20, '#7a3410');
     const n = Math.round(m.w / 10);
-    ctx.fillStyle = '#ff8a24';
+    ctx.fillStyle = '#d8702a';
     ctx.beginPath();
     for (let k = 0; k < n; k++) {
       const fx = x0 + (k + 0.5) * (m.w / n), h = (10 + 9 * heat) * (0.6 + 0.4 * Math.sin(t * 13 + k * 1.9 + i)) * flick;
       ctx.moveTo(fx - 6, 35); ctx.quadraticCurveTo(fx - 3, 35 - h * 0.6, fx, 35 - h); ctx.quadraticCurveTo(fx + 3, 35 - h * 0.6, fx + 6, 35);
     }
     ctx.fill();
-    ctx.fillStyle = '#ffd36a';
+    ctx.fillStyle = '#eaa860';
     ctx.beginPath();
     for (let k = 0; k < n; k++) {
       const fx = x0 + (k + 0.5) * (m.w / n), h = (5 + 6 * heat) * (0.6 + 0.4 * Math.sin(t * 17 + k * 2.7 + i)) * flick;
@@ -650,17 +679,20 @@ function drawFurnaceLive(ctx: Ctx, game: Game) {
     box(ctx, x0, 20, m.w, 2.5, '#1b1112');
     ctx.restore();
   }
-  // Floor vents breathe with the King's pressure.
+  // Floor vents: a dim ember breath deep in the well, under the grate slats.
   for (let i = 0; i < VENTS.length; i++) {
     const [vx, vy] = VENTS[i];
     const px = vx * T, py = vy * T;
-    const pulse = (0.55 + 0.45 * Math.sin(t * (3 + heat * 5) + i * 1.7)) * heat * ignite;
-    ctx.globalAlpha = 0.35 + 0.65 * pulse;
-    box(ctx, px + 7, py + 11, 34, 26, '#b4560e', 4);
-    box(ctx, px + 12, py + 15, 24, 18, '#ffb444', 4);
+    const pulse = (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * heat * ignite;
+    ctx.globalAlpha = 0.25 + 0.35 * pulse;
+    box(ctx, px + 11, py + 21, 26, 15, '#5e2812', 4);
+    box(ctx, px + 15, py + 27, 18, 8, '#8a4420', 3);
     ctx.globalAlpha = 1;
-    for (let n = 0; n < 5; n++) box(ctx, px + 8 + n * 7, py + 9, 3.5, 30, '#16100f', 1);
-    box(ctx, px + 6, py + 22, 36, 3, '#16100f', 1);
+    for (let n = 0; n < 5; n++) {
+      box(ctx, px + 11 + n * 6, py + 11, 2.8, 26, '#2a1f20', 1);
+      box(ctx, px + 11 + n * 6, py + 11, 2.8, 1.2, '#4f3d3a');
+    }
+    box(ctx, px + 9, py + 23, 30, 2.4, '#2a1f20', 1);
   }
 }
 
@@ -686,46 +718,106 @@ function drawWorksLive(ctx: Ctx, game: Game) {
 
 // ---- Scorch decals ---------------------------------------------------------------------------
 
-const scorchSprites: HTMLCanvasElement[] = [];
-function scorchSprite(i: number): HTMLCanvasElement {
-  if (!scorchSprites[i]) {
-    const s = makeCanvas(64, 64), g = s.getContext('2d')!;
-    for (let k = 0; k < 7; k++) {
-      const a = hash(i, k, 3) * TAU, d = 4 + hash(i, k, 4) * 10, r = 10 + hash(i, k, 5) * 10;
-      const x = 32 + Math.cos(a) * d, y = 32 + Math.sin(a) * d;
+/** Charred streak along +x: solid soot near the origin, ragged edges, tapering past the last cell. */
+const streakSprites: HTMLCanvasElement[] = [];
+function streakSprite(i: number): HTMLCanvasElement {
+  if (!streakSprites[i]) {
+    const s = makeCanvas(160, 64), g = s.getContext('2d')!;
+    for (let k = 0; k < 30; k++) {
+      const x = 6 + k * 5.2;
+      const taper = x > 120 ? 1 - (x - 120) / 44 : 1;
+      const r = (17 + hash(i, k, 6) * 8) * (0.45 + 0.55 * taper);
+      const y = 32 + (hash(i, k, 7) - 0.5) * 7;
       const grad = g.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, 'rgba(4,3,3,0.55)');
-      grad.addColorStop(0.6, 'rgba(4,3,3,0.3)');
-      grad.addColorStop(1, 'rgba(4,3,3,0)');
+      grad.addColorStop(0, 'rgba(6,4,4,0.34)');
+      grad.addColorStop(0.55, 'rgba(6,4,4,0.22)');
+      grad.addColorStop(1, 'rgba(6,4,4,0)');
       g.fillStyle = grad;
-      g.fillRect(0, 0, 64, 64);
+      g.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    scorchSprites[i] = s;
+    // Char flecks and a few blown-out splinters of soot along the edges.
+    g.fillStyle = 'rgba(4,3,3,0.55)';
+    for (let k = 0; k < 26; k++) {
+      const x = 8 + hash(i, k, 8) * 140, side = hash(i, k, 9) < 0.5 ? -1 : 1;
+      const y = 32 + side * (12 + hash(i, k, 10) * 12);
+      g.beginPath(); g.ellipse(x, y, 1.4 + hash(i, k, 11) * 2.4, 1 + hash(i, k, 12) * 1.4, hash(i, k, 13) * 3, 0, TAU); g.fill();
+    }
+    streakSprites[i] = s;
   }
-  return scorchSprites[i];
+  return streakSprites[i];
+}
+
+/** Blast star at a bomb's origin: a dense soot disc with spokes thrown outward. */
+const starSprites: HTMLCanvasElement[] = [];
+function starSprite(i: number): HTMLCanvasElement {
+  if (!starSprites[i]) {
+    const s = makeCanvas(96, 96), g = s.getContext('2d')!;
+    const grad = g.createRadialGradient(48, 48, 0, 48, 48, 34);
+    grad.addColorStop(0, 'rgba(5,3,3,0.78)');
+    grad.addColorStop(0.5, 'rgba(5,3,3,0.55)');
+    grad.addColorStop(1, 'rgba(5,3,3,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 96, 96);
+    g.fillStyle = 'rgba(5,3,3,0.42)';
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * TAU + hash(i, k, 14) * 0.4, len = 30 + hash(i, k, 15) * 16, w = 0.12 + hash(i, k, 16) * 0.1;
+      g.beginPath();
+      g.moveTo(48 + Math.cos(a - w) * 12, 48 + Math.sin(a - w) * 12);
+      g.lineTo(48 + Math.cos(a) * len, 48 + Math.sin(a) * len);
+      g.lineTo(48 + Math.cos(a + w) * 12, 48 + Math.sin(a + w) * 12);
+      g.closePath(); g.fill();
+    }
+    starSprites[i] = s;
+  }
+  return starSprites[i];
+}
+
+let floorClip: { key: string; path: Path2D } | null = null;
+/** Open (non-pillar) cells: soot never stains a pillar top. */
+function floorPath(game: Game): Path2D {
+  const key = boardKey(game, 'h');
+  if (!floorClip || floorClip.key !== key) {
+    const path = new Path2D();
+    for (let y = 1; y < C.rows - 1; y++) for (let x = 1; x < C.columns - 1; x++) if (game.board[y][x] !== 'hard') path.rect(x * T, y * T, T, T);
+    floorClip = { key, path };
+  }
+  return floorClip.path;
 }
 
 function drawScorch(ctx: Ctx, game: Game) {
-  for (const [k, s] of memory.scorch) {
-    const age = game.time - s.born;
-    if (age < 0.05) continue;
-    const col = Math.floor(k / 64), row = k % 64;
-    if (game.board[row]?.[col] !== 'floor') continue;
-    const fade = clamp01(Math.min(age / 0.3, (SCORCH_LIFE - age) / 2.5));
-    const v = Math.floor(hash(col, row, 13) * 4);
-    ctx.globalAlpha = fade * (s.heavy ? 1 : 0.8);
-    const r = s.heavy ? 30 : 25;
-    ctx.drawImage(scorchSprite(v), (col + 0.5) * T - r, (row + 0.5) * T - r, r * 2, r * 2);
+  if (memory.burns.size === 0) return;
+  ctx.save();
+  ctx.clip(floorPath(game));
+  for (const burn of memory.burns.values()) {
+    const age = game.time - burn.born;
+    if (age < 0) continue;
+    // Full strength the moment the blast lands, settling to a permanent stain.
+    const k = age < 1.4 ? 1 : lerp(1, 0.62, clamp01((age - 1.4) / 3));
+    const v = burn.seed % 3;
+    ctx.globalAlpha = k;
+    for (const arm of burn.arms) {
+      ctx.save();
+      ctx.translate(burn.ox, burn.oy);
+      ctx.rotate(Math.atan2(arm.dy, arm.dx));
+      ctx.drawImage(streakSprite((v + arm.dx * 2 + arm.dy + 3) % 3), 0, -31, arm.len, 62);
+      ctx.restore();
+    }
+    ctx.drawImage(starSprite(v), burn.ox - 46, burn.oy - 46, 92, 92);
   }
+  ctx.restore();
   ctx.globalAlpha = 1;
 }
 
 // =============================================================================================
-// Danger preview: hot red hatching + bright outline, owner-colored inner rule
+// Blast footprints: every live bomb paints its fire footprint from placement.
+//   calm (fuse > 1.0 s): low wash + thin bright outline · armed (< 1.0 s): marching hatch, pulsing ·
+//   imminent (< 0.55 s or chained): intense hatch, white-hot rim · remote: steady dashed outline.
+// Hot red -> magenta family, bright outline, owner-colored inner rule.
 // =============================================================================================
 
 const DANGER = '#ff3a5c';
 const DANGER_HOT = '#ff8fa3';
+const DANGER_DEEP = '#d8186a';
 let hatch: { ctx: Ctx; pattern: CanvasPattern } | null = null;
 function hatchPattern(ctx: Ctx): CanvasPattern {
   if (!hatch || hatch.ctx !== ctx) {
@@ -739,55 +831,74 @@ function hatchPattern(ctx: Ctx): CanvasPattern {
   return hatch.pattern;
 }
 
+type Cell = { col: number; row: number };
+function outline(ctx: Ctx, cells: Cell[], keys: Set<number>, inset: number) {
+  ctx.beginPath();
+  for (const c of cells) {
+    const x0 = c.col * T + inset, y0 = c.row * T + inset, x1 = (c.col + 1) * T - inset, y1 = (c.row + 1) * T - inset;
+    const up = keys.has(c.col * 64 + c.row - 1), down = keys.has(c.col * 64 + c.row + 1);
+    const left = keys.has((c.col - 1) * 64 + c.row), right = keys.has((c.col + 1) * 64 + c.row);
+    // Edges run on into a neighbouring footprint cell so the merged outline has no seams.
+    const ex0 = left ? x0 - 2 * inset : x0, ex1 = right ? x1 + 2 * inset : x1;
+    const ey0 = up ? y0 - 2 * inset : y0, ey1 = down ? y1 + 2 * inset : y1;
+    if (!up) { ctx.moveTo(ex0, y0); ctx.lineTo(ex1, y0); }
+    if (!down) { ctx.moveTo(ex0, y1); ctx.lineTo(ex1, y1); }
+    if (!left) { ctx.moveTo(x0, ey0); ctx.lineTo(x0, ey1); }
+    if (!right) { ctx.moveTo(x1, ey0); ctx.lineTo(x1, ey1); }
+  }
+}
+
 export function drawDangerPreview(ctx: Ctx, game: Game) {
+  if (game.bombs.length === 0) return;
   const pattern = hatchPattern(ctx);
-  for (const bomb of game.bombs) {
-    if (!Number.isFinite(bomb.fuse)) continue;
-    const t = bomb.chained ? 1 : clamp01((C.dangerPreview - bomb.fuse) / C.dangerPreview);
-    if (t <= 0) continue;
+  // Calm footprints first, the most imminent last so it always reads on top.
+  const urgency = (fuse: number, chained?: boolean) => (chained ? -1 : Number.isFinite(fuse) ? fuse : 99);
+  const list = game.bombs.slice().sort((a, b) => urgency(b.fuse, b.chained) - urgency(a.fuse, a.chained));
+  ctx.lineCap = 'square';
+  for (const bomb of list) {
     const cells = footprint(game.board, game.bombs, { col: bomb.col, row: bomb.row }, bomb.range, bomb.id);
     const keys = new Set(cells.map(c => c.col * 64 + c.row));
-    const pulse = 0.5 + 0.5 * Math.sin(game.time * (16 + 22 * t));
-    const appear = clamp01(t * 3);
-    // Base wash.
-    ctx.globalAlpha = (0.16 + 0.16 * pulse) * appear;
-    ctx.fillStyle = DANGER;
+    const owner = OWNER_COLORS[bomb.owner] ?? DANGER_HOT;
+    const remote = !Number.isFinite(bomb.fuse);
+    // 0 while calm, ramps to 1 as the fuse crosses 1.0 s -> 0.75 s; `hot` ramps 0.7 s -> 0.55 s.
+    const armed = bomb.chained ? 1 : remote ? 0 : clamp01((1.0 - bomb.fuse) / 0.25);
+    const hot = bomb.chained ? 1 : remote ? 0 : clamp01((0.7 - bomb.fuse) / 0.15);
+    const pulse = 0.5 + 0.5 * Math.sin(game.time * (7 + 10 * armed + 16 * hot) + bomb.id);
+    const appear = bomb.placedAt !== undefined ? clamp01((game.time - bomb.placedAt) / 0.18 + 0.35) : 1;
+
+    // Wash.
     ctx.beginPath();
     for (const c of cells) ctx.rect(c.col * T + 2, c.row * T + 2, T - 4, T - 4);
+    ctx.fillStyle = hot > 0.5 ? DANGER : DANGER_DEEP;
+    ctx.globalAlpha = appear * (remote ? 0.12 : 0.15 + armed * (0.05 + 0.1 * pulse) + hot * (0.06 + 0.08 * pulse));
     ctx.fill();
-    // Marching hatch.
-    const shift = (game.time * 40) % 16;
-    pattern.setTransform(new DOMMatrix([1, 0, 0, 1, shift, 0]));
-    ctx.globalAlpha = (0.62 + 0.3 * pulse) * appear;
-    ctx.fillStyle = pattern;
-    ctx.fill();
-    // Merged outline: bright rim + owner-colored inner rule.
-    const edges = (inset: number) => {
-      ctx.beginPath();
-      for (const c of cells) {
-        const x0 = c.col * T + inset, y0 = c.row * T + inset, x1 = (c.col + 1) * T - inset, y1 = (c.row + 1) * T - inset;
-        if (!keys.has(c.col * 64 + c.row - 1)) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); }
-        if (!keys.has(c.col * 64 + c.row + 1)) { ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); }
-        if (!keys.has((c.col - 1) * 64 + c.row)) { ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); }
-        if (!keys.has((c.col + 1) * 64 + c.row)) { ctx.moveTo(x1, y0); ctx.lineTo(x1, y1); }
-      }
-    };
-    ctx.lineCap = 'square';
-    ctx.globalAlpha = appear;
-    edges(2);
-    ctx.strokeStyle = '#2a0710';
-    ctx.lineWidth = 5;
+    // Marching hatch once armed.
+    if (armed > 0.01) {
+      const shift = (game.time * (26 + 30 * hot)) % 16;
+      pattern.setTransform(new DOMMatrix([1, 0, 0, 1, shift, 0]));
+      ctx.fillStyle = pattern;
+      ctx.globalAlpha = appear * armed * (0.42 + 0.2 * pulse + hot * (0.22 + 0.12 * pulse));
+      ctx.fill();
+    }
+    // Merged outline: dark under-stroke, bright rim, owner-colored inner rule.
+    outline(ctx, cells, keys, 2);
+    if (remote) ctx.setLineDash([7, 5]);
+    ctx.globalAlpha = appear * (0.7 + 0.3 * Math.max(armed, remote ? 1 : 0));
+    ctx.strokeStyle = '#22050d';
+    ctx.lineWidth = 3.5 + 1.5 * armed;
     ctx.stroke();
-    ctx.strokeStyle = pulse > 0.5 ? '#fff1f3' : DANGER_HOT;
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = hot > 0.5 ? (pulse > 0.5 ? '#ffffff' : DANGER_HOT) : armed > 0.5 ? (pulse > 0.55 ? '#ffd0d8' : DANGER_HOT) : DANGER_HOT;
+    ctx.lineWidth = 1.6 + 1.0 * armed + 0.6 * hot;
+    ctx.globalAlpha = appear * (remote ? 1 : 0.85 + 0.15 * armed);
     ctx.stroke();
-    edges(6);
-    ctx.strokeStyle = OWNER_COLORS[bomb.owner] ?? DANGER_HOT;
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.9 * appear;
+    outline(ctx, cells, keys, 6);
+    ctx.strokeStyle = owner;
+    ctx.lineWidth = 1.5 + 0.6 * armed;
+    ctx.globalAlpha = appear * (0.6 + 0.35 * armed);
     ctx.stroke();
-    ctx.lineCap = 'butt';
+    ctx.setLineDash([]);
   }
+  ctx.lineCap = 'butt';
   ctx.globalAlpha = 1;
 }
 
@@ -795,11 +906,13 @@ export function drawDangerPreview(ctx: Ctx, game: Game) {
 // Flames: layered, licking, white-hot core; fireball at the origin; cools to embers and smoke
 // =============================================================================================
 
+/** Soot rim (dark contour scorched onto the floor), red rim, orange body, yellow, white-hot core. */
 const FLAME_LAYERS = [
-  { m: 1.0, lift: 0, color: '#c8261a', min: 0 },
-  { m: 0.8, lift: 1.5, color: '#ff8024', min: 0.1 },
-  { m: 0.62, lift: 3, color: '#ffd23f', min: 0.28 },
-  { m: 0.34, lift: 4, color: '#fffbe8', min: 0.5 },
+  { m: 1.2, lift: -1, color: '#1c0f0b', min: 0, alpha: 0.5, ragged: true, tongues: true },
+  { m: 1.0, lift: 0, color: '#c8261a', min: 0, alpha: 0.97, ragged: true, tongues: true },
+  { m: 0.8, lift: 1.5, color: '#ff8024', min: 0.1, alpha: 1, ragged: true, tongues: true },
+  { m: 0.62, lift: 3, color: '#ffd23f', min: 0.28, alpha: 1, ragged: false, tongues: true },
+  { m: 0.34, lift: 4, color: '#fffbe8', min: 0.5, alpha: 1, ragged: false, tongues: false },
 ];
 
 function tongue(ctx: Ctx, x: number, y: number, dx: number, dy: number, len: number, w: number) {
@@ -817,10 +930,14 @@ function circle(ctx: Ctx, x: number, y: number, r: number) {
 }
 
 export function drawFlames(ctx: Ctx, game: Game) {
-  for (const flame of game.flames) drawFlame(ctx, game.time, flame);
+  if (game.flames.length === 0) return;
+  // Layer-major: every flame's red rim, then every orange body, ... then every white core, so
+  // overlapping lanes of a chain merge into one silhouette and each keeps its white-hot core.
+  for (let k = 0; k < FLAME_LAYERS.length; k++) for (const flame of game.flames) drawFlameLayer(ctx, game.time, flame, k);
+  ctx.globalAlpha = 1;
 }
 
-function drawFlame(ctx: Ctx, time: number, flame: Flame) {
+function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
   const a = flame.age;
   const heat = a < 0.2 ? 1 : clamp01((C.flameLife - a) / (C.flameLife - 0.2));
   const o = flame.cells[0];
@@ -831,15 +948,14 @@ function drawFlame(ctx: Ctx, time: number, flame: Flame) {
   const W = 21 * (0.45 + 0.55 * heat) * swell;
   const fireball = (a < 0.2 ? lerp(47, 27, (a / 0.2) ** 1.2) : 27) * (0.5 + 0.5 * heat);
   const list = arms(flame);
-
-  for (let k = 0; k < FLAME_LAYERS.length; k++) {
+  {
     const L = FLAME_LAYERS[k];
-    if (heat <= L.min) continue;
+    if (heat <= L.min) return;
     const m = L.m * (0.5 + 0.5 * clamp01((heat - L.min) / 0.25));
     const w = W * m;
     const lift = L.lift * heat;
-    const ragged = k < 2;
-    ctx.globalAlpha = k === 0 ? 0.97 * (0.5 + 0.5 * heat) : 1;
+    const ragged = L.ragged;
+    ctx.globalAlpha = k < 2 ? L.alpha * (0.5 + 0.5 * heat) : L.alpha;
     ctx.fillStyle = L.color;
     ctx.beginPath();
     // Origin fireball with a licking crown.
@@ -852,7 +968,7 @@ function drawFlame(ctx: Ctx, time: number, flame: Flame) {
         circle(ctx, ox + Math.cos(ang) * R * 0.72, oy - lift + Math.sin(ang) * R * 0.72, rr);
       }
     }
-    if (k < 3) {
+    if (L.tongues) {
       for (let i = -1; i <= 1; i++) {
         const len = R * (0.7 + 0.4 * (0.5 + 0.5 * Math.sin(time * 29 + i * 1.9 + seed)));
         const ang = -Math.PI / 2 + i * 0.62 + 0.12 * Math.sin(time * 11 + i);
@@ -895,7 +1011,7 @@ function drawFlame(ctx: Ctx, time: number, flame: Flame) {
           }
         }
       }
-      if (k < 3) {
+      if (L.tongues) {
         const flick = 0.5 + 0.5 * Math.sin(time * 37 + d * 2.1 + seed);
         tongue(ctx, tipX + dx * w2 * 0.4, tipY + dy * w2 * 0.4, dx * 0.93, dy * 0.93 - (horizontal ? 0.36 : 0), w2 * (0.8 + 0.8 * flick), w2 * 0.72);
       }
@@ -905,44 +1021,126 @@ function drawFlame(ctx: Ctx, time: number, flame: Flame) {
   ctx.globalAlpha = 1;
 }
 
-/** Lingering smoke, embers and heat shimmer after the fire is gone (from the flame memory). */
-export function drawAftermath(ctx: Ctx, game: Game) {
+// ---- Smoke ----------------------------------------------------------------------------------
+
+/** Smoke billows share the fireball look: hard-edged puffs merged under one dark outline. */
+/** Tip billow cluster: forward offset, sideways spread and base radius per billow. */
+const TIP_OUT = [0, 10, 5, 18], TIP_SIDE = [-1, 0, 1, 0.35], TIP_R = [12, 16, 12, 9];
+const SMOKE = {
+  1: { ink: '#101417', body: '#373e43', warm: '#93552f', top: '#58636a' },
+  2: { ink: '#150c0b', body: '#3b2d2b', warm: '#954824', top: '#644f48' },
+} as const;
+type Billow = { x: number; y: number; r: number; a: number; lit: number };
+const billows: Billow[] = [];
+
+function billow(x: number, y: number, r: number, a: number, lit: number) {
+  if (a > 0.02 && r > 0.5) billows.push({ x, y, r, a: Math.min(1, a), lit });
+}
+
+function flushBillows(ctx: Ctx, two: boolean) {
+  if (billows.length === 0) return;
+  const pal = SMOKE[two ? 2 : 1];
+  const pass = (color: string, alpha: (b: Billow) => number, dx: number, dy: number, scale: number, grow: number) => {
+    ctx.fillStyle = color;
+    for (const b of billows) {
+      const a = alpha(b);
+      if (a <= 0.01) continue;
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.arc(b.x + dx * b.r, b.y + dy * b.r, Math.max(0.1, b.r * scale + grow), 0, TAU);
+      ctx.fill();
+    }
+  };
+  // The outline thins faster than the body, so fading clouds don't show internal rings.
+  pass(pal.ink, b => b.a * b.a * b.a, 0, 0, 1, 2);
+  pass(pal.body, b => b.a, 0, 0, 1, 0);
+  pass(pal.warm, b => b.a * b.lit * 0.95, 0.05, 0.25, 0.76, 0);
+  pass(pal.top, b => b.a * 0.55, -0.16, -0.3, 0.54, 0);
+  ctx.globalAlpha = 1;
+  billows.length = 0;
+}
+
+/**
+ * Blast smoke from the flame memory. 'under' runs before the flames: billows roll off the lane
+ * edges while the fire burns (the fire covers their inner halves, so they frame it). 'over' runs
+ * after the flames and before the actors: billows over the cooler lane ends (never on a white-hot
+ * origin), the edge billows once the fire is gone, and thick smoke boiling off every cell as it cools.
+ */
+export function drawSmoke(ctx: Ctx, game: Game, layer: 'under' | 'over') {
+  if (memory.flames.size === 0) return;
   const two = game.stage === 2;
-  const smoke = two ? '#3a2a28' : '#4d5a60';
-  const smokeLight = two ? '#6a4a40' : '#7d8c92';
-  for (const m of memory.flames) {
-    const f = m[1];
+  const span = SMOKE_LIFE - 0.1;
+  const origins = new Set<number>();
+  for (const f of game.flames) origins.add(f.cells[0].col * 64 + f.cells[0].row);
+  // Hold, then thin out over the second half of life.
+  const fade = (u: number) => (u < 0.4 ? 1 : 1 - (u - 0.4) / 0.6);
+  for (const f of memory.flames.values()) {
     const age = game.time - f.born;
-    if (age < 0.1) continue;
-    // Tip puffs start early but sit beyond the tips, never over the white core.
+    if (age < 0) continue;
+    const alive = age < C.flameLife;
+    const lit = clamp01(1 - (age - C.flameLife) / 0.35);
     for (let i = 0; i < f.tips.length; i++) {
       const tip = f.tips[i];
-      for (let p = 0; p < 2; p++) {
-        const la = age - 0.1 - p * 0.18;
+      const onCore = origins.has(Math.floor(tip.x / T) * 64 + Math.floor(tip.y / T));
+      if ((layer === 'over') !== (!alive || !onCore)) continue;
+      const vertical = tip.dx === 0;
+      for (let j = 0; j < 4; j++) {
+        const la = age - j * 0.025;
         if (la <= 0) continue;
-        const life = clamp01(la / (SMOKE_LIFE - 0.4));
-        if (life >= 1) continue;
-        const alpha = clamp01(la / 0.15) * (1 - life) * 0.5;
-        const drift = la * 26;
-        const x = tip.x + tip.dx * (20 + la * 16) + Math.sin(la * 3 + i + p) * 6 + la * 8;
-        const y = tip.y + tip.dy * (20 + la * 16) - drift - 6;
-        const r = 9 + la * 20;
-        blob(ctx, x, y, r, p ? smokeLight : smoke, alpha, 'puff');
+        const u = clamp01((la + j * 0.025) / span);
+        if (u >= 1) continue;
+        const out = 27 + TIP_OUT[j] + la * 24, side = TIP_SIDE[j] * (12 + la * 16);
+        const x = tip.x + tip.dx * out + (vertical ? side : 0) + la * 6;
+        const y = tip.y + tip.dy * out + (vertical ? 0 : side * 0.6) - 4 - la * 34;
+        const r = (TIP_R[j] + la * 16) * (0.65 + 0.35 * clamp01(la / 0.06)) * (1 - 0.3 * u);
+        billow(x, y, r, (alive ? 0.92 : 0.78) * fade(u) * clamp01(la / 0.05), lit);
       }
     }
-    // Body smoke once the flame cools.
-    if (age > 0.34) {
-      const la = age - 0.34;
-      const life = clamp01(la / (SMOKE_LIFE - 0.34));
+    if ((layer === 'under') === alive) {
+      for (let i = 0; i < f.tips.length; i++) {
+        const tip = f.tips[i];
+        const len = Math.round((Math.abs(tip.x - f.ox) + Math.abs(tip.y - f.oy)) / T);
+        // Perpendicular pointing up-screen (smoke rises): horizontal arms smoke on their top edge.
+        let px = tip.dy, py = -tip.dx;
+        if (py > 0 || (py === 0 && px > 0)) { px = -px; py = -py; }
+        const vertical = tip.dx === 0;
+        for (let c = 1; c <= len; c++) {
+          for (let e = 0; e < (vertical ? 4 : 2); e++) {
+            const sd = vertical && e >= 2 ? -1 : 1;
+            const h = hash(f.id, i * 16 + c * 4 + e, 31);
+            const la = age - c * 0.015 - (e % 2) * 0.02;
+            if (la <= 0) continue;
+            const u = clamp01((la + c * 0.015) / span);
+            if (u >= 1) continue;
+            const along = c * T - 18 + (e % 2) * 20 + h * 8, off = 24 + (e % 2) * 4 + la * 16;
+            const x = f.ox + tip.dx * along + px * sd * off + la * 6;
+            const y = f.oy + tip.dy * along + py * sd * off - 2 - la * (26 + h * 12);
+            billow(x, y, (12 + h * 5 + la * 14) * (0.65 + 0.35 * clamp01(la / 0.06)) * (1 - 0.3 * u), (alive ? 0.88 : 0.74) * fade(u) * clamp01(la / 0.05), lit);
+          }
+        }
+      }
+      // Soot thrown up into the corners above the fireball.
+      const u = clamp01(age / span);
+      for (const sx of [-1, 1]) {
+        billow(f.ox + sx * (31 + age * 12), f.oy - 30 - age * 32, (13 + age * 14) * (0.65 + 0.35 * clamp01(age / 0.06)) * (1 - 0.3 * u), (alive ? 0.85 : 0.72) * fade(u) * clamp01(age / 0.05), lit);
+      }
+    }
+    if (layer === 'over' && age > 0.22) {
+      // Body smoke boils up off every cell as the fire cools (the origin waits for its core to die).
       for (let c = 0; c < f.cells.length; c++) {
+        const la = age - 0.22 - (c === 0 ? 0.12 : 0.02 * (c % 3));
+        if (la <= 0) continue;
+        const u = clamp01(la / (SMOKE_LIFE - 0.3));
+        if (u >= 1) continue;
         const cell = f.cells[c];
         const h = hash(f.id, c, 3);
-        const x = (cell.col + 0.5) * T + (h - 0.5) * 18 + la * 9;
-        const y = (cell.row + 0.5) * T - la * (22 + h * 14) - 4;
-        blob(ctx, x, y, 12 + la * 18, h > 0.5 ? smoke : smokeLight, clamp01(la / 0.12) * (1 - life) * 0.42, 'puff');
+        const x = (cell.col + 0.5) * T + (h - 0.5) * 16 + la * 10;
+        const y = (cell.row + 0.5) * T - 6 - la * (30 + h * 16);
+        billow(x, y, (12 + h * 4 + la * 14) * (0.6 + 0.4 * clamp01(la / 0.12)) * (1 - 0.25 * u), 0.62 * fade(u) * clamp01(la / 0.1), lit * 0.8);
       }
     }
   }
+  flushBillows(ctx, two);
 }
 
 export function drawDebris(ctx: Ctx, game: Game, theme: Theme) {
@@ -979,61 +1177,82 @@ export function drawDebris(ctx: Ctx, game: Game, theme: Theme) {
 // Light and atmosphere
 // =============================================================================================
 
-const FIRE_LIGHT = '#ff7f2e';
+const FIRE_LIGHT = '#ff7a2c';
+const FIRE_POOL = '#ff8c3c';
 const FIRE_HOT = '#ffc46a';
 
-/** Pass A, before actors: fire and furnace light pooling on the floor and walls. */
+const flameLife = (a: number) => (a < C.lethalLife ? 1 : clamp01((C.flameLife - a) / (C.flameLife - C.lethalLife)));
+
+/** Pass A, before the flames: fire light pooling on the floor, crates and walls around the blast. */
 export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
+  const two = game.stage === 2;
+  if (game.flames.length || memory.scorch.size) {
+    // Capped pool: overlapping lanes saturate at the fire color instead of summing to white.
+    const g = beginLight(ctx, 0);
+    for (const flame of game.flames) {
+      const a = flame.age, life = flameLife(a);
+      const o = flame.cells[0];
+      const burst = clamp01(1 - a / 0.18);
+      const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
+      glow(g, ox, oy, 168 + burst * 56, FIRE_POOL, 0.8 * life + 0.2 * burst);
+      for (let i = 1; i < flame.cells.length; i++) {
+        const c = flame.cells[i];
+        glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T, 112, FIRE_LIGHT, 0.78 * life);
+      }
+      glow(g, ox, oy, 76, FIRE_HOT, 0.55 * life + 0.3 * burst);
+    }
+    // Fresh scorch keeps glowing as it cools.
+    for (const [k, sc] of memory.scorch) {
+      const age = game.time - sc.born;
+      if (age < 0.25 || age > SCORCH_GLOW) continue;
+      const col = Math.floor(k / 64), row = k % 64;
+      glow(g, (col + 0.5) * T, (row + 0.5) * T, sc.heavy ? 40 : 30, '#ff5a1a', 0.55 * (1 - (age - 0.25) / (SCORCH_GLOW - 0.25)) * (sc.heavy ? 1.2 : 1));
+    }
+    ctx.save();
+    clipPlayfield(ctx);
+    endLight(ctx, 0, two ? 0.62 : 0.9);
+    ctx.restore();
+  }
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const flame of game.flames) {
-    const a = flame.age;
-    const life = a < C.lethalLife ? 1 : clamp01((C.flameLife - a) / (C.flameLife - C.lethalLife));
-    const o = flame.cells[0];
-    const burst = clamp01(1 - a / 0.16);
-    glow(ctx, (o.col + 0.5) * T, (o.row + 0.5) * T, 120 + burst * 60, FIRE_LIGHT, 0.32 * life + 0.35 * burst);
-    for (let i = 1; i < flame.cells.length; i++) {
-      const c = flame.cells[i];
-      glow(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T, 74, FIRE_LIGHT, 0.22 * life);
-    }
-  }
-  if (game.stage === 2) {
+  if (two) {
     const heat = heatLevel(game);
     const t = game.time;
     const intro = game.boss ? clamp01((game.time - game.stageStartedAt) / STAGING.bossIntro) : 1;
     const ignite = 0.35 + 0.65 * intro;
+    // Decoration stays amber and dim: the hot reds and yellows belong to threats.
     const molten = cached(moltenLayer, boardKey(game, 'h') + ':molten', g => paintMolten(g, game));
-    ctx.globalAlpha = (0.5 + 0.22 * heat + 0.14 * Math.sin(t * (2.2 + heat * 2.5))) * ignite;
+    ctx.globalAlpha = (0.42 + 0.16 * heat + 0.08 * Math.sin(t * (2.2 + heat * 2.5))) * ignite;
     ctx.drawImage(molten, 0, 0, ARENA_W, ARENA_H);
     ctx.globalAlpha = 1;
     CHANNELS.forEach((c, ci) => {
-      for (let i = 0; i < 6; i++) {
-        const s0 = (t * (18 + ci * 4) + i * (c.len / 6) + hash(ci, i, 95) * 40) % c.len;
+      for (let i = 0; i < 5; i++) {
+        const s0 = (t * (18 + ci * 4) + i * (c.len / 5) + hash(ci, i, 95) * 40) % c.len;
         const p = channelPoint(c, s0);
-        glow(ctx, p.x, p.y, 16, '#ffb040', 0.35 * ignite);
+        glow(ctx, p.x, p.y, 14, '#c08048', 0.12 * ignite);
       }
     });
     for (let i = 0; i < MOUTHS.length; i++) {
       const m = MOUTHS[i];
-      glow(ctx, m.x, 40, m.w * 2.2, '#ff8a2a', (0.2 + 0.16 * heat + 0.05 * Math.sin(t * 9 + i * 2)) * ignite);
+      glow(ctx, m.x, 40, m.w * 2, '#e0782c', (0.12 + 0.1 * heat + 0.04 * Math.sin(t * 9 + i * 2)) * ignite);
     }
     for (let i = 0; i < VENTS.length; i++) {
       const [vx, vy] = VENTS[i];
-      glow(ctx, (vx + 0.5) * T, (vy + 0.5) * T, 70, '#ff8a2a', (0.1 + 0.18 * heat * (0.55 + 0.45 * Math.sin(t * (3 + heat * 5) + i * 1.7))) * ignite);
+      glow(ctx, (vx + 0.5) * T, (vy + 0.5) * T, 46, '#b8642c', (0.04 + 0.07 * heat * (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7))) * ignite);
     }
     const b = game.boss;
     if (b) {
       const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
-      const phase = b.hp > 0 ? bossPhase(b) : 3;
-      glow(ctx, bx, by + 14, 160 + phase * 22, '#ff7a26', (0.2 + phase * 0.08 + 0.04 * Math.sin(t * 7)) * ignite);
+      if (b.hp > 0) {
+        const phase = bossPhase(b);
+        glow(ctx, bx, by + 14, 160 + phase * 22, '#ff7a26', (0.2 + phase * 0.08 + 0.04 * Math.sin(t * 7)) * ignite);
+      } else if (game.clearAge >= 0) {
+        // The wreck's dying furnace keeps a low, flickering ember pool.
+        const k = game.clearAge;
+        const ember = k < 0.95 ? 0.4 : 0.22 + 0.4 * clamp01(1 - (k - 0.95) / 1.4);
+        glow(ctx, bx, by + 18, 150, '#ff7a26', ember * (0.85 + 0.15 * Math.sin(t * 13)));
+      }
     }
-  }
-  // Fresh scorch still glows.
-  for (const [k, sc] of memory.scorch) {
-    const age = game.time - sc.born;
-    if (age < 0.3 || age > 1.6) continue;
-    const col = Math.floor(k / 64), row = k % 64;
-    glow(ctx, (col + 0.5) * T, (row + 0.5) * T, sc.heavy ? 34 : 26, '#ff6a1e', 0.3 * (1 - (age - 0.3) / 1.3) * (sc.heavy ? 1.3 : 1));
   }
   for (const bomb of game.bombs) {
     if (!Number.isFinite(bomb.fuse)) continue;
@@ -1044,25 +1263,31 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
   ctx.restore();
 }
 
-/** Pass B, after actors: bloom on fire, sparks of light, embers and character lights. */
+/**
+ * Pass B, after the flames and before the actors: a capped bloom on the fire itself. Characters are
+ * drawn after it, so anyone standing in the blast stays crisp instead of washing out.
+ */
+export function drawFlameBloom(ctx: Ctx, game: Game) {
+  if (game.flames.length === 0) return;
+  const g = beginLight(ctx, 1);
+  for (const flame of game.flames) {
+    const a = flame.age, life = flameLife(a);
+    const o = flame.cells[0];
+    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
+    if (a < 0.1) glow(g, ox, oy, 44 + (a / 0.1) * 40, '#fff0c8', 0.85 * (1 - a / 0.1));
+    glow(g, ox, oy - 4, 70, FIRE_HOT, 0.8 * life);
+    for (let i = 1; i < flame.cells.length; i++) {
+      const c = flame.cells[i];
+      glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T - 3, 44, '#ffa048', 0.6 * life);
+    }
+  }
+  endLight(ctx, 1, 0.42);
+}
+
+/** Pass C, after the actors: embers, pickup glints, furnace air and the player's lens light. */
 export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const flame of game.flames) {
-    const a = flame.age;
-    const life = a < C.lethalLife ? 1 : clamp01((C.flameLife - a) / (C.flameLife - C.lethalLife));
-    const o = flame.cells[0];
-    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
-    if (a < 0.1) {
-      const f = 1 - a / 0.1;
-      glow(ctx, ox, oy, 40 + (1 - f) * 50, '#fff3d0', 0.6 * f);
-    }
-    glow(ctx, ox, oy - 4, 72, FIRE_HOT, 0.6 * life);
-    for (let i = 1; i < flame.cells.length; i++) {
-      const c = flame.cells[i];
-      glow(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T - 3, 48, FIRE_HOT, 0.46 * life);
-    }
-  }
   // Embers rising from recent blasts.
   for (const m of memory.flames.values()) {
     const age = game.time - m.born;
@@ -1116,8 +1341,8 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
       } else if (game.clearAge >= 0) {
         // Overpressure glow builds through the death sequence, then dies with the last burst.
         const k = game.clearAge;
-        const build = k < STAGING.bossDeath ? clamp01(k / 0.9) : clamp01(1 - (k - STAGING.bossDeath) / 0.8);
-        glow(ctx, bx, by, 90 + build * 120, '#ffb45a', 0.25 + 0.5 * build);
+        const build = k < FINAL_BURST ? clamp01(k / 0.9) : clamp01(1 - (k - FINAL_BURST) / 0.45) ** 2;
+        glow(ctx, bx, by, 90 + build * 120, '#ffb45a', 0.1 + 0.55 * build);
       }
     }
   }
@@ -1154,13 +1379,75 @@ function drawHeatShimmer(ctx: Ctx, time: number, heat: number) {
   ctx.lineCap = 'butt';
 }
 
+// =============================================================================================
+// Boss death: arena-wide light wash and the wreck venting steam
+// =============================================================================================
+
+const FINAL_BURST = BOSS_BURSTS[BOSS_BURSTS.length - 1][0];
+
+/**
+ * Warm wash after the final burst: the whole furnace room flares and then settles over ~1.5 s.
+ * Drawn in world space before the actors, so the player and the wreck stay crisp against it.
+ */
+export function drawDeathWash(ctx: Ctx, game: Game, alpha: number) {
+  const b = game.boss;
+  if (!b || b.hp > 0 || game.clearAge < FINAL_BURST) return;
+  const u = (game.clearAge - FINAL_BURST) / 1.5;
+  if (u >= 1) return;
+  const k = (1 - u) ** 1.6 * clamp01((game.clearAge - FINAL_BURST) / 0.06);
+  const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(bx, by, 0, bx, by, 620);
+  g.addColorStop(0, `rgba(255,214,150,${0.5 * k})`);
+  g.addColorStop(0.3, `rgba(255,170,90,${0.3 * k})`);
+  g.addColorStop(0.7, `rgba(255,120,50,${0.17 * k})`);
+  g.addColorStop(1, `rgba(220,80,30,${0.1 * k})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(-20, -20, ARENA_W + 40, ARENA_H + 40);
+  ctx.restore();
+}
+
+/** Jets of steam venting from the wreck through the victory beat (clearAge ~1.0 -> 3.2). */
+const WRECK_VENTS: [number, number, number, number][] = [
+  // dx, dy, lean (px/s sideways), rate
+  [-22, -34, -14, 1.3], [24, -30, 16, 1.15], [0, 6, 4, 0.9], [-34, 8, -22, 1.05], [36, 10, 20, 0.95],
+];
+export function drawAftermath(ctx: Ctx, game: Game, alpha: number) {
+  const b = game.boss;
+  if (!b || b.hp > 0 || game.clearAge < 0.9) return;
+  const k = game.clearAge;
+  const env = clamp01((k - 0.9) / 0.3) * clamp01((3.4 - k) / 0.8);
+  if (env <= 0) return;
+  const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
+  const steam = sprite(P.steam, 'puff'), grey = sprite('#aab6ba', 'puff');
+  for (let v = 0; v < WRECK_VENTS.length; v++) {
+    const [dx, dy, lean, rate] = WRECK_VENTS[v];
+    // Each vent sputters: pressure surges on its own rhythm.
+    const surge = 0.6 + 0.4 * Math.sin(k * (5 + v) + v * 1.7);
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const u = (k * rate + i / n + hash(v, i, 5) * 0.08) % 1;
+      const born = k - u / rate;
+      if (born < 0.95) continue;
+      const x = bx + dx + lean * u * 1.4 + Math.sin(u * 5 + v + i) * 5 * u;
+      const y = by + dy - u * (62 + 18 * hash(v, i, 6));
+      const r = 7 + u * 26;
+      const a = env * surge * (1 - u) ** 1.4 * clamp01(u / 0.08) * 0.62;
+      ctx.globalAlpha = a;
+      ctx.drawImage(i % 3 ? steam : grey, x - r, y - r, r * 2, r * 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 let vignetteCache: { ctx: Ctx; stage: number; gradient: CanvasGradient } | null = null;
 export function drawVignette(ctx: Ctx, game: Game) {
   if (!vignetteCache || vignetteCache.ctx !== ctx || vignetteCache.stage !== game.stage) {
     const two = game.stage === 2;
     const g = ctx.createRadialGradient(ARENA_W / 2, ARENA_H / 2 - (two ? 40 : 0), two ? 170 : 230, ARENA_W / 2, ARENA_H / 2, two ? 500 : 540);
     g.addColorStop(0, 'rgba(5,10,16,0)');
-    g.addColorStop(1, two ? 'rgba(22,4,2,0.62)' : 'rgba(2,8,14,0.5)');
+    g.addColorStop(1, two ? 'rgba(22,4,2,0.5)' : 'rgba(2,8,14,0.5)');
     vignetteCache = { ctx, stage: game.stage, gradient: g };
   }
   ctx.fillStyle = vignetteCache.gradient;

@@ -137,3 +137,55 @@ export function blob(ctx: Ctx, x: number, y: number, radius: number, hex: string
   ctx.drawImage(sprite(hex, kind), x - radius, y - radius, radius * 2, radius * 2);
   ctx.globalAlpha = 1;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Capped light passes
+// ---------------------------------------------------------------------------------------------
+
+type LightBuffer = { canvas: HTMLCanvasElement; g: Ctx; w: number; h: number; res: number };
+const lightBuffers: LightBuffer[] = [];
+
+/**
+ * Starts a tone-capped light pass. Glows drawn into the returned context accumulate with normal
+ * blending on black, so overlapping lights saturate at their own color instead of summing to white;
+ * `endLight` then adds the buffer onto `ctx` once. The buffer mirrors ctx's current transform at a
+ * reduced resolution (light is soft, so half resolution is invisible and cheap).
+ */
+export function beginLight(ctx: Ctx, slot = 0, res = 0.5): Ctx {
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const w = Math.max(1, Math.ceil(cw * res)), h = Math.max(1, Math.ceil(ch * res));
+  let buf = lightBuffers[slot];
+  if (!buf || buf.w !== w || buf.h !== h) {
+    const canvas = makeCanvas(w, h);
+    buf = { canvas, g: canvas.getContext('2d')!, w, h, res };
+    lightBuffers[slot] = buf;
+  }
+  const g = buf.g;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, h);
+  const m = ctx.getTransform();
+  g.setTransform(m.a * res, m.b * res, m.c * res, m.d * res, m.e * res, m.f * res);
+  return g;
+}
+
+/** Adds the light buffer from `beginLight` onto ctx (respecting ctx's current clip). */
+export function endLight(ctx: Ctx, slot = 0, strength = 1) {
+  const buf = lightBuffers[slot];
+  if (!buf || strength <= 0.003) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.min(1, strength);
+  ctx.drawImage(buf.canvas, 0, 0, buf.w, buf.h, 0, 0, buf.w / buf.res, buf.h / buf.res);
+  ctx.restore();
+}
+
+/** Inner playfield clip (inside the wall frame), in world coordinates. */
+export function clipPlayfield(ctx: Ctx) {
+  ctx.beginPath();
+  ctx.rect(T, T, ARENA_W - 2 * T, ARENA_H - 2 * T);
+  ctx.clip();
+}
