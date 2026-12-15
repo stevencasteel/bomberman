@@ -1,6 +1,6 @@
 # Final human playtest
 
-Build 0.6.0 · tuning 8 · seed 1994. The following are checks for the human, not claims of runtime verification.
+Build 0.8.0 · tuning 10 · seed 1994. The following are checks for the human, not claims of runtime verification.
 
 1. **First impression:** boot straight into Stage 1; read the animated arrows/X hint; check character, hard blocks, crates, pickups and enemy silhouettes.
 2. **Movement:** all four corner approaches, including previously stuck corners; multiple held directions; base and upgraded speed; no wall phasing or unwanted diagonal movement.
@@ -13,12 +13,12 @@ Build 0.6.0 · tuning 8 · seed 1994. The following are checks for the human, no
 9. **Rival A:** amber HP pips, attacks, escape planning, hit-stun and self-damage; does it pursue you enough?
 10. **Rival B:** violet flanking pressure, combined enemies, pickup competition and fair bomb warnings; note excessive caution or trapped movement.
 11. **Arena clear:** all eight enemies required; no surprise post-clear damage; automatic boss transition preserving lives/powers.
-12. **Boss warnings:** forge circles/flight, kick chevrons, fixed charge direction; compare sound on/off. Can you identify commitments and exploit recoveries?
+12. **Boss intro and warnings:** the King holds still for the 1.6-second intro while you stay protected; forge circles/flight, kick chevrons, fixed charge direction; compare sound on/off. Can you identify commitments and exploit recoveries?
 13. **Boss bombs:** kick and chain boss bombs; offer player bombs to kick; verify body blocks bombs and charge crushes crates but not hard blocks.
 14. **Boss phases:** 8/4 HP transitions; warnings retain duration; speed/cadence increase without obscuring safe routes.
 15. **Death:** fatal explosion remains visible, sound is clear, only one life consumed, old danger neutralized; no trapped lower-right respawn; progress preserved.
 16. **Mutual destruction:** if encountered, player death plus final enemy/boss defeat respects life count and only transitions once.
-17. **Victory:** SLICE CLEAR then automatic fresh run; reset all enemies/powers and restore authored crates.
+17. **Victory:** the King's death sequence, then the BOILER KING DEFEATED panel and an automatic fresh run after 4.2 seconds; reset all enemies/powers and restore authored crates. R restarts at any point.
 18. **Audio:** placement, fuse, kick, chain, pickups, hits/deaths and boss warnings distinguishable. M mutes everything without lingering sound; warnings remain audible in busy fights.
 19. **Lifecycle:** resize/letterboxing, hide or alt-tab while moving, return without time jumps or stuck input; H/M/R repeated; no duplicate audio/loops.
 20. **Sustained play:** repeat the full slice; report lingering debris, rising volume, stutter, stuck AI, or broken transitions. No reduced-motion mode is intended.

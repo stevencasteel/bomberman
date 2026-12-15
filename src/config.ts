@@ -25,7 +25,7 @@ export const CONFIG = {
   /** Bombs this close to detonating paint their blast footprint on the floor. */
   dangerPreview: 0.55,
   seed: 1994,
-  tuning: 9,
+  tuning: 10,
 } as const;
 
 /** Presentation beats shared by gameplay (game.ts/boss.ts) and rendering. Seconds. */

@@ -1,6 +1,6 @@
-# Bomberman · Boiler King
+# Boiler King
 
-A two-stage, single-player browser game: clear six monsters and two rival bombers, then defeat the Boiler King. Grid combat, destructible crates, kicked bombs, chain reactions, stolen power-ups, and three boss attacks use procedural Canvas 2D art and synthesized Web Audio. Boots directly into play. A run timer tracks your clear time and keeps your best in local storage. No menus, imported assets, or reduced-motion support.
+A two-stage, single-player browser game: as the Stoker, clear six imps and two rival bombers (the Welder and the Hood) from the Boilerworks, then defeat the Boiler King in the Furnace. Grid combat, destructible crates, kicked bombs, chain reactions, stolen power-ups, and three boss attacks use procedural Canvas 2D art and synthesized Web Audio. Boots directly into play. A run timer tracks your clear time and keeps your best in local storage. No menus, imported assets, or reduced-motion support.
 
 [Play the published build](https://stevencasteel.github.io/bomberman/)
 
@@ -11,7 +11,7 @@ npm install
 npm run dev -- --port 5174
 ```
 
-Open the URL printed by Vite. `npm run typecheck` checks TypeScript; `npm run build` checks types and builds `dist`; `npm run preview` serves the production build.
+Open the URL printed by Vite. `npm run typecheck` checks TypeScript; `npm run build` checks types and builds `dist`; `npm run preview` serves the production build. `npm run qa` captures the deterministic screenshot suite from `dist` (see Validation); `npm run check` runs typecheck, build and capture together and fails on any console/page error or broken invariant.
 
 | Key | Action |
 | --- | --- |
@@ -26,7 +26,7 @@ Audio unlocks on a key or canvas pointer gesture. Browser audio failure leaves g
 
 ## Current build
 
-Version **0.7.0**, tuning **9**, gameplay seed **1994**. All six phases/twelve checkpoints are implemented. Gameplay choices use a seeded RNG separate from cosmetic particles and audio. Historical checkpoint notes are retained in CHECKPOINT-HISTORY.md; this README describes the current build.
+Version **0.8.0**, tuning **10**, gameplay seed **1994**. All six phases/twelve checkpoints are implemented. Gameplay choices use a seeded RNG separate from cosmetic particles and audio. Historical checkpoint notes are retained in CHECKPOINT-HISTORY.md; this README describes the current build.
 
 | System | Selected constants |
 | --- | --- |
@@ -48,10 +48,11 @@ Version **0.7.0**, tuning **9**, gameplay seed **1994**. All six phases/twelve c
 | Charge | 0.62-second warning, 288 units/s up to four tiles, 1.35-second dropped-bomb fuse, 0.50-second recovery |
 | Boss cadence | 1.35–1.65 / 1.15–1.45 / 0.95–1.25 seconds after recovery, selected at a movement anchor |
 | Boss attack weights | Forge/kick/charge: 60/40/0, 45/30/25, 35/30/35; at most two repeats when another attack is eligible |
-| Transitions | Arena clear 1.1 seconds; slice clear 1.8 seconds then fresh run |
+| Transitions | Arena clear 1.1 seconds; boss intro 1.6 seconds (the King holds still, player protected 2.1 seconds); victory hold 4.2 seconds then fresh run |
+| Chain combo | A flame-triggered bomb within 0.3 seconds of the previous link extends the chain; CHAIN ×N callout from 2 |
 | Boss standoff | Holds about 2.6 / 2.2 / 1.8 tiles from the player by phase and prefers lanes that line up a charge |
 | Danger preview | Bombs inside 0.55 seconds of detonation (or chain-triggered) tint their blast footprint |
-| Hit stop | Player death 0.05 seconds; boss defeat 0.07 seconds; all gameplay timers freeze together |
+| Hit stop | Player death 0.05 seconds; boss defeat 0.12 seconds; all gameplay timers freeze together |
 
 Eight authored Stage 1 pickups: two Bomb Up, two Fire Up, two Speed Up, Heart and Remote. Pickups emerge after covering flames finish; later lethal flames destroy them. Remote affects newly placed bombs only; they have no automatic fuse but remain chain-triggerable. Powers and defeated enemies persist through a lost life. Hearts remain uncollected when they cannot heal.
 
@@ -61,15 +62,24 @@ Rivals prioritize safety, pursuit, useful visible pickups, and crates that advan
 
 Native oscillators and filtered reusable noise, panned by arena position, provide footsteps, placement, kick, fuse accents, chain ticks, blasts, block breaks, reveal/collection variants, enemy hits/deaths, player death, boss warnings/phases and clear cues. Master gain ramps, compression and a 20-voice cap limit density; high-priority warnings/deaths can replace lower-priority voices. Fuse accents are rate-limited, not allocated per frame. No music is included.
 
-Rendering uses 2.5D blocks with cast shadows, depth-sorted actors, an additive light pass (flames, fuse sparks, pickups, furnace vents, the King's furnace) and a per-stage vignette. All colors live in `PALETTE` and `THEMES` in config.ts. The Boiler King carries a pressure gauge whose needle climbs as it takes damage, a steaming chimney and a furnace that runs hotter by phase.
+Rendering uses 2.5D procedural Canvas 2D art split into owned modules: `render/world.ts` (arena, flames, light), `render/actors.ts` (characters, bombs, pickups, boss and its telegraphs), `render/hud.ts` (HUD, banners, page frame state) and `feedback.ts` (particles, rings, decals, shake). Static tile layers and character sprites are cached in offscreen canvases; a frame costs about 1–5 ms even under headless software rendering.
+
+- **Cast:** the Stoker (copper boiler head, single cyan porthole lens, pilot-light flame, azure overalls, cyan rim light and ground ring) is the only cyan entity on screen. The Welder (amber) and the Hood (violet) have distinct silhouettes with under-foot HP bars and accent-coloured hit flashes. Valve-imps are coral, piston-imps acid lime.
+- **Threat language:** every live bomb projects its blast footprint from placement in one red-magenta hatch that intensifies as the fuse runs down, with a merged outline around all lethal tiles. Boss movement threats (charge lane with countdown and end-cap, kick lane, forge reticles, DROP markers, the player-in-danger badge) use hazard yellow with black stripes. Decoration stays amber.
+- **Fire:** layered per-bomb flames with white-hot origin flashes, additive halos, shock rings, gravity sparks, smoke, persistent scorch and crate splinters; chains add a CHAIN ×N plate.
+- **Stages:** the Boilerworks is cool steel with a pipe header, gauges and a back-wall face; the Furnace has firebrick walls, fireboxes, molten channels and amber beacons, vents and embers that escalate with the King's phase.
+- **Boss set pieces:** a 1.6-second intro (camera push-in, slim encounter bars, title card, ignition flare, health bar filling); hazard-yellow attack tags; a death sequence of five staged bursts, a flying crown and recognisable machine parts, a persistent smoking wreck, an arena-wide light wash, then the gold victory panel with run time, best and NEW BEST.
+- **Frame:** on wide screens, full-height cabinet panels beside the arena show the route, lives, run clock, loadout, the boiler-pressure gauge, rival or King cards and the boss move list; they hide on narrow screens.
 
 Typed simulation events drive audio and effects once. Effects include placement pulses, arm/foot accents, flame-core growth, pickup rise and collection rings, enemy fragments, boss vent/defeat particles, and bounded world shake. Fatal flames remain visible during death. HUD stays unshaken; effects are clipped to the arena. Audio/particles cannot modify gameplay state. Restart resets effects; hot reload cleans listeners, animation frames and AudioContext.
 
-Limits: 500 particles, 32 effect rings, 24 shake impulses, 32 debris groups, 128 pending feedback events, 20 audio voices, and 24 combined live bombs/explosion events. At maximum range this bounds stored flame cells at 504. The original suggested 160-cell budget was raised so upgraded rival/player chains never lose damaging cells; new placements are rejected when the shared event budget is full. Cosmetic randomness is separate from gameplay RNG.
+Limits: 500 particles, 40 effect rings, 24 shake impulses (combined shake capped at 10 units), 48 scorch decals, 32 debris groups, 128 pending feedback events, 20 audio voices, and 24 combined live bombs/explosion events. At maximum range this bounds stored flame cells at 504. The original suggested 160-cell budget was raised so upgraded rival/player chains never lose damaging cells; new placements are rejected when the shared event budget is full. Cosmetic randomness is separate from gameplay RNG.
 
 ## Validation and known approximations
 
-Strict TypeScript checking and production build passed for this checkpoint. The 0.7.0 renderer was boot-checked in a browser (both stages, flames, danger preview, clear banner) by stepping the simulation directly; no real-time playtest, profiling or tuning sweeps were performed. **Feel, sound balance, AI fairness and sustained performance await human playtest.**
+Strict TypeScript checking and the production build pass. `?qa=1` loads a deterministic capture bridge (`src/qa.ts`, never loaded otherwise) that takes the clock away from the real-time loop and steps the simulation in exact 60 Hz ticks. `scripts/qa-capture.cjs` serves `dist`, runs seven scenarios (opening, first blast, chain reaction, rival duel, boss intro, phase-3 charge, boss defeat) through the shipping renderer at 1280×800, and writes numbered PNGs plus `telemetry.json`: console/page errors, failed requests, invariants, entity state, effect counts, render time and canvas brightness statistics.
+
+The presentation was raised through a Gauntlet loop (see `gauntlet/`): parallel builders with disjoint file ownership, one verification gate per round, and a fresh-context critic scoring only the screenshots and telemetry against `gauntlet/RUBRIC.md`. Each round's evidence and verdict is in `gauntlet/round-N/`. Captures and critic scores are not a playtest. **Feel, sound balance, AI fairness and sustained performance still await human playtest.**
 
 - Moving-bomb prediction conservatively includes possible lane origins; rivals may reject otherwise viable kicks or escapes.
 - Rivals and the player block each other as circles (radius 13). Overlapping bodies may always separate, so neither can pin the other on a tile seam. Rival route planning still treats other actors' tiles as occupied. A rival stalled for 0.5 seconds backs off to the roomier nearby tile center.
@@ -81,6 +91,6 @@ Strict TypeScript checking and production build passed for this checkpoint. The 
 - Simultaneous blasts resolve in stable bomb-id/insertion order. A block destroyed earlier in the tick can expose a path to a later blast.
 - Collection feedback uses an expanding colored ring/particles rather than retaining and shrinking the specific pickup icon. Audio is procedural effects only.
 - The only saved data is the best clear time. There is no boss-selection shortcut. R always returns to Stage 1.
-- Dev builds expose the game as `window.__game` for console inspection.
+- Dev builds expose the game as `window.__game` for console inspection; `?qa=1` exposes the capture bridge as `window.__qa`.
 
 See PLAYTEST.md for the final human checklist, PHASES.md for implementation checkpoints, and HANDOFF.md for the specification and user overrides.
