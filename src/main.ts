@@ -11,6 +11,8 @@ if (!ctx) throw new Error('Canvas 2D is required.');
 const context = ctx;
 const input = new Input(), game = new Game(), sound=new Sound(), effects=new Effects();
 let epoch=game.epoch;
+/** `?qa=1` hands the clock to the deterministic capture bridge in qa.ts (never loaded otherwise). */
+const qaMode = new URLSearchParams(location.search).has('qa');
 // Dev-only handle for inspecting state from the console; stripped from production builds.
 if(import.meta.env.DEV)(window as unknown as {__game:Game}).__game=game;
 const BEST_KEY='boiler-king.best';
@@ -19,28 +21,31 @@ let savedBest=game.bestTime;
 const unlock=(event:Event)=>{if(event instanceof KeyboardEvent&&(event.repeat||event.ctrlKey||event.metaKey||event.altKey))return;void sound.unlock();};
 window.addEventListener('keydown',unlock);canvas.addEventListener('pointerdown',unlock);
 let frame = 0, last = 0, accumulator = 0;
-let suspended = document.hidden || !document.hasFocus();
+let suspended = !qaMode && (document.hidden || !document.hasFocus());
 function resize() {
   const side = Math.min(window.innerWidth, window.innerHeight);
   const pixels = Math.round(side * Math.min(window.devicePixelRatio || 1, C.dprCap));
   canvas.width = pixels; canvas.height = pixels;
   context.setTransform(pixels / C.size, 0, 0, pixels / C.size, 0, 0);
 }
-function focusChanged() { suspended = document.hidden || !document.hasFocus(); input.clear(); last = 0; accumulator = 0; game.sync();sound.state(game.soundEnabled,!suspended); }
+function focusChanged() { if(qaMode)return; suspended = document.hidden || !document.hasFocus(); input.clear(); last = 0; accumulator = 0; game.sync();sound.state(game.soundEnabled,!suspended); }
+/** One fixed 60 Hz simulation step plus its feedback fan-out. Shared by the real loop and the QA bridge. */
+function tick() {
+  game.update(input);
+  if(epoch!==game.epoch){effects.reset();sound.reset();epoch=game.epoch;}
+  sound.state(game.soundEnabled,true);effects.update(C.step);effects.accept(game.events);sound.accept(game.events);game.events=[];
+  sound.fuse(game.bombs.some(b=>b.fuse<.7),!game.dead&&game.bombs.some(b=>Number.isFinite(b.fuse)));
+  if(game.bestTime!==savedBest){savedBest=game.bestTime;if(!qaMode)try{localStorage.setItem(BEST_KEY,String(savedBest));}catch{ /* best time is a nicety */ }}
+}
 function loop(now: number) {
   if (last === 0) last = now;
-  if (!suspended) {
+  if (!suspended && !qaMode) {
     accumulator += Math.min((now - last) / 1000, C.step * C.maxTicks);
     let ticks = 0;
-    while (accumulator >= C.step && ticks < C.maxTicks) { game.update(input);
-      if(epoch!==game.epoch){effects.reset();sound.reset();epoch=game.epoch;}
-      sound.state(game.soundEnabled,true);effects.update(C.step);effects.accept(game.events);sound.accept(game.events);game.events=[];
-      sound.fuse(game.bombs.some(b=>b.fuse<.7),!game.dead&&game.bombs.some(b=>Number.isFinite(b.fuse)));
-      if(game.bestTime!==savedBest){savedBest=game.bestTime;try{localStorage.setItem(BEST_KEY,String(savedBest));}catch{ /* best time is a nicety */ }}
-      accumulator -= C.step; ticks++; }
+    while (accumulator >= C.step && ticks < C.maxTicks) { tick(); accumulator -= C.step; ticks++; }
   }
   last = now;
-  render(context, game, input, suspended ? 1 : accumulator / C.step, suspended, effects);
+  render(context, game, input, suspended ? 1 : qaMode ? 1 : accumulator / C.step, suspended, effects);
   frame = requestAnimationFrame(loop);
 }
 window.addEventListener('resize', resize);
@@ -48,6 +53,12 @@ window.addEventListener('blur', focusChanged);
 window.addEventListener('focus', focusChanged);
 document.addEventListener('visibilitychange', focusChanged);
 resize(); frame = requestAnimationFrame(loop);
+if (qaMode) void import('./qa').then(m => m.install({
+  game, input, effects, tick,
+  draw: () => render(context, game, input, 1, false, effects),
+  canvas,
+  reset: () => { game.bestTime = null; savedBest = null; },
+}));
 if (import.meta.hot) import.meta.hot.dispose(() => {
   cancelAnimationFrame(frame); input.dispose();sound.dispose();effects.reset();window.removeEventListener('keydown',unlock);canvas.removeEventListener('pointerdown',unlock);
   window.removeEventListener('resize', resize); window.removeEventListener('blur', focusChanged); window.removeEventListener('focus', focusChanged); document.removeEventListener('visibilitychange', focusChanged);

@@ -48,6 +48,17 @@ export class Input {
     return dirs.sort((a, b) => b[1] - a[1]).map(([d]) => d);
   }
 
+  /** QA bridge only: hold or release an action as if its key changed. */
+  inject(action: Action, held: boolean) {
+    if (held && !this.held.has(action)) { this.held.set(action, ++this.sequence); this.presses.add(action); }
+    if (!held) this.held.delete(action);
+  }
+
+  /** QA bridge only: latch a one-shot press for the next tick. */
+  tap(action: Action) {
+    this.presses.add(action);
+  }
+
   clear() {
     this.held.clear();
     this.presses.clear();

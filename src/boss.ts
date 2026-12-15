@@ -1,6 +1,6 @@
 import { CONFIG as C, DIRECTIONS, type Direction } from './config';
 import { clearCircle, overlapsTile, type Tile } from './collision';
-import type { Game, Bomb } from './game';
+import type { Game } from './game';
 import { occupied } from './rivals';
 export type Attack='forge'|'kick'|'charge';
 export const BOSS={radius:30,hp:12,invulnerability:.36,forgeWarning:.55,flight:.28,forgeRecovery:.35,kickWarning:.38,kickSpeed:430,kickRush:240,kickRecovery:.3,chargeWarning:.62,chargeSpeed:288,chargeRecovery:.5} as const;
