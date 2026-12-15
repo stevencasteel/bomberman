@@ -1,0 +1,730 @@
+{
+  "generatedAt": "2026-12-15T05:06:28.162Z",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "url": "/?qa=1 (production build)",
+  "totalCaptureMs": 4350,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "consoleWarnings": [],
+  "brokenInvariants": [],
+  "bundle": [
+    {
+      "file": "index-BEkrnb1x.js",
+      "bytes": 247654
+    },
+    {
+      "file": "index-Dh0dKN_m.css",
+      "bytes": 27851
+    },
+    {
+      "file": "qa-BCK-ISzw.js",
+      "bytes": 5487
+    }
+  ],
+  "shots": [
+    {
+      "file": "00_opening.png",
+      "captureMs": 257,
+      "scenario": "00_opening",
+      "stage": 1,
+      "simTime": 1.467,
+      "lives": 3,
+      "dead": false,
+      "protection": 0,
+      "player": {
+        "x": 129.8,
+        "y": 552,
+        "facing": "right",
+        "moving": true
+      },
+      "loadout": {
+        "capacity": 2,
+        "range": 2,
+        "speed": 165,
+        "remote": false
+      },
+      "bombs": [],
+      "flames": {
+        "count": 0,
+        "cells": 0,
+        "lethal": 0
+      },
+      "crates": 44,
+      "pickupsVisible": [],
+      "minionsAlive": 6,
+      "rivals": [
+        {
+          "id": 1,
+          "hp": 3,
+          "active": false,
+          "hitFlash": false
+        },
+        {
+          "id": 2,
+          "hp": 3,
+          "active": false,
+          "hitFlash": false
+        }
+      ],
+      "boss": null,
+      "notice": null,
+      "clearAge": -1,
+      "finalTime": null,
+      "fx": {
+        "particles": 0,
+        "rings": 0,
+        "shakeImpulses": 0
+      },
+      "renderMsAvg": 0.57,
+      "canvas": {
+        "width": 800,
+        "height": 800,
+        "meanLuma": 58.9,
+        "lumaStdDev": 43.3,
+        "brightFraction": 0.009
+      },
+      "invariants": [
+        {
+          "name": "player position finite",
+          "ok": true
+        },
+        {
+          "name": "boss banner implies live boss",
+          "ok": true
+        },
+        {
+          "name": "stage 2 has a boss",
+          "ok": true
+        },
+        {
+          "name": "clear implies enemies defeated",
+          "ok": true
+        },
+        {
+          "name": "particle cap respected",
+          "ok": true
+        },
+        {
+          "name": "bomb+flame budget respected",
+          "ok": true
+        },
+        {
+          "name": "lives in range",
+          "ok": true
+        },
+        {
+          "name": "player alive in capture",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "file": "01_first_blast.png",
+      "captureMs": 421,
+      "scenario": "01_first_blast",
+      "stage": 1,
+      "simTime": 2.95,
+      "lives": 3,
+      "dead": false,
+      "protection": 0,
+      "player": {
+        "x": 120,
+        "y": 456,
+        "facing": "down",
+        "moving": false
+      },
+      "loadout": {
+        "capacity": 2,
+        "range": 2,
+        "speed": 165,
+        "remote": false
+      },
+      "bombs": [],
+      "flames": {
+        "count": 1,
+        "cells": 6,
+        "lethal": 1
+      },
+      "crates": 43,
+      "pickupsVisible": [],
+      "minionsAlive": 6,
+      "rivals": [
+        {
+          "id": 1,
+          "hp": 3,
+          "active": false,
+          "hitFlash": false
+        },
+        {
+          "id": 2,
+          "hp": 3,
+          "active": false,
+          "hitFlash": false
+        }
+      ],
+      "boss": null,
+      "notice": null,
+      "clearAge": -1,
+      "finalTime": null,
+      "fx": {
+        "particles": 75,
+        "rings": 1,
+        "shakeImpulses": 2
+      },
+      "renderMsAvg": 4.55,
+      "canvas": {
+        "width": 800,
+        "height": 800,
+        "meanLuma": 64,
+        "lumaStdDev": 46.5,
+        "brightFraction": 0.0154
+      },
+      "invariants": [
+        {
+          "name": "player position finite",
+          "ok": true
+        },
+        {
+          "name": "boss banner implies live boss",
+          "ok": true
+        },
+        {
+          "name": "stage 2 has a boss",
+          "ok": true
+        },
+        {
+          "name": "clear implies enemies defeated",
+          "ok": true
+        },
+        {
+          "name": "particle cap respected",
+          "ok": true
+        },
+        {
+          "name": "bomb+flame budget respected",
+          "ok": true
+        },
+        {
+          "name": "lives in range",
+          "ok": true
+        },
+        {
+          "name": "player alive in capture",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "file": "02_chain_reaction.png",
+      "captureMs": 614,
+      "scenario": "02_chain_reaction",
+      "stage": 1,
+      "simTime": 14.8,
+      "lives": 3,
+      "dead": false,
+      "protection": 0.733,
+      "player": {
+        "x": 264,
+        "y": 552,
+        "facing": "left",
+        "moving": false
+      },
+      "loadout": {
+        "capacity": 4,
+        "range": 3,
+        "speed": 165,
+        "remote": false
+      },
+      "bombs": [
+        {
+          "owner": 1,
+          "col": 1,
+          "row": 1,
+          "fuse": 1.85,
+          "chained": false
+        },
+        {
+          "owner": 2,
+          "col": 13,
+          "row": 1,
+          "fuse": 1.85,
+          "chained": false
+        }
+      ],
+      "flames": {
+        "count": 4,
+        "cells": 25,
+        "lethal": 4
+      },
+      "crates": 40,
+      "pickupsVisible": [],
+      "minionsAlive": 6,
+      "rivals": [
+        {
+          "id": 1,
+          "hp": 3,
+          "active": true,
+          "hitFlash": false
+        },
+        {
+          "id": 2,
+          "hp": 3,
+          "active": true,
+          "hitFlash": false
+        }
+      ],
+      "boss": null,
+      "notice": null,
+      "clearAge": -1,
+      "finalTime": null,
+      "fx": {
+        "particles": 301,
+        "rings": 4,
+        "shakeImpulses": 11
+      },
+      "renderMsAvg": 7.22,
+      "canvas": {
+        "width": 800,
+        "height": 800,
+        "meanLuma": 71.5,
+        "lumaStdDev": 52.7,
+        "brightFraction": 0.0303
+      },
+      "invariants": [
+        {
+          "name": "player position finite",
+          "ok": true
+        },
+        {
+          "name": "boss banner implies live boss",
+          "ok": true
+        },
+        {
+          "name": "stage 2 has a boss",
+          "ok": true
+        },
+        {
+          "name": "clear implies enemies defeated",
+          "ok": true
+        },
+        {
+          "name": "particle cap respected",
+          "ok": true
+        },
+        {
+          "name": "bomb+flame budget respected",
+          "ok": true
+        },
+        {
+          "name": "lives in range",
+          "ok": true
+        },
+        {
+          "name": "player alive in capture",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "file": "03_rival_duel.png",
+      "captureMs": 527,
+      "scenario": "03_rival_duel",
+      "stage": 1,
+      "simTime": 41.7,
+      "lives": 3,
+      "dead": false,
+      "protection": 0,
+      "player": {
+        "x": 168,
+        "y": 504,
+        "facing": "right",
+        "moving": false
+      },
+      "loadout": {
+        "capacity": 3,
+        "range": 3,
+        "speed": 165,
+        "remote": false
+      },
+      "bombs": [
+        {
+          "owner": 2,
+          "col": 9,
+          "row": 7,
+          "fuse": 1.2,
+          "chained": false
+        }
+      ],
+      "flames": {
+        "count": 1,
+        "cells": 8,
+        "lethal": 1
+      },
+      "crates": 29,
+      "pickupsVisible": [
+        "bomb",
+        "bomb",
+        "speed"
+      ],
+      "minionsAlive": 3,
+      "rivals": [
+        {
+          "id": 1,
+          "hp": 1,
+          "active": true,
+          "hitFlash": true
+        },
+        {
+          "id": 2,
+          "hp": 3,
+          "active": true,
+          "hitFlash": false
+        }
+      ],
+      "boss": null,
+      "notice": null,
+      "clearAge": -1,
+      "finalTime": null,
+      "fx": {
+        "particles": 159,
+        "rings": 3,
+        "shakeImpulses": 5
+      },
+      "renderMsAvg": 5.71,
+      "canvas": {
+        "width": 800,
+        "height": 800,
+        "meanLuma": 65.1,
+        "lumaStdDev": 47.6,
+        "brightFraction": 0.0178
+      },
+      "invariants": [
+        {
+          "name": "player position finite",
+          "ok": true
+        },
+        {
+          "name": "boss banner implies live boss",
+          "ok": true
+        },
+        {
+          "name": "stage 2 has a boss",
+          "ok": true
+        },
+        {
+          "name": "clear implies enemies defeated",
+          "ok": true
+        },
+        {
+          "name": "particle cap respected",
+          "ok": true
+        },
+        {
+          "name": "bomb+flame budget respected",
+          "ok": true
+        },
+        {
+          "name": "lives in range",
+          "ok": true
+        },
+        {
+          "name": "player alive in capture",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "file": "04_boss_intro.png",
+      "captureMs": 550,
+      "scenario": "04_boss_intro",
+      "stage": 2,
+      "simTime": 78.9,
+      "lives": 3,
+      "dead": false,
+      "protection": 1.4,
+      "player": {
+        "x": 72,
+        "y": 552,
+        "facing": "up",
+        "moving": false
+      },
+      "loadout": {
+        "capacity": 2,
+        "range": 2,
+        "speed": 165,
+        "remote": false
+      },
+      "bombs": [],
+      "flames": {
+        "count": 0,
+        "cells": 0,
+        "lethal": 0
+      },
+      "crates": 12,
+      "pickupsVisible": [],
+      "minionsAlive": 0,
+      "rivals": [],
+      "boss": {
+        "hp": 12,
+        "state": "move",
+        "attack": "forge",
+        "phase": 1,
+        "telegraphTimer": 0
+      },
+      "notice": "BOMB THE BOSS",
+      "clearAge": -1,
+      "finalTime": null,
+      "fx": {
+        "particles": 72,
+        "rings": 0,
+        "shakeImpulses": 1
+      },
+      "renderMsAvg": 6.9,
+      "canvas": {
+        "width": 800,
+        "height": 800,
+        "meanLuma": 67.9,
+        "lumaStdDev": 51.5,
+        "brightFraction": 0.0299
+      },
+      "invariants": [
+        {
+          "name": "player position finite",
+          "ok": true
+        },
+        {
+          "name": "boss banner implies live boss",
+          "ok": true
+        },
+        {
+          "name": "stage 2 has a boss",
+          "ok": true
+        },
+        {
+          "name": "clear implies enemies defeated",
+          "ok": true
+        },
+        {
+          "name": "particle cap respected",
+          "ok": true
+        },
+        {
+          "name": "bomb+flame budget respected",
+          "ok": true
+        },
+        {
+          "name": "lives in range",
+          "ok": true
+        },
+        {
+          "name": "player alive in capture",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "file": "05_boss_attack.png",
+      "captureMs": 697,
+      "scenario": "05_boss_attack",
+      "stage": 2,
+      "simTime": 96.75,
+      "lives": 3,
+      "dead": false,
+      "protection": 0,
+      "player": {
+        "x": 360,
+        "y": 456,
+        "facing": "up",
+        "moving": false
+      },
+      "loadout": {
+        "capacity": 2,
+        "range": 2,
+        "speed": 165,
+        "remote": false
+      },
+      "bombs": [
+        {
+          "owner": 3,
+          "col": 5,
+          "row": 7,
+          "fuse": 0.35,
+          "chained": false
+        },
+        {
+          "owner": 3,
+          "col": 9,
+          "row": 7,
+          "fuse": 1.15,
+          "chained": false
+        },
+        {
+          "owner": 0,
+          "col": 12,
+          "row": 9,
+          "fuse": 0.85,
+          "chained": false
+        }
+      ],
+      "flames": {
+        "count": 0,
+        "cells": 0,
+        "lethal": 0
+      },
+      "crates": 12,
+      "pickupsVisible": [],
+      "minionsAlive": 0,
+      "rivals": [],
+      "boss": {
+        "hp": 4,
+        "state": "telegraph",
+        "attack": "charge",
+        "phase": 3,
+        "telegraphTimer": 0.25
+      },
+      "notice": null,
+      "clearAge": -1,
+      "finalTime": null,
+      "fx": {
+        "particles": 90,
+        "rings": 1,
+        "shakeImpulses": 1
+      },
+      "renderMsAvg": 6.43,
+      "canvas": {
+        "width": 800,
+        "height": 800,
+        "meanLuma": 59.6,
+        "lumaStdDev": 52.2,
+        "brightFraction": 0.0369
+      },
+      "invariants": [
+        {
+          "name": "player position finite",
+          "ok": true
+        },
+        {
+          "name": "boss banner implies live boss",
+          "ok": true
+        },
+        {
+          "name": "stage 2 has a boss",
+          "ok": true
+        },
+        {
+          "name": "clear implies enemies defeated",
+          "ok": true
+        },
+        {
+          "name": "particle cap respected",
+          "ok": true
+        },
+        {
+          "name": "bomb+flame budget respected",
+          "ok": true
+        },
+        {
+          "name": "lives in range",
+          "ok": true
+        },
+        {
+          "name": "player alive in capture",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "file": "06_boss_defeat.png",
+      "captureMs": 986,
+      "scenario": "06_boss_defeat",
+      "stage": 2,
+      "simTime": 114.067,
+      "lives": 3,
+      "dead": false,
+      "protection": 0,
+      "player": {
+        "x": 264,
+        "y": 408,
+        "facing": "up",
+        "moving": false
+      },
+      "loadout": {
+        "capacity": 2,
+        "range": 2,
+        "speed": 165,
+        "remote": false
+      },
+      "bombs": [],
+      "flames": {
+        "count": 0,
+        "cells": 0,
+        "lethal": 0
+      },
+      "crates": 12,
+      "pickupsVisible": [],
+      "minionsAlive": 0,
+      "rivals": [],
+      "boss": {
+        "hp": 0,
+        "state": "defeated",
+        "attack": "forge",
+        "phase": 3,
+        "telegraphTimer": 1.933
+      },
+      "notice": null,
+      "clearAge": 1.3,
+      "finalTime": 112.76666666666665,
+      "fx": {
+        "particles": 398,
+        "rings": 6,
+        "shakeImpulses": 13
+      },
+      "renderMsAvg": 6.68,
+      "canvas": {
+        "width": 800,
+        "height": 800,
+        "meanLuma": 98.6,
+        "lumaStdDev": 65.8,
+        "brightFraction": 0.1016
+      },
+      "invariants": [
+        {
+          "name": "player position finite",
+          "ok": true
+        },
+        {
+          "name": "boss banner implies live boss",
+          "ok": true
+        },
+        {
+          "name": "stage 2 has a boss",
+          "ok": true
+        },
+        {
+          "name": "clear implies enemies defeated",
+          "ok": true
+        },
+        {
+          "name": "particle cap respected",
+          "ok": true
+        },
+        {
+          "name": "bomb+flame budget respected",
+          "ok": true
+        },
+        {
+          "name": "lives in range",
+          "ok": true
+        },
+        {
+          "name": "player alive in capture",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}
