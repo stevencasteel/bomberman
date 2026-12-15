@@ -93,3 +93,255 @@ canvas {
     0 0 70px 18px rgba(0, 0, 0, 0.75),
     0 0 160px 30px rgba(var(--glow), 0.16);
 }
+
+/*
+ * Side gutters (wide screens only): two bolted wall plates that give the spare width a job without
+ * competing with the screen. Left: the run's route, lit for the current stage. Right: the boiler
+ * pressure gauge, driven by the King's phase. The renderer sets canvas[data-stage] and
+ * canvas[data-pressure]; everything here is static per state (motion is off in QA captures).
+ */
+body {
+  /* 0..1, written by the renderer: builds as the floor is cleared, climbs with the King's phase. */
+  --pressure: 0.08;
+  --gauge-read: 'STEADY';
+  --gauge-ink: 95, 212, 200;
+  --title-hi: #ffffff;
+  --title-lo: #8fd3cc;
+}
+body:has(#game[data-pressure="building"]) { --gauge-read: 'BUILDING'; --gauge-ink: 140, 226, 190; }
+body:has(#game[data-pressure="rising"]) { --gauge-read: 'RISING'; --gauge-ink: 255, 171, 107; }
+body:has(#game[data-pressure="p1"]) { --gauge-read: 'HIGH'; --gauge-ink: 255, 197, 82; }
+body:has(#game[data-pressure="p2"]) { --gauge-read: 'DANGER'; --gauge-ink: 255, 138, 60; }
+body:has(#game[data-pressure="p3"]) { --gauge-read: 'CRITICAL'; --gauge-ink: 255, 104, 80; }
+body:has(#game[data-pressure="cooled"]) { --gauge-read: 'COOLED'; --gauge-ink: 255, 210, 125; }
+body:has(#game[data-stage="2"]) { --title-hi: #fff4e4; --title-lo: #ffad72; }
+
+.gutter {
+  /* Width of the wall between the window edge and the copper feed pipe. */
+  --gw: calc(50vw - min(50vw, 50dvh) - 58px);
+  position: fixed;
+  top: 50%;
+  z-index: 1;
+  display: none;
+  width: min(18vh, calc(var(--gw) - 28px));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  font: 800 clamp(10px, 1.45vh, 14px) / 1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7f979d;
+}
+.gutter-left { left: calc(var(--gw) / 2); }
+.gutter-right { left: calc(100vw - var(--gw) / 2); }
+@media (min-aspect-ratio: 3/2) and (min-height: 560px) {
+  .gutter { display: block; }
+}
+
+.plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5vh;
+  min-height: 31vh;
+  padding: 2.6vh 1.3vh 2.4vh;
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 9px 9px, var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 9px) 9px, var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at 9px calc(100% - 9px), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 0 1px #04070a,
+    0 0 0 1px var(--bezel-edge),
+    0 0 0 4px var(--bezel),
+    0 0 0 5px #030506,
+    0 14px 34px rgba(0, 0, 0, 0.65);
+}
+.plate-kicker { font-size: 0.86em; letter-spacing: 0.22em; color: #6d8489; text-align: center; }
+.plate-title {
+  font-size: 1.7em;
+  line-height: 1.05;
+  letter-spacing: 0.1em;
+  text-align: center;
+  color: var(--title-lo);
+  background: linear-gradient(180deg, var(--title-hi) 15%, var(--title-lo) 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.8));
+}
+.plate-rule {
+  width: 70%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(var(--glow), 0.75), transparent);
+}
+
+/* Route: one lamp per stage, joined by a feed line. */
+.route {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2vh;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 0 0.2em;
+  list-style: none;
+}
+.route::before {
+  content: '';
+  position: absolute;
+  left: calc(0.2em + 0.55em - 1px);
+  top: 1.2em;
+  bottom: 1.2em;
+  width: 2px;
+  background: #22323a;
+}
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.1em 1fr;
+  column-gap: 0.75em;
+  align-items: center;
+  color: #4f6469;
+}
+.stop .lamp {
+  grid-row: span 2;
+  position: relative;
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  background: #0a1216;
+  box-shadow: inset 0 0 0 2px #263740, 0 0 0 2px #04070a;
+}
+.stop-no { font-size: 0.82em; letter-spacing: 0.2em; }
+.stop-name { font-size: 0.95em; letter-spacing: 0.08em; white-space: nowrap; }
+/* Current stage: lamp lit in the stage accent, name bright. */
+body:has(#game[data-stage="1"]) .stop[data-stop="1"],
+body:has(#game[data-stage="2"]) .stop[data-stop="2"] { color: #d8e6e4; }
+body:has(#game[data-stage="1"]) .stop[data-stop="1"] .stop-no,
+body:has(#game[data-stage="2"]) .stop[data-stop="2"] .stop-no { color: rgb(var(--glow)); }
+body:has(#game[data-stage="1"]) .stop[data-stop="1"] .lamp,
+body:has(#game[data-stage="2"]) .stop[data-stop="2"] .lamp {
+  background: radial-gradient(circle at 40% 35%, #ffffff 0 12%, rgb(var(--glow)) 45%, rgba(var(--glow), 0.55) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 0 2px #04070a, 0 0 10px 2px rgba(var(--glow), 0.55);
+}
+/* Cleared stages keep a dim lamp with a check mark. */
+body:has(#game[data-stage="2"]) .stop[data-stop="1"],
+body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] { color: #6f878c; }
+body:has(#game[data-stage="2"]) .stop[data-stop="1"] .lamp,
+body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp {
+  background: #12262a;
+  box-shadow: inset 0 0 0 2px #2f6f6a, 0 0 0 2px #04070a;
+}
+body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp {
+  background: #2a2212;
+  box-shadow: inset 0 0 0 2px #b89048, 0 0 0 2px #04070a, 0 0 8px rgba(255, 210, 125, 0.35);
+}
+body:has(#game[data-stage="2"]) .stop[data-stop="1"] .lamp::after,
+body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp::after {
+  content: '';
+  position: absolute;
+  left: 32%;
+  top: 18%;
+  width: 26%;
+  height: 46%;
+  border: solid #7fd9cf;
+  border-width: 0 2px 2px 0;
+  transform: rotate(40deg);
+}
+body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .lamp::after { border-color: #ffd27d; }
+body:has(#game[data-pressure="cooled"]) .stop[data-stop="2"] .stop-no { color: #ffd27d; }
+
+/* Pressure gauge: bezel, face, zone arc, ticks and a needle set by the King's phase. */
+.gauge {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, transparent 0 87%, #05080a 87.5% 89%, #33434b 89.5% 93%, #121c22 93.5% 98%, #030506 98.5%),
+    radial-gradient(circle closest-side, #0c161b 0 57%, transparent 57.5%),
+    conic-gradient(from 135deg, #0c161b 0 90deg, transparent 0),
+    repeating-conic-gradient(from -135deg, rgba(200, 216, 220, 0.7) 0 1.4deg, transparent 1.4deg 27deg),
+    radial-gradient(circle closest-side, #0f1a20 0 73%, transparent 73.5%),
+    conic-gradient(from -135deg, #2b8a80 0 140deg, #c99436 140deg 205deg, #d2532e 205deg 270deg, transparent 0),
+    #0f1a20;
+  box-shadow: 0 0 0 1px #04070a, inset 0 0 18px rgba(0, 0, 0, 0.7);
+}
+/* Hub over the needle. */
+.gauge::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16%;
+  height: 16%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 40% 35%, #dfe9eb 0 18%, #6d7f86 45%, #26343b 75%);
+  box-shadow: 0 0 0 2px #04070a, 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.needle {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 3px;
+  height: 40%;
+  margin-left: -1.5px;
+  border-radius: 2px 2px 0 0;
+  transform-origin: 50% 100%;
+  --needle: calc(-135deg + var(--pressure) * 270deg);
+  transform: rotate(var(--needle));
+  background: linear-gradient(180deg, #fff2de, rgb(var(--gauge-ink)) 40%, #5a2a14);
+  box-shadow: 0 0 6px rgba(var(--gauge-ink), 0.55), 0 0 0 1px rgba(0, 0, 0, 0.55);
+  transition: transform 0.9s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+body:has(#game[data-pressure="p3"]) .needle { animation: needle-tremble 0.18s steps(2, jump-none) infinite alternate; }
+@keyframes needle-tremble {
+  from { transform: rotate(calc(var(--needle) - 2.5deg)); }
+  to { transform: rotate(calc(var(--needle) + 2.5deg)); }
+}
+.gauge-read {
+  min-width: 82%;
+  padding: 0.45em 0.6em 0.4em;
+  border-radius: 5px;
+  text-align: center;
+  font-size: 1.05em;
+  letter-spacing: 0.2em;
+  color: rgb(var(--gauge-ink));
+  background: #050a0e;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, 0 0 14px rgba(var(--gauge-ink), 0.08);
+  text-shadow: 0 0 8px rgba(var(--gauge-ink), 0.45);
+}
+.gauge-read::after { content: var(--gauge-read); }
+.pips {
+  display: flex;
+  gap: 0.5em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pips li {
+  width: 1.9em;
+  height: 0.55em;
+  border-radius: 2px;
+  background: #16222a;
+  box-shadow: inset 0 0 0 1px #26363f;
+}
+body:has(#game[data-pressure="p1"]) .pips li:nth-child(-n+1),
+body:has(#game[data-pressure="p2"]) .pips li:nth-child(-n+2),
+body:has(#game[data-pressure="p3"]) .pips li:nth-child(-n+3) {
+  background: rgb(var(--gauge-ink));
+  box-shadow: 0 0 8px rgba(var(--gauge-ink), 0.5);
+}
+
+/* QA captures are deterministic: no CSS motion. */
+html[data-qa] *,
+html[data-qa] *::before,
+html[data-qa] *::after { transition: none !important; animation: none !important; }

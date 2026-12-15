@@ -412,14 +412,36 @@ function keycap(
 // Top HUD band
 // ---------------------------------------------------------------------------------------------
 
-let pageStage = '';
-/** Lets the page backdrop (style.css) follow the stage: cool steel, then furnace glow. */
-function syncPageFrame(ctx: Ctx, stage: number) {
-  const s = String(stage);
-  if (s === pageStage) return;
-  pageStage = s;
+let pageStage = '', pagePressure = '', pageLevel = '';
+/**
+ * Lets the page frame (style.css, index.html) follow the run: the wall warms for the furnace stage,
+ * the gutter route plate lights the current stage, and the pressure gauge builds as the floor is
+ * cleared and climbs with the King's phase. Only touches the DOM when a value changes.
+ */
+function syncPageFrame(ctx: Ctx, game: Game) {
   const canvas = ctx.canvas as HTMLCanvasElement;
-  if (canvas && 'dataset' in canvas) canvas.dataset.stage = s;
+  if (!canvas || !('dataset' in canvas)) return;
+  const stage = String(game.stage);
+  if (stage !== pageStage) { pageStage = stage; canvas.dataset.stage = stage; }
+  const b = game.boss;
+  let pressure: string, level: number;
+  if (game.stage === 2 && b) {
+    if (b.hp <= 0) { pressure = 'cooled'; level = 0; }
+    else if (game.time - game.stageStartedAt < STAGING.bossIntro) { pressure = 'rising'; level = 0.45; }
+    else { const phase = phaseOf(b.hp); pressure = `p${phase}`; level = [0.62, 0.8, 0.95][phase - 1]; }
+  } else {
+    const total = game.minions.length + game.rivals.length;
+    const down = game.minions.filter(m => m.dead).length + game.rivals.filter(r => r.hp <= 0).length;
+    const k = total ? down / total : 0;
+    pressure = k >= 0.5 ? 'building' : 'steady';
+    level = 0.08 + 0.3 * k;
+  }
+  if (pressure !== pagePressure) { pagePressure = pressure; canvas.dataset.pressure = pressure; }
+  const value = level.toFixed(2);
+  if (value !== pageLevel) {
+    pageLevel = value;
+    canvas.ownerDocument?.body?.style.setProperty('--pressure', value);
+  }
 }
 
 function bandBackground(ctx: Ctx, y: number, top: boolean, stage: 1 | 2, heat = 0) {
@@ -476,12 +498,12 @@ function stageBadge(ctx: Ctx, x: number, y: number, stage: 1 | 2, theme: Theme) 
 
 function enemiesGroup(ctx: Ctx, game: Game, x: number, w: number) {
   const alive = game.minions.filter(m => !m.dead).length + game.rivals.filter(r => r.hp > 0).length;
-  say(ctx, 'ENEMIES', x, 16, 10, '#8fa9ae', 'left', 700, 2);
-  say(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x + w, 16, 11, alive === 0 ? P.notice : '#e3eeea', 'right', 800, 1);
+  say(ctx, 'ENEMIES', x, 15, 11, '#93abb0', 'left', 800, 1.5);
+  say(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x + w, 15, 11, alive === 0 ? P.notice : '#e3eeea', 'right', 800, 1);
   let ix = x + 9;
   game.minions.forEach((m, i) => {
-    minionIcon(ctx, ix, 33, !m.dead, game.time, i);
-    if (m.dead) crossOut(ctx, ix, 33, 5);
+    minionIcon(ctx, ix, 34, !m.dead, game.time, i);
+    if (m.dead) crossOut(ctx, ix, 34, 5);
     ix += 22;
   });
   box(ctx, ix - 5, 23, 1, 20, '#24353f');
@@ -489,9 +511,9 @@ function enemiesGroup(ctx: Ctx, game: Game, x: number, w: number) {
   for (const r of game.rivals) {
     const alive = r.hp > 0;
     const hurt = alive && r.invulnerability > 0 && Math.sin(game.time * 40) > 0;
-    rivalIcon(ctx, ix, 33, r.id, alive);
-    if (hurt) strokeRound(ctx, ix - 12, 21, 24, 23, 6, RIVAL_ICON[r.id === 1 ? 1 : 2].accent, 2);
-    if (!alive) crossOut(ctx, ix, 33, 6);
+    rivalIcon(ctx, ix, 34, r.id, alive);
+    if (hurt) strokeRound(ctx, ix - 12, 22, 24, 22, 6, RIVAL_ICON[r.id === 1 ? 1 : 2].accent, 2);
+    if (!alive) crossOut(ctx, ix, 34, 6);
     ix += 31;
   }
 }
@@ -598,7 +620,7 @@ function hudKey(game: Game) {
 }
 
 export function drawHud(ctx: Ctx, game: Game, theme: Theme) {
-  syncPageFrame(ctx, game.stage);
+  syncPageFrame(ctx, game);
   ctx.save();
   // Soft shadow the HUD casts onto the arena.
   ctx.fillStyle = cachedGradient(ctx, 'hudShadow', () => vgrad(ctx, ARENA_TOP, ARENA_TOP + 12, [[0, 'rgba(0,0,0,0.5)'], [1, 'rgba(0,0,0,0)']]));
@@ -681,7 +703,7 @@ export function drawFooter(ctx: Ctx, game: Game, input: Input, theme: Theme) {
   const teach = clamp01((game.moved && game.placed ? 5 : 10) - (game.time - game.hintStarted));
   const key = [
     game.stage, keys, Math.round(teach * 30), game.remote, game.soundEnabled, formatTime(game.finalTime ?? game.time),
-    game.bestTime === null ? '-' : formatTime(game.bestTime), Math.round(furnaceHeat(game) * 30),
+    game.bestTime === null ? '-' : formatTime(game.bestTime), Math.round(furnaceHeat(game) * 30), resultPanelUp(game),
   ].join('|');
   cachedLayer(ctx, 'footer', 0, y, C.size, C.hud, key, c => paintFooter(c, game, input));
   ctx.restore();
@@ -711,18 +733,37 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
     say(ctx, 'DETONATE', kx + 232, y + 30, 11, P.pickupRemote, 'left', 800, 0.5);
   }
 
-  // Run clock (and best, once there is one).
+  // Run clock (and best, once there is one). While a result panel shows the times, the footer
+  // states the outcome instead of repeating them.
   const time = game.finalTime ?? game.time;
   const tx = 318;
-  well(ctx, tx, y + 8, 92, 34, 5);
-  say(ctx, 'TIME', tx + 8, y + 20, 9, '#7f989e', 'left', 700, 2);
-  say(ctx, formatTime(time), tx + 84, y + 36, 17, '#f2f7f4', 'right', 800, 0.5);
-  if (game.bestTime !== null) {
-    const bx = tx + 98;
-    well(ctx, bx, y + 8, 92, 34, 5);
-    crownGlyph(ctx, bx + 13, y + 17, P.gold);
-    say(ctx, 'BEST', bx + 24, y + 20, 9, '#b39a68', 'left', 700, 2);
-    say(ctx, formatTime(game.bestTime), bx + 84, y + 36, 17, P.gold, 'right', 800, 0.5);
+  if (resultPanelUp(game)) {
+    const boss = game.stage === 2;
+    const accent = boss ? P.gold : STAGE_ACCENT[1];
+    const label = boss ? 'RUN COMPLETE' : 'FLOOR CLEARED';
+    well(ctx, tx, y + 8, 190, 34, 5);
+    strokeRound(ctx, tx + 0.75, y + 8.75, 188.5, 32.5, 5, `${accent}99`, 1.5);
+    disc(ctx, tx + 20, y + 25, 9, INK);
+    disc(ctx, tx + 20, y + 25, 7.5, accent);
+    ctx.strokeStyle = '#1a1206';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tx + 16.2, y + 25.2); ctx.lineTo(tx + 19.2, y + 28.2); ctx.lineTo(tx + 24.2, y + 21.8);
+    ctx.stroke();
+    say(ctx, label, tx + 107, y + 30, 14, accent, 'center', 800, 2);
+  } else {
+    well(ctx, tx, y + 8, 92, 34, 5);
+    say(ctx, 'TIME', tx + 8, y + 21, 11, '#93abb0', 'left', 800, 1.5);
+    say(ctx, formatTime(time), tx + 84, y + 38, 17, '#f2f7f4', 'right', 800, 0.5);
+    if (game.bestTime !== null) {
+      const bx = tx + 98;
+      well(ctx, bx, y + 8, 92, 34, 5);
+      crownGlyph(ctx, bx + 13, y + 17.5, P.gold);
+      say(ctx, 'BEST', bx + 25, y + 21, 11, '#c9ad76', 'left', 800, 1.5);
+      say(ctx, formatTime(game.bestTime), bx + 84, y + 38, 17, P.gold, 'right', 800, 0.5);
+    }
   }
 
   // System keys, right-aligned.
@@ -734,8 +775,8 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
   let sx = C.size - 10;
   for (let i = sys.length - 1; i >= 0; i--) {
     const [key, label, color] = sys[i];
-    sx -= measure(ctx, label, 10, 700, 0.5);
-    say(ctx, label, sx, y + 30, 10, color, 'left', 700, 0.5);
+    sx -= measure(ctx, label, 11, 700, 0.5);
+    say(ctx, label, sx, y + 29, 11, color, 'left', 700, 0.5);
     sx -= 22;
     keycap(ctx, sx, y + 15, 18, 18, key === LABELS.mute && !game.soundEnabled, key, 11);
     sx -= 11;
@@ -743,24 +784,74 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Overlays: boss intro, death letterbox, clear/victory panels, notices, respawn
+// Overlays: boss-intro shutters + title card, clear/victory panels, notices, respawn
 // ---------------------------------------------------------------------------------------------
 
-function letterbox(ctx: Ctx, h: number, accent: string) {
-  if (h <= 0.5) return;
-  ctx.fillStyle = cachedGradient(ctx, 'lbTop', () => vgrad(ctx, ARENA_TOP, ARENA_TOP + 60, [[0, '#020406'], [0.82, '#05090c'], [1, '#0a1116']]));
-  ctx.fillRect(0, ARENA_TOP, ARENA_W, h);
-  ctx.fillStyle = cachedGradient(ctx, 'lbBottom', () => vgrad(ctx, ARENA_BOTTOM - 60, ARENA_BOTTOM, [[0, '#0a1116'], [0.18, '#05090c'], [1, '#020406']]));
-  ctx.fillRect(0, ARENA_BOTTOM - h, ARENA_W, h);
-  // Hairline glow at the inner edges.
-  const edge = cachedGradient(ctx, `lbEdge${accent}`, () => {
-    const g = ctx.createLinearGradient(0, 0, ARENA_W, 0);
-    g.addColorStop(0, `${accent}00`); g.addColorStop(0.5, `${accent}cc`); g.addColorStop(1, `${accent}00`);
-    return g;
-  });
-  ctx.fillStyle = edge;
-  ctx.fillRect(0, ARENA_TOP + h - 1.5, ARENA_W, 1.5);
-  ctx.fillRect(0, ARENA_BOTTOM - h, ARENA_W, 1.5);
+/** Boss-intro shutter height: slim enough to sit over the border wall rows only. */
+const SHUTTER = 22;
+/** Room under/over each shutter for the light its accent edge spills into the arena. */
+const SHUTTER_SPILL = 12;
+
+/**
+ * Boss-intro shutters: slim machined bars that slide out from under the HUD and the footer (flush, no
+ * gap) and cover only the arena's border wall rows. open runs 0 -> 1.
+ */
+function letterbox(ctx: Ctx, open: number, accent: string) {
+  if (open <= 0.01) return;
+  const shift = (1 - open) * (SHUTTER + SHUTTER_SPILL);
+  const h = SHUTTER + SHUTTER_SPILL;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, ARENA_TOP, ARENA_W, ARENA_H);
+  ctx.clip();
+  cachedLayer(ctx, 'shutterTop', 0, ARENA_TOP, ARENA_W, h, accent,
+    c => paintShutter(c, ARENA_TOP, true, accent), 0, ARENA_TOP - shift);
+  cachedLayer(ctx, 'shutterBottom', 0, ARENA_BOTTOM - h, ARENA_W, h, accent,
+    c => paintShutter(c, ARENA_BOTTOM - h, false, accent), 0, ARENA_BOTTOM - h + shift);
+  ctx.restore();
+}
+
+function paintShutter(ctx: Ctx, y0: number, top: boolean, accent: string) {
+  const y = top ? y0 : y0 + SHUTTER_SPILL;
+  const inner = top ? y + SHUTTER : y;
+  // Light the accent edge spills onto the arena, under a short contact shadow.
+  const spillY = top ? inner : inner - SHUTTER_SPILL;
+  ctx.fillStyle = vgrad(ctx, spillY, spillY + SHUTTER_SPILL, top
+    ? [[0, '#000000a0'], [0.18, `${accent}38`], [1, `${accent}00`]]
+    : [[0, `${accent}00`], [0.82, `${accent}38`], [1, '#000000a0']]);
+  ctx.fillRect(0, spillY, ARENA_W, SHUTTER_SPILL);
+  // Body: the HUD band's steel continuing into the arena, lit from the accent edge.
+  ctx.fillStyle = vgrad(ctx, y, y + SHUTTER, top
+    ? [[0, '#0a1218'], [0.55, '#0e1a21'], [1, '#16232b']]
+    : [[0, '#16232b'], [0.45, '#0e1a21'], [1, '#0a1218']]);
+  ctx.fillRect(0, y, ARENA_W, SHUTTER);
+  ctx.fillStyle = vgrad(ctx, y, y + SHUTTER, top
+    ? [[0, `${accent}00`], [1, `${accent}22`]]
+    : [[0, `${accent}22`], [1, `${accent}00`]]);
+  ctx.fillRect(0, y, ARENA_W, SHUTTER);
+  // Machined grain, matching the HUD band.
+  ctx.fillStyle = '#ffffff07';
+  for (let gx = 3; gx < ARENA_W; gx += 6) ctx.fillRect(gx, y + 3, 1, SHUTTER - 7);
+  // Accent edge: dark lip, then a bright line that peaks at the center.
+  box(ctx, 0, top ? inner - 3.5 : inner, ARENA_W, 3.5, '#04080b');
+  const line = ctx.createLinearGradient(0, 0, ARENA_W, 0);
+  line.addColorStop(0, `${accent}66`); line.addColorStop(0.5, '#ffd2a6'); line.addColorStop(1, `${accent}66`);
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, top ? inner - 2 : inner + 0.5, ARENA_W, 1.5);
+  ctx.fillStyle = line;
+  ctx.fillRect(ARENA_W * 0.2, top ? inner - 2 : inner + 0.5, ARENA_W * 0.6, 1.5);
+  // Bolts and engraved cinematic captions.
+  const mid = top ? y + SHUTTER / 2 - 1.5 : y + SHUTTER / 2 + 1.5;
+  for (const bx of [10, ARENA_W - 10]) {
+    disc(ctx, bx, mid, 2.4, '#04080b');
+    disc(ctx, bx - 0.3, mid - 0.3, 1.5, '#4a5a62');
+  }
+  const caption = top ? ['BOSS ENCOUNTER', 'STAGE 02 / 02'] : ['ARENA SEALED', 'PRESSURE RISING'];
+  for (const [i, label] of caption.entries()) {
+    const tx = i === 0 ? 32 : ARENA_W - 24 - measure(ctx, label, 11, 800, 2.5);
+    poly(ctx, [tx - 8, mid - 3.5, tx - 4.5, mid, tx - 8, mid + 3.5, tx - 11.5, mid], accent);
+    say(ctx, label, tx, mid + 4, 11, '#d9a581', 'left', 800, 2.5);
+  }
 }
 
 function bossTitleCard(ctx: Ctx, game: Game, stageAge: number) {
@@ -786,7 +877,7 @@ function bossTitleCard(ctx: Ctx, game: Game, stageAge: number) {
 
 function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number) {
   ctx.fillStyle = cachedGradient(ctx, 'cardBand', () => vgrad(ctx, cy - 74, cy + 74, [
-    [0, 'rgba(4,7,10,0)'], [0.2, 'rgba(4,7,10,0.82)'], [0.5, 'rgba(6,9,12,0.9)'], [0.8, 'rgba(4,7,10,0.82)'], [1, 'rgba(4,7,10,0)'],
+    [0, 'rgba(4,7,10,0)'], [0.22, 'rgba(4,7,10,0.66)'], [0.5, 'rgba(6,9,12,0.8)'], [0.78, 'rgba(4,7,10,0.66)'], [1, 'rgba(4,7,10,0)'],
   ]));
   ctx.fillRect(0, cy - 74, ARENA_W, 148);
   const hair = cachedGradient(ctx, 'cardHair', () => {
@@ -822,29 +913,52 @@ function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number) {
   say(ctx, cta, MID - cw / 2 + 34, chipY + 18, 12, '#ffe6cf', 'left', 800, 2.5);
 }
 
+/** True while a clear/victory result panel is on screen (it carries the run's times). */
+function resultPanelUp(game: Game) {
+  if (game.clearAge < 0) return false;
+  return game.stage === 2 ? game.clearAge >= STAGING.victoryBanner : game.clearAge >= 0.02;
+}
+
 type PanelSpec = {
   accent: string; kicker: string; title: string; face: (c: Ctx, y: number) => CanvasGradient; subtitle: string;
-  subtitleColor: string; bottomGap: number; t: number; shine: number; sash?: number;
+  subtitleColor: string; t: number; shine: number; sash?: number;
 };
-const PANEL_W = 520, PANEL_H = 150;
+/** Compact result panel: short enough to sit in the lower arena (or under the HUD) without hiding the player. */
+const PANEL_W = 520, PANEL_H = 132, PANEL_GAP = 20;
+/** The player's sprite reaches this far below its center (feet, ground ring), plus breathing room. */
+const PLAYER_FOOT = 40;
 
-/** Clear/victory panel: slides up in the lower arena so the upper-middle stays visible. */
+/**
+ * Where the result panel rests: bottom-anchored in the arena by default; when the player stands in
+ * the lower arena it flips to just under the HUD, so the panel never covers the player.
+ */
+function resultPanelPlacement(game: Game) {
+  const low = ARENA_BOTTOM - PANEL_GAP - PANEL_H;
+  const feet = ARENA_TOP + game.player.y + PLAYER_FOOT;
+  return feet < low ? { y: low, from: 1 } : { y: ARENA_TOP + 14, from: -1 };
+}
+
+/** Clear/victory panel: slides in from its nearer edge and rests clear of the player. */
 function resultPanel(
   ctx: Ctx, game: Game, spec: PanelSpec, stats: (c: Ctx, x: number, y: number, w: number) => void, statsKey: string,
 ) {
   if (spec.t <= 0) return;
   const w = PANEL_W, h = PANEL_H;
   const x = MID - w / 2;
-  const rest = ARENA_BOTTOM - spec.bottomGap - h;
-  const slide = (1 - easeOutBack(spec.t)) * 56;
+  const place = resultPanelPlacement(game);
+  const rest = place.y;
+  const slide = (1 - easeOutBack(spec.t)) * 44 * place.from;
   const key = [
-    Math.round(spec.shine * 45), spec.sash === undefined ? -1 : Math.round(spec.sash * 45),
+    rest, Math.round(spec.shine * 45), spec.sash === undefined ? -1 : Math.round(spec.sash * 45),
     spec.sash === undefined ? 0 : Math.floor(game.time * 15), statsKey,
   ].join('|');
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, ARENA_TOP, ARENA_W, ARENA_H);
+  ctx.clip();
   ctx.globalAlpha = clamp01(spec.t * 3);
-  cachedLayer(ctx, `panel:${spec.title}`, x - 14, rest - 14, w + 28, h + 30, key,
-    c => paintPanel(c, game, spec, stats, x, rest, w, h), x - 14, rest - 14 + slide);
+  cachedLayer(ctx, `panel:${spec.title}`, x - 14, rest - 12, w + 28, h + 28, key,
+    c => paintPanel(c, game, spec, stats, x, rest, w, h), x - 14, rest - 12 + slide);
   ctx.restore();
 }
 
@@ -864,18 +978,18 @@ function paintPanel(
   }
   // Kicker flanked by sparkles.
   const kw = measure(ctx, spec.kicker, 11, 800, 5);
-  say(ctx, spec.kicker, MID, y + 24, 11, spec.accent, 'center', 800, 5);
-  sparkle(ctx, MID - kw / 2 - 14, y + 20, 4.5, spec.accent);
-  sparkle(ctx, MID + kw / 2 + 14, y + 20, 4.5, spec.accent);
+  say(ctx, spec.kicker, MID, y + 21, 11, spec.accent, 'center', 800, 5);
+  sparkle(ctx, MID - kw / 2 - 14, y + 17, 4.5, spec.accent);
+  sparkle(ctx, MID + kw / 2 + 14, y + 17, 4.5, spec.accent);
   // Title.
-  const ty = y + 58;
-  headline(ctx, spec.title, MID, ty, 31, spec.face(ctx, ty), 2, '#05090c', 6);
-  sweep(ctx, spec.title, MID, ty, 31, 2, spec.shine, 0.75);
+  const ty = y + 52;
+  headline(ctx, spec.title, MID, ty, 29, spec.face(ctx, ty), 2, '#05090c', 5.5);
+  sweep(ctx, spec.title, MID, ty, 29, 2, spec.shine, 0.75);
   // Subtitle with rules.
-  const sw = measure(ctx, spec.subtitle, 12, 800, 4);
-  say(ctx, spec.subtitle, MID, y + 81, 12, spec.subtitleColor, 'center', 800, 4);
-  for (const s of [-1, 1]) box(ctx, MID + s * (sw / 2 + 12) - (s < 0 ? 60 : 0), y + 76, 60, 1.5, `${spec.accent}66`);
-  stats(ctx, x, y + 98, w);
+  const sw = measure(ctx, spec.subtitle, 11, 800, 4);
+  say(ctx, spec.subtitle, MID, y + 72, 11, spec.subtitleColor, 'center', 800, 4);
+  for (const s of [-1, 1]) box(ctx, MID + s * (sw / 2 + 12) - (s < 0 ? 60 : 0), y + 67.5, 60, 1.5, `${spec.accent}66`);
+  stats(ctx, x, y + 84, w);
   if (spec.sash !== undefined) cornerSash(ctx, x, y, w, h, spec.sash, game.time);
 }
 
@@ -902,10 +1016,11 @@ function cornerSash(ctx: Ctx, x: number, y: number, w: number, h: number, pop: n
   sparkle(ctx, x + w - 10, y + 60, 3 + Math.cos(tw * 1.3) * 1.1, '#fff6cf');
 }
 
+/** One-row readout: caption left, value right, both comfortably above the minimum type size. */
 function statWell(ctx: Ctx, x: number, y: number, w: number, label: string, value: string, color: string, labelColor: string) {
-  well(ctx, x, y, w, 36, 5);
-  say(ctx, label, x + 10, y + 14, 9, labelColor, 'left', 700, 2);
-  say(ctx, value, x + w - 10, y + 30, 19, color, 'right', 800, 0.5);
+  well(ctx, x, y, w, 34, 5);
+  say(ctx, label, x + 11, y + 21.5, 11, labelColor, 'left', 800, 1.5);
+  say(ctx, value, x + w - 11, y + 24.5, 19, color, 'right', 800, 0.5);
 }
 
 function noticeColor(notice: string) {
@@ -949,15 +1064,14 @@ export function drawOverlays(ctx: Ctx, game: Game, suspended: boolean) {
 
   // Boss intro: letterbox + title card.
   if (introLive) {
-    const bar = 46 * easeOut(span(stageAge, 0, 0.3)) * (1 - easeIn(span(stageAge, 1.28, STAGING.bossIntro)));
-    letterbox(ctx, bar, STAGE_ACCENT[2]);
+    const open = easeOut(span(stageAge, 0, 0.3)) * (1 - easeIn(span(stageAge, 1.28, STAGING.bossIntro)));
+    letterbox(ctx, open, STAGE_ACCENT[2]);
     bossTitleCard(ctx, game, stageAge);
   }
 
   if (game.clearAge >= 0) {
     if (game.stage === 2) {
-      // Death sequence framed in letterbox, then the victory panel in the lower arena.
-      letterbox(ctx, 30 * easeOut(span(game.clearAge, 0, 0.35)), P.gold);
+      // The death sequence plays full-frame (no letterbox); then the victory panel clear of the player.
       const t = span(game.clearAge, STAGING.victoryBanner, STAGING.victoryBanner + 0.24);
       const runTime = game.finalTime ?? game.time;
       const best = game.bestTime ?? runTime;
@@ -969,19 +1083,19 @@ export function drawOverlays(ctx: Ctx, game: Game, suspended: boolean) {
         face: (c, y) => vgrad(c, y - 26, y + 4, [[0, '#fffbe8'], [0.4, '#ffe08a'], [0.75, '#f0a43a'], [1, '#b8661c']]),
         subtitle: 'FURNACE COOLED',
         subtitleColor: '#ffe0b2',
-        bottomGap: 40, t,
+        t,
         shine: span(game.clearAge, STAGING.victoryBanner + 0.12, STAGING.victoryBanner + 0.75),
         sash: game.newBest ? span(game.clearAge, STAGING.victoryBanner + 0.08, STAGING.victoryBanner + 0.3) : undefined,
       }, (c, x, y, w) => {
-        statWell(c, x + 22, y, 166, 'RUN TIME', formatTime(runTime), '#f4f8f5', '#8ea7ad');
-        statWell(c, x + 196, y, 166, 'BEST', formatTime(best), P.gold, '#b39a68');
-        if (game.newBest) strokeRound(c, x + 196.5, y + 0.5, 165, 35, 5, P.gold, 1.5);
+        statWell(c, x + 20, y, 170, 'RUN TIME', formatTime(runTime), '#f4f8f5', '#9bb2b7');
+        statWell(c, x + 198, y, 170, 'BEST', formatTime(best), P.gold, '#c9ad76');
+        if (game.newBest) strokeRound(c, x + 198.5, y + 0.5, 169, 33, 5, P.gold, 1.5);
         // Next run countdown with the instant-restart key.
-        const kx = x + 378;
-        keycap(c, kx, y + 4, 22, 20, false, LABELS.restart, 12);
-        say(c, 'NEW RUN', kx + 30, y + 18, 11, '#c6d6d8', 'left', 800, 1.5);
-        box(c, kx, y + 30, w - (kx - x) - 20, 3, '#1b2830', 1.5);
-        box(c, kx, y + 30, (w - (kx - x) - 20) * left, 3, P.gold, 1.5);
+        const kx = x + 382;
+        keycap(c, kx, y + 1, 22, 20, false, LABELS.restart, 12);
+        say(c, 'NEW RUN', kx + 30, y + 15.5, 11, '#c6d6d8', 'left', 800, 1.5);
+        box(c, kx, y + 28, w - (kx - x) - 20, 4, '#1b2830', 2);
+        box(c, kx, y + 28, (w - (kx - x) - 20) * left, 4, P.gold, 2);
       }, `${formatTime(runTime)}|${formatTime(best)}|${game.newBest}|${Math.round(left * 120)}`);
     } else {
       const t = span(game.clearAge, 0.02, 0.26);
@@ -993,14 +1107,14 @@ export function drawOverlays(ctx: Ctx, game: Game, suspended: boolean) {
         face: (c, y) => vgrad(c, y - 26, y + 4, [[0, '#ffffff'], [0.45, '#c9fbf0'], [1, '#5fd4c8']]),
         subtitle: 'THE BOILER KING AWAITS',
         subtitleColor: '#ffb07a',
-        bottomGap: 24, t,
+        t,
         shine: span(game.clearAge, 0.15, 0.8),
       }, (c, x, y, w) => {
-        statWell(c, x + 22, y, 166, 'TIME', formatTime(game.time), '#f4f8f5', '#8ea7ad');
-        const kx = x + 206;
-        say(c, 'NEXT · THE FURNACE', kx, y + 16, 11, '#ffb07a', 'left', 800, 1.5);
-        box(c, kx, y + 24, w - (kx - x) - 20, 4, '#1b2830', 2);
-        box(c, kx, y + 24, (w - (kx - x) - 20) * go, 4, '#ff8a3c', 2);
+        statWell(c, x + 20, y, 170, 'TIME', formatTime(game.time), '#f4f8f5', '#9bb2b7');
+        const kx = x + 210;
+        say(c, 'NEXT · THE FURNACE', kx, y + 15.5, 11, '#ffb07a', 'left', 800, 1.5);
+        box(c, kx, y + 26, w - (kx - x) - 20, 4, '#1b2830', 2);
+        box(c, kx, y + 26, (w - (kx - x) - 20) * go, 4, '#ff8a3c', 2);
       }, `${formatTime(game.time)}|${Math.round(go * 120)}`);
     }
   } else if (game.dead) {

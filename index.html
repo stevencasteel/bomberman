@@ -1,1 +1,34 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a1014"><title>Bomberman · Boiler King</title></head><body><canvas id="game" aria-label="Bomberman arena. Arrow keys move. X places bombs. C detonates remote bombs. R restarts. M toggles sound. H shows controls." tabindex="0"></canvas><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a1014">
+<title>Bomberman · Boiler King</title>
+</head>
+<body>
+<canvas id="game" aria-label="Bomberman arena. Arrow keys move. X places bombs. C detonates remote bombs. R restarts. M toggles sound. H shows controls." tabindex="0"></canvas>
+<!-- Wall plates bolted into the side gutters on wide screens: the run's route and the King's pressure. -->
+<aside class="gutter gutter-left" aria-hidden="true">
+  <div class="plate">
+    <span class="plate-kicker">Bomberman</span>
+    <span class="plate-title">Boiler<br>King</span>
+    <span class="plate-rule"></span>
+    <ol class="route">
+      <li class="stop" data-stop="1"><i class="lamp"></i><span class="stop-no">Stage 01</span><span class="stop-name">Boilerworks</span></li>
+      <li class="stop" data-stop="2"><i class="lamp"></i><span class="stop-no">Stage 02</span><span class="stop-name">The Furnace</span></li>
+    </ol>
+  </div>
+</aside>
+<aside class="gutter gutter-right" aria-hidden="true">
+  <div class="plate">
+    <span class="plate-kicker">Boiler pressure</span>
+    <div class="gauge"><i class="needle"></i></div>
+    <span class="gauge-read"></span>
+    <ul class="pips"><li></li><li></li><li></li></ul>
+  </div>
+</aside>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
