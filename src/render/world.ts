@@ -1,11 +1,12 @@
 import {
-  CONFIG as C, PALETTE as P, OWNER_COLORS, STAGING, type Theme,
+  CONFIG as C, PALETTE as P, STAGING, type Theme,
 } from '../config';
 import type { Game, Flame } from '../game';
 import { footprint } from '../rivals';
 import { BOSS_BURSTS } from '../boss';
 import {
-  type Ctx, TAU, T, ARENA_W, ARENA_H, box, disc, glow, blob, clamp01, lerp, hash, makeCanvas, sprite, beginLight, endLight, clipPlayfield,
+  type Ctx, TAU, T, ARENA_W, ARENA_H, box, disc, glow, blob, clamp01, lerp, hash, makeCanvas, sprite, beginLight, endLight, maskLight,
+  clipPlayfield,
 } from './draw';
 import { PICKUP_COLORS, bossPhase } from './actors';
 
@@ -108,8 +109,6 @@ const S2 = {
   plateA: '#261b1e', plateB: '#22181b', bevel: '#36272a', seam: '#110a0c', bolt: '#45302e', tread: '#2b1f22',
   brickA: '#3f1d19', brickB: '#371917', brickC: '#47221b', mortar: '#150a0a', brickLight: '#5a2c21',
   iron: '#2a2124', ironLight: '#4b3a38', ironDark: '#140f11', rivet: '#7a5a4c',
-  moltenDim: '#5a4430',
-  pillarTop: '#3d3033', pillarLight: '#634c49', pillarFace: '#271d20', pillarDark: '#130d0f', pillarTrim: '#b8642f',
 };
 
 // =============================================================================================
@@ -210,7 +209,7 @@ function paintStatic(g: Ctx, game: Game) {
   for (let y = 1; y < C.rows - 1; y++) {
     for (let x = 1; x < C.columns - 1; x++) {
       if (game.board[y][x] !== 'hard') continue;
-      shadowBelow(g, x, y);
+      shadowBelow(g, x, y, two);
     }
   }
   for (let y = 1; y < C.rows - 1; y++) {
@@ -221,7 +220,17 @@ function paintStatic(g: Ctx, game: Game) {
   }
 }
 
-function shadowBelow(g: Ctx, x: number, y: number) {
+function shadowBelow(g: Ctx, x: number, y: number, two = false) {
+  if (two) {
+    // Furnace blocks stand tall: a deep, soft-edged drop shadow down and to the right.
+    g.fillStyle = 'rgba(0,0,0,0.62)';
+    g.fillRect(x * T + 4, (y + 1) * T, T - 2, 9);
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    g.fillRect(x * T + 6, (y + 1) * T + 9, T - 4, 6);
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.fillRect((x + 1) * T, y * T + 8, 7, T - 2);
+    return;
+  }
   g.fillStyle = 'rgba(3,7,10,0.42)';
   g.fillRect(x * T + 3, (y + 1) * T, T - 3, 8);
   g.fillStyle = 'rgba(3,7,10,0.22)';
@@ -417,7 +426,8 @@ function paintWorksBackWall(g: Ctx) {
 }
 
 function paintPillar(g: Ctx, x: number, y: number, two: boolean) {
-  const px = x * T, py = y * T, pal = two ? S2 : S1;
+  if (two) { paintFurnaceBlock(g, x, y); return; }
+  const px = x * T, py = y * T, pal = S1;
   const v = hash(x, y, 31);
   // Silhouette outline, face, top.
   box(g, px + 1, py + 1, 46, 47, '#06090c', 8);
@@ -426,42 +436,81 @@ function paintPillar(g: Ctx, x: number, y: number, two: boolean) {
   box(g, px + 2, py + 2, 44, 30, pal.pillarTop, 6);
   box(g, px + 4, py + 3, 40, 3, pal.pillarLight, 2);
   box(g, px + 2, py + 30, 44, 1.5, pal.pillarDark);
-  if (!two) {
-    // Recessed inspection panel or gauge on top.
-    if (v < 0.28) {
-      disc(g, px + 24, py + 17, 9, pal.pillarDark);
-      disc(g, px + 24, py + 17, 7.5, '#d9d2bf');
-      g.strokeStyle = '#2a3236'; g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(px + 24, py + 17); g.lineTo(px + 24 + Math.cos(-0.6 - v * 6) * 6, py + 17 + Math.sin(-0.6 - v * 6) * 6); g.stroke();
-    } else {
-      g.strokeStyle = pal.pillarDark; g.globalAlpha = 0.7; g.lineWidth = 1.5;
-      g.strokeRect(px + 10.5, py + 10.5, 27, 14);
-      g.globalAlpha = 1;
-      box(g, px + 12, py + 12, 24, 2, '#6f909a', 1);
-    }
-    for (const [rx, ry] of [[7, 8], [41, 8], [7, 26], [41, 26]]) {
-      disc(g, px + rx, py + ry + 0.8, 2.1, pal.pillarDark);
-      disc(g, px + rx, py + ry, 1.7, pal.pillarTrim);
-    }
-    if (v > 0.72) {
-      box(g, px + 9, py + 34, 30, 7, '#14202a', 2);
-      box(g, px + 10, py + 35, 28, 5, '#7c6a42', 1.5);
-      box(g, px + 10, py + 35, 28, 1.2, '#b09a64');
-      for (const rx of [13, 35]) disc(g, px + rx, py + 37.5, 1.1, '#3a3222');
-    }
-    else for (let n = 0; n < 4; n++) box(g, px + 9 + n * 8, py + 34, 4, 8, pal.pillarDark, 1);
+  // Recessed inspection panel or gauge on top.
+  if (v < 0.28) {
+    disc(g, px + 24, py + 17, 9, pal.pillarDark);
+    disc(g, px + 24, py + 17, 7.5, '#d9d2bf');
+    g.strokeStyle = '#2a3236'; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(px + 24, py + 17); g.lineTo(px + 24 + Math.cos(-0.6 - v * 6) * 6, py + 17 + Math.sin(-0.6 - v * 6) * 6); g.stroke();
   } else {
-    // Cast-iron furnace pillar: heavy cap, riveted band, glowing slot on the face.
-    box(g, px + 6, py + 7, 36, 20, '#2f2427', 4);
-    box(g, px + 6, py + 7, 36, 2, pal.pillarLight, 1);
-    g.strokeStyle = '#1a1214'; g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(px + 13 + v * 6, py + 10); g.lineTo(px + 20, py + 18); g.lineTo(px + 17 + v * 8, py + 25); g.stroke();
-    for (const [rx, ry] of [[6, 6], [42, 6], [6, 27], [42, 27]]) {
-      disc(g, px + rx, py + ry + 0.8, 2.1, '#0d0809');
-      disc(g, px + rx, py + ry, 1.7, S2.rivet);
-    }
-    box(g, px + 8, py + 35, 32, 6, '#0d0809', 2);
-    box(g, px + 10, py + 36.5, 28, 3, S2.moltenDim, 1);
+    g.strokeStyle = pal.pillarDark; g.globalAlpha = 0.7; g.lineWidth = 1.5;
+    g.strokeRect(px + 10.5, py + 10.5, 27, 14);
+    g.globalAlpha = 1;
+    box(g, px + 12, py + 12, 24, 2, '#6f909a', 1);
+  }
+  for (const [rx, ry] of [[7, 8], [41, 8], [7, 26], [41, 26]]) {
+    disc(g, px + rx, py + ry + 0.8, 2.1, pal.pillarDark);
+    disc(g, px + rx, py + ry, 1.7, pal.pillarTrim);
+  }
+  if (v > 0.72) {
+    box(g, px + 9, py + 34, 30, 7, '#14202a', 2);
+    box(g, px + 10, py + 35, 28, 5, '#7c6a42', 1.5);
+    box(g, px + 10, py + 35, 28, 1.2, '#b09a64');
+    for (const rx of [13, 35]) disc(g, px + rx, py + 37.5, 1.1, '#3a3222');
+  }
+  else for (let n = 0; n < 4; n++) box(g, px + 9 + n * 8, py + 34, 4, 8, pal.pillarDark, 1);
+}
+
+/**
+ * Stage-2 hard block: a cool cast-iron furnace block. The brightest value in the furnace set (pale
+ * blue-grey top, white bevel, light rim) over a deep drop shadow, so it never sinks into the warm
+ * dark deck; cast ribs on the cap and a firebox slot glowing in its face (glow added live).
+ */
+function paintFurnaceBlock(g: Ctx, x: number, y: number) {
+  const px = x * T, py = y * T, v = hash(x, y, 31);
+  // Silhouette.
+  box(g, px + 1, py + 1, 46, 47, '#040506', 8);
+  // Front face: gunmetal falling into shadow, with a firebox slot and riveted corner straps.
+  const face = g.createLinearGradient(0, py + 29, 0, py + 46);
+  face.addColorStop(0, '#556270');
+  face.addColorStop(1, '#262d35');
+  box(g, px + 2, py + 29, 44, 17, face, [0, 0, 6, 6]);
+  box(g, px + 8, py + 34, 32, 7, '#0a0605', 2.5);
+  box(g, px + 10, py + 36, 28, 3, '#5a2e16', 1);
+  for (const sx of [3, 41]) {
+    box(g, px + sx, py + 30, 4, 15, '#39424c', 1);
+    box(g, px + sx, py + 30, 1.2, 15, '#7d8b98');
+    disc(g, px + sx + 2, py + 37.5, 1.1, '#aebbc6');
+  }
+  // Cap: pale cast iron with a vertical falloff.
+  const top = g.createLinearGradient(0, py + 2, 0, py + 31);
+  top.addColorStop(0, '#9eacb8');
+  top.addColorStop(0.55, '#7c8996');
+  top.addColorStop(1, '#63707d');
+  box(g, px + 2, py + 2, 44, 29, top, 6);
+  // Raised cast panel with three ribs (lit from the top-left).
+  box(g, px + 8, py + 8, 32, 18, '#525e6b', 3);
+  box(g, px + 9, py + 9, 30, 16, '#6c7986', 2.5);
+  for (let n = 0; n < 3; n++) {
+    const rx = px + 13 + n * 9;
+    box(g, rx, py + 10, 5, 14, '#414b57', 2);
+    box(g, rx, py + 10, 3.6, 13, '#95a3b0', 1.8);
+    box(g, rx + 0.6, py + 10.6, 1.4, 11, '#c9d5df', 0.7);
+  }
+  if (v < 0.35) {
+    // Hairline heat crack across the cap.
+    g.strokeStyle = 'rgba(40,46,54,0.8)'; g.lineWidth = 1.1;
+    g.beginPath(); g.moveTo(px + 6, py + 12 + v * 20); g.lineTo(px + 10, py + 16 + v * 10); g.lineTo(px + 8, py + 22); g.stroke();
+  }
+  // Bright top bevel, light rim, crisp cap/face break.
+  box(g, px + 4, py + 3, 40, 2.6, '#e4eef5', 1.4);
+  g.strokeStyle = 'rgba(214,228,238,0.7)'; g.lineWidth = 1;
+  g.beginPath(); g.roundRect(px + 2.5, py + 2.5, 43, 28, 5.5); g.stroke();
+  box(g, px + 2, py + 30, 44, 1.6, '#151a20');
+  // Corner rivets.
+  for (const [rx, ry] of [[6, 6], [42, 6], [6, 26.5], [42, 26.5]]) {
+    disc(g, px + rx, py + ry + 0.8, 2.2, '#2c333b');
+    disc(g, px + rx, py + ry, 1.8, '#dfe8ef');
   }
 }
 
@@ -636,24 +685,26 @@ function paintMolten(g: Ctx, game: Game) {
   });
   for (let y = 1; y < C.rows - 1; y++) for (let x = 1; x < C.columns - 1; x++) {
     if (game.board[y][x] !== 'hard') continue;
-    box(g, x * T + 10, y * T + 36.5, 28, 3, '#7a6448', 1);
-    blob(g, x * T + 24, y * T + 38, 16, '#806a4c', 0.05);
+    // Firebox slot in each furnace block's face: the block's glowing seam.
+    box(g, x * T + 10, y * T + 36, 28, 3, '#c0682c', 1);
+    box(g, x * T + 13, y * T + 36.8, 22, 1.4, '#f0a860', 0.7);
+    blob(g, x * T + 24, y * T + 38, 18, '#c07038', 0.12);
   }
 }
 
 function paintCrates(g: Ctx, game: Game) {
   const two = game.stage === 2;
   for (let y = 0; y < C.rows; y++) for (let x = 0; x < C.columns; x++) if (game.board[y][x] === 'soft') {
-    g.fillStyle = 'rgba(3,7,10,0.4)';
+    g.fillStyle = two ? 'rgba(0,0,0,0.5)' : 'rgba(3,7,10,0.4)';
     g.fillRect(x * T + 4, (y + 1) * T, T - 6, 7);
   }
   for (let y = 0; y < C.rows; y++) for (let x = 0; x < C.columns; x++) if (game.board[y][x] === 'soft') paintCrate(g, x * T, y * T, two, hash(x, y, 77));
 }
 
 function paintCrate(g: Ctx, px: number, py: number, two: boolean, v: number) {
-  // Furnace crates are scorched-pale ash timber so they stand off the dark brown deck.
-  const top = two ? '#c58a5c' : '#b57c4c', topLight = two ? '#f3c894' : '#dca570', face = two ? '#7a4734' : '#7d4f34';
-  const brace = two ? '#f6d2a0' : '#e7c08f', band = two ? '#3a3133' : '#3d4448', outline = '#0c0706';
+  if (two) { paintOreBin(g, px, py, v); return; }
+  const top = '#b57c4c', topLight = '#dca570', face = '#7d4f34';
+  const brace = '#e7c08f', band = '#3d4448', outline = '#0c0706';
   box(g, px + 2, py + 2, 44, 45, outline, 7);
   box(g, px + 3, py + 29, 42, 16, face, [0, 0, 6, 6]);
   box(g, px + 3, py + 3, 42, 29, top, 6);
@@ -675,11 +726,50 @@ function paintCrate(g: Ctx, px: number, py: number, two: boolean, v: number) {
   box(g, px + 37, py + 3, 5, 1.5, '#6f777b');
   disc(g, px + 8.5, py + 37, 1.5, brace);
   disc(g, px + 39.5, py + 37, 1.5, brace);
-  if (two) {
-    // Light rim around the top face.
-    g.strokeStyle = 'rgba(255,222,180,0.55)'; g.lineWidth = 1.2;
-    g.beginPath(); g.roundRect(px + 3.6, py + 3.6, 40.8, 27.8, 5.5); g.stroke();
-    if (v < 0.5) { g.globalAlpha = 0.35; disc(g, px + 30, py + 38, 5, '#1a0c08'); g.globalAlpha = 1; }
+}
+
+/** Ore lumps heaped in a bin: [x, y, r, tone] in cell space (tone indexes ORE). */
+const ORE = ['#4a2c20', '#7c4a2e', '#a4643a', '#c4884e', '#2c2426'] as const;
+const ORE_LUMPS: [number, number, number, number][] = [
+  [15, 21, 5.2, 1], [24, 22, 5.6, 2], [33, 21, 5.2, 1], [19, 16, 5, 2], [29, 16, 5.2, 3],
+  [24, 12, 4.6, 2], [13, 14, 3.6, 4], [35, 14, 3.8, 1], [24, 18, 3.4, 3], [17, 24.5, 3.4, 4], [31, 25, 3.4, 2],
+];
+
+/**
+ * Stage-2 breakable: an iron-banded timber ore bin heaped with furnace ore. Mid value (warm timber
+ * rim, rust-ore heap) between the dark deck and the pale cast-iron blocks, built from planks so it
+ * still reads as the thing a bomb can break.
+ */
+function paintOreBin(g: Ctx, px: number, py: number, v: number) {
+  const outline = '#0b0605';
+  box(g, px + 2, py + 2, 44, 45, outline, 6);
+  // Front face: horizontal planks.
+  box(g, px + 3, py + 29, 42, 16, '#7a4a2e', [0, 0, 5, 5]);
+  box(g, px + 3, py + 34.5, 42, 1.3, '#3e2216');
+  box(g, px + 3, py + 40, 42, 1.3, '#3e2216');
+  box(g, px + 3, py + 29.5, 42, 1.2, '#a26a42');
+  box(g, px + 3, py + 35.8, 42, 1, '#94603c');
+  // Rim: a thick timber frame around the open top.
+  box(g, px + 3, py + 3, 42, 28, '#a8704a', 5);
+  box(g, px + 4, py + 4, 40, 2.6, '#dca274', 1.5);
+  box(g, px + 3, py + 28.5, 42, 1.4, '#5a341f');
+  // The well and its heap of ore.
+  box(g, px + 9, py + 8.5, 30, 19, '#24160f', 3);
+  for (const [lx, ly, r, tone] of ORE_LUMPS) {
+    const jx = (hash(Math.round(px), Math.round(py), lx) - 0.5) * 1.6;
+    disc(g, px + lx + jx, py + ly + 0.8, r + 0.7, '#150c08');
+    disc(g, px + lx + jx, py + ly, r, ORE[tone]);
+    if (tone !== 4) disc(g, px + lx + jx - r * 0.3, py + ly - r * 0.35, r * 0.42, tone >= 2 ? '#e2a86a' : '#a86a42');
+    else disc(g, px + lx + jx - r * 0.3, py + ly - r * 0.35, r * 0.3, '#6a6266');
+  }
+  // A hot glint or two deep in the heap.
+  disc(g, px + 21 + v * 8, py + 19.5, 1.2, '#ffb466');
+  // Iron corner straps over rim and face, riveted.
+  for (const sx of [4, 38]) {
+    box(g, px + sx, py + 3, 6, 42, '#3b3f46', 1.5);
+    box(g, px + sx, py + 3, 1.4, 42, '#8f99a3');
+    box(g, px + sx, py + 3, 6, 1.6, '#b9c3cb');
+    for (const ry of [8, 24, 38]) disc(g, px + sx + 3, py + ry, 1.2, '#c8d2da');
   }
 }
 
@@ -712,6 +802,46 @@ function introFlare(game: Game) {
   return Math.exp(-(a - 0.48) * 2.4);
 }
 
+/**
+ * Boss-intro ignition: the dark furnace room lights in sequence on stage age, so it is fully lit and
+ * dramatic by ~0.6 s. Centre firebox, then its neighbours (each with a flash) -> lava runs down the
+ * moat channels -> cracks and furnace-block seams -> floor grates -> beacons switch on and sweep
+ * (they settle again after the title beat; in the fight they follow the phase).
+ */
+type Ignition = {
+  box: number[]; flash: number[]; vent: number[]; beacon: number[]; beaconSpin: number; channel: number; cracks: number;
+  /** 1 through the intro beat, easing off after it: the extra drama of a room that has just caught. */
+  show: number;
+};
+const ALL_LIT: Ignition = { box: [1, 1, 1], flash: [0, 0, 0], vent: [1, 1, 1, 1], beacon: [0, 0, 0, 0, 0, 0], beaconSpin: 0, channel: 1, cracks: 1, show: 0 };
+const BOX_AT = [0.26, 0.18, 0.26];
+function ignition(game: Game): Ignition {
+  if (!game.boss || game.clearAge >= 0) return ALL_LIT;
+  const a = game.time - game.stageStartedAt;
+  if (a > STAGING.bossIntro + 0.7) return ALL_LIT;
+  const on = (at: number, dur: number) => { const k = clamp01((a - at) / dur); return k * k * (3 - 2 * k); };
+  const settle = 1 - on(STAGING.bossIntro - 0.15, 0.6);
+  return {
+    box: BOX_AT.map(at => on(at, 0.1)),
+    flash: BOX_AT.map(at => (a < at ? 0 : Math.exp(-(a - at) * 6))),
+    vent: [0, 1, 2, 3].map(i => on(0.34 + 0.05 * i, 0.1)),
+    beacon: [0, 0, 1, 1, 2, 2].map(k => on(0.42 + 0.05 * k, 0.08) * settle * 0.95),
+    beaconSpin: a,
+    channel: on(0.24, 0.38),
+    cracks: on(0.3, 0.3),
+    show: settle,
+  };
+}
+
+/** Moat channel `ci` lit so far: sides fill top-down, then the bottom fills from both ends inward. */
+const SIDE_LEN = ARENA_H - 120, BOTTOM_HALF = (ARENA_W - 28) / 2;
+function channelLit(ci: number, progress: number): [number, number][] {
+  const F = progress * (SIDE_LEN + BOTTOM_HALF);
+  if (ci < 2) return [[0, Math.min(SIDE_LEN, F)]];
+  const b = Math.max(0, F - SIDE_LEN);
+  return b >= BOTTOM_HALF ? [[0, 2 * BOTTOM_HALF]] : [[0, b], [2 * BOTTOM_HALF - b, 2 * BOTTOM_HALF]];
+}
+
 /** Amber warning beacons: two on the top wall between the fireboxes and one on each corner boss. */
 const BEACONS = [[264, 21], [456, 21], [24, 24], [ARENA_W - 24, 24], [24, ARENA_H - 24], [ARENA_W - 24, ARENA_H - 24]] as const;
 const BEACON = '#ffb43c';
@@ -722,16 +852,15 @@ function beaconAngle(t: number, level: number, i: number) {
 
 function drawFurnaceLive(ctx: Ctx, game: Game) {
   const t = game.time, heat = heatLevel(game), level = escalation(game), flare = introFlare(game);
-  const intro = clamp01((game.time - game.stageStartedAt) / STAGING.bossIntro);
-  const ignite = Math.min(1.25, (game.boss ? 0.35 + 0.65 * intro : 1) + 0.6 * flare);
+  const ig = ignition(game);
   // Fireboxes in the top wall: taller, hotter flames as the fight escalates.
   for (let i = 0; i < MOUTHS.length; i++) {
     const m = MOUTHS[i], x0 = m.x - m.w / 2;
-    const flick = 0.75 + 0.25 * Math.sin(t * (9 + 7 * level) + i * 2.1) * Math.sin(t * 5.3 + i);
+    const flick = (0.75 + 0.25 * Math.sin(t * (9 + 7 * level) + i * 2.1) * Math.sin(t * 5.3 + i)) * (0.2 + 0.8 * ig.box[i]) + 0.5 * ig.flash[i];
     ctx.save();
     ctx.beginPath(); ctx.roundRect(x0, 3, m.w, 31, [m.w / 2, m.w / 2, 3, 3]); ctx.clip();
-    box(ctx, x0, 3, m.w, 31, '#3a0d05');
-    ctx.globalAlpha = Math.min(1, ignite);
+    box(ctx, x0, 3, m.w, 31, ig.box[i] > 0.05 ? '#3a0d05' : '#1a0806');
+    ctx.globalAlpha = 0.15 + 0.85 * ig.box[i];
     box(ctx, x0, 14 - 6 * level, m.w, 20 + 6 * level, level > 0.7 ? '#a04a14' : '#7a3410');
     const n = Math.round(m.w / 10);
     ctx.fillStyle = level > 0.7 ? '#f08a30' : '#d8702a';
@@ -758,10 +887,13 @@ function drawFurnaceLive(ctx: Ctx, game: Game) {
   for (let i = 0; i < VENTS.length; i++) {
     const [vx, vy] = VENTS[i];
     const px = vx * T, py = vy * T;
-    const pulse = (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * Math.min(1, ignite);
-    ctx.globalAlpha = 0.25 + 0.3 * pulse + 0.25 * level;
-    box(ctx, px + 11, py + 21, 26, 15, level > 0.25 ? '#6a4a22' : '#3e3024', 4);
-    box(ctx, px + 15, py + 27, 18, 8, level > 0.25 ? '#a8782e' : '#5a4632', 3);
+    const lit = ig.vent[i];
+    const hot = Math.max(level, 0.8 * lit * ig.show);
+    const pulse = (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * (0.3 + 0.7 * lit);
+    ctx.globalAlpha = Math.min(1, 0.12 + 0.13 * lit + 0.3 * pulse + 0.25 * hot);
+    box(ctx, px + 11, py + 21, 26, 15, hot > 0.25 ? '#6a4a22' : '#3e3024', 4);
+    box(ctx, px + 15, py + 27, 18, 8, hot > 0.25 ? '#a8782e' : '#5a4632', 3);
+    if (hot > 0.25) box(ctx, px + 13, py + 14, 22, 8, hot > 0.6 ? '#7a5426' : '#5a3e20', 3);
     ctx.globalAlpha = 1;
     for (let n = 0; n < 5; n++) {
       box(ctx, px + 11 + n * 6, py + 11, 2.8, 26, '#2a1f20', 1);
@@ -770,7 +902,7 @@ function drawFurnaceLive(ctx: Ctx, game: Game) {
     box(ctx, px + 9, py + 23, 30, 2.4, '#2a1f20', 1);
   }
   drawVentSteam(ctx, game, level);
-  drawBeacons(ctx, game, level);
+  drawBeacons(ctx, game, level, ig);
 }
 
 /**
@@ -806,16 +938,32 @@ function drawVentSteam(ctx: Ctx, game: Game, level: number) {
 }
 
 /** Beacon light: each beacon sweeps a soft amber beam over the walls and the arena's edge. */
-function drawBeaconBeams(ctx: Ctx, game: Game, level: number) {
-  if (level <= 0.01) return;
-  const t = game.time;
+/**
+ * Per-beacon level and angle: the phase level, or the intro's ignition sweep while that is stronger.
+ * The intro sweep is choreographed on stage age: as the room catches, every beam swings across the
+ * floor and converges on the King (~0.75 s), then sweeps on outward.
+ */
+const KING_HOME = { x: 360, y: 168 };
+function beaconState(game: Game, level: number, ig: Ignition, i: number) {
+  if (ig.beacon[i] > level) {
+    const [x, y] = BEACONS[i];
+    const aim = Math.atan2(KING_HOME.y + 30 - y, KING_HOME.x - x) + (i % 2 ? 0.2 : -0.2);
+    return { lv: ig.beacon[i], a: aim + (i % 2 ? -1 : 1) * (ig.beaconSpin - 0.75) * 1.9 };
+  }
+  return { lv: level, a: beaconAngle(game.time, level, i) };
+}
+
+function drawBeaconBeams(ctx: Ctx, game: Game, level: number, ig: Ignition, add = 1) {
   for (let i = 0; i < BEACONS.length; i++) {
     const [x, y] = BEACONS[i];
-    const a = beaconAngle(t, level, i);
-    const len = 120 + 70 * level, half = 0.3;
+    const { lv, a } = beaconState(game, level, ig, i);
+    if (lv <= 0.01) continue;
+    // Intro sweeps reach far across the floor; in the fight the beams stay on the walls and edge.
+    const reach = ig.beacon[i] > level ? 1 : 0;
+    const len = 120 + 70 * lv + Math.max(0, Math.hypot(KING_HOME.x - x, KING_HOME.y - y) + 40 - 190) * reach, half = 0.3 - 0.08 * reach;
     const g = ctx.createRadialGradient(x, y, 4, x, y, len);
-    g.addColorStop(0, `rgba(255,190,90,${0.3 * level})`);
-    g.addColorStop(0.5, `rgba(255,160,60,${0.12 * level})`);
+    g.addColorStop(0, `rgba(255,196,100,${Math.min(1, (0.3 + 0.14 * reach) * lv * add)})`);
+    g.addColorStop(0.55, `rgba(255,164,64,${Math.min(1, (0.12 + 0.12 * reach) * lv * add)})`);
     g.addColorStop(1, 'rgba(255,140,40,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -823,17 +971,16 @@ function drawBeaconBeams(ctx: Ctx, game: Game, level: number) {
     ctx.arc(x, y, len, a - half, a + half);
     ctx.closePath();
     ctx.fill();
-    glow(ctx, x, y, 26 + 10 * level, BEACON, (0.2 + 0.35 * level) * (0.7 + 0.3 * Math.sin(a)));
+    glow(ctx, x, y, 26 + 10 * lv, BEACON, (0.2 + 0.35 * lv) * (0.7 + 0.3 * Math.sin(a)) * add);
   }
 }
 
 /** Beacon domes: a lit amber glass with a turning reflector; brighter and faster with each phase. */
-function drawBeacons(ctx: Ctx, game: Game, level: number) {
-  const t = game.time;
-  const on = 0.25 + 0.75 * level;
+function drawBeacons(ctx: Ctx, game: Game, phaseLevel: number, ig: Ignition) {
   for (let i = 0; i < BEACONS.length; i++) {
     const [x, y] = BEACONS[i];
-    const a = beaconAngle(t, level, i);
+    const { lv: level, a } = beaconState(game, phaseLevel, ig, i);
+    const on = 0.25 + 0.75 * level;
     disc(ctx, x, y, 7.5, '#120a08');
     disc(ctx, x, y, 6.2, level > 0.01 ? '#8a5a1a' : '#4a3418');
     if (level > 0.01) {
@@ -869,58 +1016,162 @@ function drawWorksLive(ctx: Ctx, game: Game) {
 
 // ---- Scorch decals ---------------------------------------------------------------------------
 
-/** Charred streak along +x: solid soot near the origin, ragged edges, tapering past the last cell. */
+/**
+ * Charred streak along +x: a ragged dark char spine on a pale ash band (ash lifts the mark off the dark
+ * deck so its shape reads), tapering past the last cell, with spatter along the edges.
+ */
 const streakSprites: HTMLCanvasElement[] = [];
 function streakSprite(i: number): HTMLCanvasElement {
   if (!streakSprites[i]) {
     const s = makeCanvas(160, 64), g = s.getContext('2d')!;
+    const taperAt = (x: number) => (x > 112 ? Math.max(0, 1 - (x - 112) / 48) : 1);
+    // Ash band.
     for (let k = 0; k < 30; k++) {
-      const x = 6 + k * 5.2;
-      const taper = x > 120 ? 1 - (x - 120) / 44 : 1;
-      const r = (17 + hash(i, k, 6) * 8) * (0.45 + 0.55 * taper);
-      const y = 32 + (hash(i, k, 7) - 0.5) * 7;
+      const x = 6 + k * 5.2, r = (15 + hash(i, k, 6) * 5) * (0.35 + 0.65 * taperAt(x));
+      const y = 32 + (hash(i, k, 7) - 0.5) * 5;
       const grad = g.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, 'rgba(6,4,4,0.34)');
-      grad.addColorStop(0.55, 'rgba(6,4,4,0.22)');
-      grad.addColorStop(1, 'rgba(6,4,4,0)');
+      grad.addColorStop(0, 'rgba(150,140,128,0.2)');
+      grad.addColorStop(0.6, 'rgba(150,140,128,0.13)');
+      grad.addColorStop(1, 'rgba(150,140,128,0)');
       g.fillStyle = grad;
       g.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    // Char flecks and a few blown-out splinters of soot along the edges.
-    g.fillStyle = 'rgba(4,3,3,0.55)';
-    for (let k = 0; k < 26; k++) {
-      const x = 8 + hash(i, k, 8) * 140, side = hash(i, k, 9) < 0.5 ? -1 : 1;
-      const y = 32 + side * (12 + hash(i, k, 10) * 12);
-      g.beginPath(); g.ellipse(x, y, 1.4 + hash(i, k, 11) * 2.4, 1 + hash(i, k, 12) * 1.4, hash(i, k, 13) * 3, 0, TAU); g.fill();
+    // Char spine: a ragged band, densest near the origin.
+    g.fillStyle = 'rgba(8,5,4,0.78)';
+    g.beginPath();
+    const top: number[] = [], bottom: number[] = [];
+    for (let k = 0; k <= 24; k++) {
+      const x = k * 6.6, w = (6 + hash(i, k, 8) * 4) * taperAt(x);
+      top.push(x, 32 - w - (hash(i, k, 9) - 0.5) * 3);
+      bottom.push(x, 32 + w + (hash(i, k, 10) - 0.5) * 3);
+    }
+    g.moveTo(top[0], top[1]);
+    for (let k = 2; k < top.length; k += 2) g.lineTo(top[k], top[k + 1]);
+    for (let k = bottom.length - 2; k >= 0; k -= 2) g.lineTo(bottom[k], bottom[k + 1]);
+    g.closePath(); g.fill();
+    g.fillStyle = 'rgba(4,3,3,0.6)';
+    g.fillRect(0, 30, 120, 4);
+    // Spatter flecks along both edges.
+    g.fillStyle = 'rgba(6,4,4,0.75)';
+    for (let k = 0; k < 22; k++) {
+      const x = 6 + hash(i, k, 11) * 136, side = hash(i, k, 12) < 0.5 ? -1 : 1;
+      const y = 32 + side * (11 + hash(i, k, 13) * 9);
+      g.beginPath(); g.ellipse(x, y, 1.2 + hash(i, k, 14) * 2.2, 0.9 + hash(i, k, 15) * 1.2, hash(i, k, 16) * 3, 0, TAU); g.fill();
     }
     streakSprites[i] = s;
   }
   return streakSprites[i];
 }
 
-/** Blast star at a bomb's origin: a dense soot disc with spokes thrown outward. */
+/** Blast star at a bomb's origin: a pale ash ring, a dense char core and sharp soot spokes thrown outward. */
 const starSprites: HTMLCanvasElement[] = [];
 function starSprite(i: number): HTMLCanvasElement {
   if (!starSprites[i]) {
     const s = makeCanvas(96, 96), g = s.getContext('2d')!;
-    const grad = g.createRadialGradient(48, 48, 0, 48, 48, 34);
-    grad.addColorStop(0, 'rgba(5,3,3,0.78)');
-    grad.addColorStop(0.5, 'rgba(5,3,3,0.55)');
-    grad.addColorStop(1, 'rgba(5,3,3,0)');
-    g.fillStyle = grad;
+    const ash = g.createRadialGradient(48, 48, 12, 48, 48, 47);
+    ash.addColorStop(0, 'rgba(160,148,134,0.3)');
+    ash.addColorStop(0.45, 'rgba(150,138,124,0.24)');
+    ash.addColorStop(1, 'rgba(140,128,116,0)');
+    g.fillStyle = ash;
     g.fillRect(0, 0, 96, 96);
-    g.fillStyle = 'rgba(5,3,3,0.42)';
-    for (let k = 0; k < 11; k++) {
-      const a = (k / 11) * TAU + hash(i, k, 14) * 0.4, len = 30 + hash(i, k, 15) * 16, w = 0.12 + hash(i, k, 16) * 0.1;
+    // Spokes.
+    g.fillStyle = 'rgba(6,4,4,0.82)';
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * TAU + hash(i, k, 14) * 0.35, len = 28 + hash(i, k, 15) * 18, w = 0.11 + hash(i, k, 16) * 0.09;
       g.beginPath();
-      g.moveTo(48 + Math.cos(a - w) * 12, 48 + Math.sin(a - w) * 12);
+      g.moveTo(48 + Math.cos(a - w) * 13, 48 + Math.sin(a - w) * 13);
       g.lineTo(48 + Math.cos(a) * len, 48 + Math.sin(a) * len);
-      g.lineTo(48 + Math.cos(a + w) * 12, 48 + Math.sin(a + w) * 12);
+      g.lineTo(48 + Math.cos(a + w) * 13, 48 + Math.sin(a + w) * 13);
       g.closePath(); g.fill();
+    }
+    // Dense char core.
+    const core = g.createRadialGradient(48, 48, 0, 48, 48, 22);
+    core.addColorStop(0, 'rgba(4,3,3,0.95)');
+    core.addColorStop(0.65, 'rgba(5,3,3,0.85)');
+    core.addColorStop(1, 'rgba(5,3,3,0)');
+    g.fillStyle = core;
+    g.fillRect(0, 0, 96, 96);
+    // Pale ash flecks thrown out around the star.
+    g.fillStyle = 'rgba(196,190,180,0.55)';
+    for (let k = 0; k < 16; k++) {
+      const a = hash(i, k, 17) * TAU, r = 20 + hash(i, k, 18) * 24;
+      g.beginPath(); g.arc(48 + Math.cos(a) * r, 48 + Math.sin(a) * r, 0.8 + hash(i, k, 19) * 1.1, 0, TAU); g.fill();
     }
     starSprites[i] = s;
   }
   return starSprites[i];
+}
+
+let lightMask: { key: string; floor: HTMLCanvasElement; room: HTMLCanvasElement } | null = null;
+/**
+ * Light masks (cached, half resolution): `floor` is every open floor cell, `room` adds the wall
+ * frame. Fire and room light pool on these only, so block tops keep their own values (they warm at
+ * the facing edge instead).
+ */
+function lightMasks(game: Game) {
+  const key = boardKey(game, 'hs');
+  if (!lightMask || lightMask.key !== key) {
+    const s = 0.5;
+    const paint = (room: boolean) => {
+      const c = lightMask?.[room ? 'room' : 'floor'] ?? makeCanvas(ARENA_W * s, ARENA_H * s);
+      const g = c.getContext('2d')!;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      g.setTransform(s, 0, 0, s, 0, 0);
+      g.fillStyle = '#fff';
+      if (room) {
+        g.fillRect(0, 0, ARENA_W, T); g.fillRect(0, ARENA_H - T, ARENA_W, T);
+        g.fillRect(0, T, T, ARENA_H - 2 * T); g.fillRect(ARENA_W - T, T, T, ARENA_H - 2 * T);
+      }
+      for (let y = 1; y < C.rows - 1; y++) for (let x = 1; x < C.columns - 1; x++) {
+        if (game.board[y][x] === 'floor') g.fillRect(x * T, y * T, T, T);
+      }
+      return c;
+    };
+    const floor = paint(false), room = paint(true);
+    lightMask = { key, floor, room };
+  }
+  return lightMask;
+}
+
+const isBlock = (game: Game, col: number, row: number) => !frameCell(col, row) && game.board[row]?.[col] !== undefined && game.board[row][col] !== 'floor';
+
+/**
+ * Fire light on blocks: only the edge of a block that faces a burning cell warms (top edge for fire
+ * above it, the front face for fire below, a side band for fire beside it). Call in a 'lighter' pass.
+ */
+function drawBlockEdgeLight(ctx: Ctx, game: Game) {
+  const edges = new Map<number, number>();
+  for (const flame of game.flames) {
+    const life = flameLife(flame.age);
+    if (life <= 0.02) continue;
+    const k = life * (0.75 + 0.25 * flameTemp(flame.age));
+    for (const c of flame.cells) {
+      for (let d = 0; d < 4; d++) {
+        const [dx, dy] = d === 0 ? [1, 0] : d === 1 ? [-1, 0] : d === 2 ? [0, 1] : [0, -1];
+        const col = c.col + dx, row = c.row + dy;
+        if (!isBlock(game, col, row)) continue;
+        const key = (col * 64 + row) * 4 + d;
+        edges.set(key, Math.max(edges.get(key) ?? 0, k));
+      }
+    }
+  }
+  for (const [key, k] of edges) {
+    const d = key % 4, cell = Math.floor(key / 4), col = Math.floor(cell / 64), row = cell % 64;
+    const px = col * T, py = row * T;
+    const flick = 0.85 + 0.15 * Math.sin(game.time * 23 + cell);
+    const a = 0.62 * k * flick;
+    let g: CanvasGradient, x = px + 2, y = py + 2, w = 44, h = 44;
+    if (d === 0) { g = ctx.createLinearGradient(px + 2, 0, px + 18, 0); w = 16; }
+    else if (d === 1) { g = ctx.createLinearGradient(px + 46, 0, px + 30, 0); x = px + 30; w = 16; }
+    else if (d === 2) { g = ctx.createLinearGradient(0, py + 2, 0, py + 15); h = 13; }
+    else { g = ctx.createLinearGradient(0, py + 46, 0, py + 27); y = py + 27; h = 19; }
+    g.addColorStop(0, `rgba(255,156,74,${a})`);
+    g.addColorStop(0.4, `rgba(255,124,52,${a * 0.38})`);
+    g.addColorStop(1, 'rgba(255,110,40,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 5); ctx.fill();
+  }
 }
 
 let floorClip: { key: string; path: Path2D } | null = null;
@@ -943,7 +1194,7 @@ function drawScorch(ctx: Ctx, game: Game) {
     const age = game.time - burn.born;
     if (age < 0) continue;
     // Full strength the moment the blast lands, settling to a permanent stain.
-    const k = age < 1.4 ? 1 : lerp(1, 0.62, clamp01((age - 1.4) / 3));
+    const k = age < 1.4 ? 1 : lerp(1, 0.86, clamp01((age - 1.4) / 3));
     const v = burn.seed % 3;
     ctx.globalAlpha = k;
     for (const arm of burn.arms) {
@@ -960,10 +1211,11 @@ function drawScorch(ctx: Ctx, game: Game) {
 }
 
 // =============================================================================================
-// Blast footprints: every live bomb paints its fire footprint from placement, all in ONE threat hue.
-//   calm (fuse > 1.0 s): solid wash + bright outline + inner glow · armed (< 1.0 s): marching hatch,
-//   pulsing · imminent (< 0.7 s or chained): intense hatch, white-hot rim · remote: dashed outline.
-// Owner identity is only a small corner tick on the bomb's own cell, never the fill.
+// Blast footprints: every live bomb paints its fire footprint from placement, all in ONE threat hue,
+// on a three-step urgency ramp that reads at a glance:
+//   calm (fuse > 1.0 s): thin outline + sparse dots · armed (0.55-1.0 s): marching hatch ·
+//   imminent (< 0.55 s or chained): solid hot fill, white rim, fast pulse · remote: dashed outline + dots.
+// Owner identity lives on the bomb's fuse ring only.
 // =============================================================================================
 
 const DANGER = '#ff3a5c';
@@ -999,117 +1251,124 @@ function outline(ctx: Ctx, cells: Cell[], keys: Set<number>, inset: number) {
   }
 }
 
-/** Urgency ramps shared by the per-bomb footprints and the lethal-union outline. */
+/**
+ * Urgency tiers shared by the footprints and the lethal outline: `armed` steps in as the fuse crosses
+ * 1.0 s, `hot` as it crosses 0.55 s (or at once when chained); each step blends over 0.05 s.
+ */
 function bombUrgency(bomb: Game['bombs'][number]) {
   const remote = !Number.isFinite(bomb.fuse);
-  // 0 while calm, ramps to 1 as the fuse crosses 1.0 s -> 0.75 s; `hot` ramps 0.7 s -> 0.55 s.
-  const armed = bomb.chained ? 1 : remote ? 0 : clamp01((1.0 - bomb.fuse) / 0.25);
-  const hot = bomb.chained ? 1 : remote ? 0 : clamp01((0.7 - bomb.fuse) / 0.15);
+  const armed = bomb.chained ? 1 : remote ? 0 : clamp01((1.0 - bomb.fuse) / 0.05);
+  const hot = bomb.chained ? 1 : remote ? 0 : clamp01((0.55 - bomb.fuse) / 0.05);
   return { remote, armed, hot };
+}
+
+function bombsByUrgency(game: Game) {
+  // Calm footprints first, the most imminent last so it always reads on top.
+  const urgency = (fuse: number, chained?: boolean) => (chained ? -1 : Number.isFinite(fuse) ? fuse : 99);
+  return game.bombs.slice().sort((a, b) => urgency(b.fuse, b.chained) - urgency(a.fuse, a.chained));
+}
+
+function footprintOf(game: Game, bomb: Game['bombs'][number]) {
+  const cells = footprint(game.board, game.bombs, { col: bomb.col, row: bomb.row }, bomb.range, bomb.id);
+  return { cells, keys: new Set(cells.map(c => c.col * 64 + c.row)) };
+}
+
+/** Rim of one footprint in its tier's style: hairline when calm, bold when armed, white-hot when imminent. */
+function strokeRim(ctx: Ctx, game: Game, bomb: Game['bombs'][number], cells: Cell[], keys: Set<number>, appear: number) {
+  const { remote, armed, hot } = bombUrgency(bomb);
+  const pulse = 0.5 + 0.5 * Math.sin(game.time * (6 + 10 * armed + 22 * hot) + bomb.id);
+  outline(ctx, cells, keys, 2);
+  if (remote) ctx.setLineDash([7, 5]);
+  ctx.globalAlpha = appear * (0.7 + 0.2 * armed);
+  ctx.strokeStyle = '#22050d';
+  ctx.lineWidth = 3 + 1.5 * armed + 1.5 * hot;
+  ctx.stroke();
+  ctx.globalAlpha = appear;
+  ctx.strokeStyle = hot > 0.5 ? (pulse > 0.4 ? '#ffffff' : '#ffd6de') : armed > 0.5 ? DANGER_HOT : DANGER_RIM;
+  ctx.lineWidth = 1.4 + 0.8 * armed + 1.2 * hot;
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 export function drawDangerPreview(ctx: Ctx, game: Game) {
   if (game.bombs.length === 0) return;
   const pattern = hatchPattern(ctx);
-  // Calm footprints first, the most imminent last so it always reads on top.
-  const urgency = (fuse: number, chained?: boolean) => (chained ? -1 : Number.isFinite(fuse) ? fuse : 99);
-  const list = game.bombs.slice().sort((a, b) => urgency(b.fuse, b.chained) - urgency(a.fuse, a.chained));
   ctx.lineCap = 'square';
-  for (const bomb of list) {
-    const cells = footprint(game.board, game.bombs, { col: bomb.col, row: bomb.row }, bomb.range, bomb.id);
-    const keys = new Set(cells.map(c => c.col * 64 + c.row));
-    const { remote, armed, hot } = bombUrgency(bomb);
-    const pulse = 0.5 + 0.5 * Math.sin(game.time * (5 + 12 * armed + 16 * hot) + bomb.id);
+  for (const bomb of bombsByUrgency(game)) {
+    const { cells, keys } = footprintOf(game, bomb);
+    const { armed, hot } = bombUrgency(bomb);
+    const calm = 1 - armed;
+    const pulse = 0.5 + 0.5 * Math.sin(game.time * (6 + 10 * armed + 22 * hot) + bomb.id);
     const appear = bomb.placedAt !== undefined ? clamp01((game.time - bomb.placedAt) / 0.18 + 0.35) : 1;
-
-    // Wash: one red-magenta for every owner, strong enough to read on the darkest plates.
     ctx.beginPath();
     for (const c of cells) ctx.rect(c.col * T + 2, c.row * T + 2, T - 4, T - 4);
-    ctx.fillStyle = DANGER;
-    ctx.globalAlpha = appear * (remote ? 0.16 : 0.2 + 0.06 * pulse * (1 - armed) + armed * (0.06 + 0.08 * pulse) + hot * (0.06 + 0.08 * pulse));
-    ctx.fill();
-    // Marching hatch once armed.
     if (armed > 0.01) {
-      const shift = (game.time * (26 + 30 * hot)) % 16;
+      // Armed: a faint wash under a marching hatch.
+      ctx.fillStyle = DANGER;
+      ctx.globalAlpha = appear * (armed * (1 - hot)) * (0.1 + 0.05 * pulse);
+      ctx.fill();
+      const shift = (game.time * (28 + 30 * hot)) % 16;
       pattern.setTransform(new DOMMatrix([1, 0, 0, 1, shift, 0]));
       ctx.fillStyle = pattern;
-      ctx.globalAlpha = appear * armed * (0.42 + 0.2 * pulse + hot * (0.22 + 0.12 * pulse));
+      ctx.globalAlpha = appear * armed * (1 - 0.55 * hot) * (0.58 + 0.2 * pulse);
       ctx.fill();
     }
-    // Inner glow band hugging the outline (calm footprints read as a lit zone, not a dim smear).
-    outline(ctx, cells, keys, 6);
-    ctx.strokeStyle = DANGER;
-    ctx.lineWidth = 7;
-    ctx.globalAlpha = appear * (0.2 + 0.1 * pulse);
-    ctx.stroke();
-    // Merged outline: dark under-stroke, then a bright rim.
-    outline(ctx, cells, keys, 2);
-    if (remote) ctx.setLineDash([7, 5]);
-    ctx.globalAlpha = appear * 0.85;
-    ctx.strokeStyle = '#22050d';
-    ctx.lineWidth = 4 + 1.5 * armed;
-    ctx.stroke();
-    ctx.strokeStyle = hot > 0.5 ? (pulse > 0.5 ? '#ffffff' : DANGER_HOT) : armed > 0.5 ? (pulse > 0.55 ? '#ffd0d8' : DANGER_HOT) : DANGER_RIM;
-    ctx.lineWidth = 2 + 0.8 * armed + 0.6 * hot;
-    ctx.globalAlpha = appear;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // Owner tick: small corner brackets on the bomb's own cell only.
-    const owner = OWNER_COLORS[bomb.owner] ?? DANGER_HOT;
-    const x0 = bomb.col * T + 5, y0 = bomb.row * T + 5, x1 = (bomb.col + 1) * T - 5, y1 = (bomb.row + 1) * T - 5, k = 7;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0 + k); ctx.lineTo(x0, y0); ctx.lineTo(x0 + k, y0);
-    ctx.moveTo(x1 - k, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + k);
-    ctx.moveTo(x1, y1 - k); ctx.lineTo(x1, y1); ctx.lineTo(x1 - k, y1);
-    ctx.moveTo(x0 + k, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - k);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#0a0406';
-    ctx.lineWidth = 3.6;
-    ctx.globalAlpha = appear * 0.8;
-    ctx.stroke();
-    ctx.strokeStyle = owner;
-    ctx.lineWidth = 1.8;
-    ctx.globalAlpha = appear;
-    ctx.stroke();
-    ctx.lineCap = 'square';
-    ctx.lineJoin = 'miter';
+    if (hot > 0.01) {
+      // Imminent: solid hot fill, pulsing fast, with a hot inner band hugging the rim.
+      ctx.fillStyle = DANGER;
+      ctx.globalAlpha = appear * hot * (0.46 + 0.2 * pulse);
+      ctx.fill();
+      outline(ctx, cells, keys, 6);
+      ctx.strokeStyle = DANGER_HOT;
+      ctx.lineWidth = 6;
+      ctx.globalAlpha = appear * hot * (0.35 + 0.3 * pulse);
+      ctx.stroke();
+    }
+    if (calm > 0.01) {
+      // Calm: sparse dots (four per tile) mark the zone without filling it.
+      ctx.beginPath();
+      for (const c of cells) {
+        const cx = (c.col + 0.5) * T, cy = (c.row + 0.5) * T;
+        for (const [ox, oy] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) {
+          ctx.moveTo(cx + ox + 2.4, cy + oy);
+          ctx.arc(cx + ox, cy + oy, 2.4, 0, TAU);
+        }
+      }
+      ctx.fillStyle = '#22050d';
+      ctx.globalAlpha = appear * calm * 0.6;
+      ctx.fill();
+      ctx.beginPath();
+      for (const c of cells) {
+        const cx = (c.col + 0.5) * T, cy = (c.row + 0.5) * T;
+        for (const [ox, oy] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) {
+          ctx.moveTo(cx + ox + 1.7, cy + oy - 0.4);
+          ctx.arc(cx + ox, cy + oy - 0.4, 1.7, 0, TAU);
+        }
+      }
+      ctx.fillStyle = DANGER_RIM;
+      ctx.globalAlpha = appear * calm * (0.8 + 0.15 * pulse);
+      ctx.fill();
+    }
+    // The rim itself is drawn by drawLethalOutline, after the King's floor lanes.
   }
   ctx.lineCap = 'butt';
   ctx.globalAlpha = 1;
 }
 
 /**
- * Lethal-union outline, drawn after the boss floor warnings: one merged contour around every tile
- * a live bomb will burn, so a lane still reads where it crosses the King's hazard-yellow lanes.
+ * Lethal outline, drawn after the boss floor warnings: every footprint's rim again in its tier's
+ * style, so a lane still reads (and still shows its urgency) where it crosses the King's lanes.
  */
 export function drawLethalOutline(ctx: Ctx, game: Game) {
   if (game.bombs.length === 0) return;
-  const cells: Cell[] = [];
-  const keys = new Set<number>();
-  let armed = 0, hot = 0;
-  for (const bomb of game.bombs) {
-    const u = bombUrgency(bomb);
-    armed = Math.max(armed, u.armed); hot = Math.max(hot, u.hot);
-    for (const c of footprint(game.board, game.bombs, { col: bomb.col, row: bomb.row }, bomb.range, bomb.id)) {
-      const k = c.col * 64 + c.row;
-      if (keys.has(k)) continue;
-      keys.add(k);
-      cells.push(c);
-    }
-  }
-  const pulse = 0.5 + 0.5 * Math.sin(game.time * (5 + 12 * armed + 16 * hot));
   ctx.lineCap = 'square';
-  outline(ctx, cells, keys, 2);
-  ctx.globalAlpha = 0.9;
-  ctx.strokeStyle = '#22050d';
-  ctx.lineWidth = 4.5;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = hot > 0.5 && pulse > 0.5 ? '#ffd0d8' : DANGER_RIM;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
+  for (const bomb of bombsByUrgency(game)) {
+    const { cells, keys } = footprintOf(game, bomb);
+    const appear = bomb.placedAt !== undefined ? clamp01((game.time - bomb.placedAt) / 0.18 + 0.35) : 1;
+    strokeRim(ctx, game, bomb, cells, keys, appear);
+  }
   ctx.lineCap = 'butt';
+  ctx.globalAlpha = 1;
 }
 
 // =============================================================================================
@@ -1121,7 +1380,7 @@ export function drawLethalOutline(ctx: Ctx, game: Game) {
  * yellow and core layers are filled with a per-blast temperature gradient (see BODY_RAMP/CORE_RAMP).
  */
 const FLAME_LAYERS = [
-  { m: 1.2, lift: -1, color: '#1c0f0b', min: 0, alpha: 0.5, ragged: true, tongues: true },
+  { m: 1.2, lift: -1, color: '#1c0f0b', min: 0, alpha: 0.34, ragged: true, tongues: true },
   { m: 1.0, lift: 0, color: '#c8261a', min: 0, alpha: 0.97, ragged: true, tongues: true },
   { m: 0.8, lift: 1.5, color: '#ff8024', min: 0.1, alpha: 1, ragged: true, tongues: true },
   { m: 0.62, lift: 3, color: '#ffd23f', min: 0.28, alpha: 1, ragged: false, tongues: true },
@@ -1171,6 +1430,67 @@ export function drawFlames(ctx: Ctx, game: Game) {
   // origin and cooling with its own age, so the lanes of a chain stay distinct.
   for (const flame of order) for (let k = 2; k < FLAME_LAYERS.length; k++) drawFlameLayer(ctx, game.time, flame, k);
   ctx.globalAlpha = 1;
+  drawFlameCores(ctx, game, order);
+}
+
+/** Tapered quad from (x0,y0) to (x1,y1), half-width w0 at the start and w1 at the end. */
+function taper(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, w0: number, w1: number) {
+  const len = Math.hypot(x1 - x0, y1 - y0) || 1, px = -(y1 - y0) / len, py = (x1 - x0) / len;
+  ctx.moveTo(x0 + px * w0, y0 + py * w0);
+  ctx.lineTo(x1 + px * w1, y1 + py * w1);
+  ctx.arc(x1, y1, w1, Math.atan2(py, px), Math.atan2(py, px) + Math.PI, true);
+  ctx.lineTo(x0 - px * w0, y0 - py * w0);
+  ctx.closePath();
+}
+
+/**
+ * White-hot core: an additive line down the exact centre of every lethal lane (grid aligned through
+ * each burning cell, with a bead of heat on every cell centre) and a searing origin. It holds while
+ * the fire is lethal, cooling from white to yellow, so each lane of a chain reads on its own.
+ */
+function drawFlameCores(ctx: Ctx, game: Game, order: Flame[]) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const flame of order) {
+    const a = flame.age;
+    const core = a < C.lethalLife ? 1 : clamp01((C.flameLife - a) / (C.flameLife - C.lethalLife));
+    if (core <= 0.02) continue;
+    const temp = flameTemp(a), heat = a < 0.2 ? 1 : clamp01((C.flameLife - a) / (C.flameLife - 0.2));
+    const ext = 1 - (1 - clamp01(a / 0.05)) ** 2;
+    const lift = 3 * heat;
+    const o = flame.cells[0];
+    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T - lift;
+    const flick = 0.9 + 0.1 * Math.sin(game.time * (33 + (flame.id % 4) * 5) + flame.id);
+    const hot = 0.55 + 0.45 * temp;
+    const bands: [number, number, string][] = [
+      [11, 7, `rgba(255,196,92,${0.34 * core})`],
+      [6, 3.8, ramp(CORE_RAMP, 0.5 + 0.5 * hot, 0.78 * core * flick)],
+      [2.6, 1.5, `rgba(255,255,255,${0.95 * core * hot})`],
+    ];
+    const list = arms(flame);
+    for (const [w0, w1, color] of bands) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const arm of list) {
+        if (arm.length === 0) continue;
+        const walled = frameCell(o.col + arm.dx * (arm.length + 1), o.row + arm.dy * (arm.length + 1));
+        const D = (arm.length * T + (walled ? 2 : 9)) * ext;
+        taper(ctx, ox, oy, ox + arm.dx * D, oy + arm.dy * D, w0, w1);
+      }
+      ctx.fill();
+    }
+    // A bead of heat on every burning cell: the grid of lethal tiles reads through a merged blaze.
+    for (let i = 1; i < flame.cells.length; i++) {
+      const c = flame.cells[i];
+      const cx = (c.col + 0.5) * T, cy = (c.row + 0.5) * T - lift;
+      if (Math.abs(cx - ox) + Math.abs(cy - oy) > (Math.abs(c.col - o.col) + Math.abs(c.row - o.row)) * T * ext + 1) continue;
+      blob(ctx, cx, cy, 15, '#fff0c4', 0.42 * core * flick, 'glow');
+    }
+    // Searing origin.
+    blob(ctx, ox, oy, 34, '#ffe9b0', 0.55 * core, 'glow');
+    blob(ctx, ox, oy, 12 + 4 * temp, '#ffffff', 0.9 * core * hot, 'core');
+  }
+  ctx.restore();
 }
 
 function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
@@ -1307,38 +1627,14 @@ function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
   ctx.globalAlpha = 1;
 }
 
-/**
- * Per-blast halo under the fire: each flame throws its own soft additive glow along its lanes and a
- * brighter bloom at its origin, flickering on its own phase and dimming with its own age, so the
- * bombs of a chain read as separate blooms instead of one merged wash.
- */
-export function drawFlameHalos(ctx: Ctx, game: Game) {
-  if (game.flames.length === 0) return;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (const flame of game.flames) {
-    const a = flame.age, life = flameLife(a), temp = flameTemp(a);
-    const flick = 0.82 + 0.18 * Math.sin(game.time * (17 + (flame.id % 7) * 2.3) + flame.id * 1.9);
-    const o = flame.cells[0];
-    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
-    glow(ctx, ox, oy - 4, 70 + 46 * temp, '#ff8a30', (0.22 + 0.42 * temp) * life * flick);
-    for (let i = 1; i < flame.cells.length; i++) {
-      const c = flame.cells[i];
-      const f2 = 0.8 + 0.2 * Math.sin(game.time * 23 + i * 1.7 + flame.id);
-      glow(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T - 2, 38 + 10 * temp, '#ff6a20', (0.1 + 0.14 * temp) * life * f2);
-    }
-  }
-  ctx.restore();
-}
-
 // ---- Smoke ----------------------------------------------------------------------------------
 
-/** Smoke billows share the fireball look: hard-edged puffs merged under one dark outline. */
 /** Tip billow cluster: forward offset, sideways spread and base radius per billow. */
 const TIP_OUT = [0, 10, 5, 18], TIP_SIDE = [-1, 0, 1, 0.35], TIP_R = [12, 16, 12, 9];
+/** Smoke tones: a translucent body, a pale sunlit crown and the fire-lit underside. */
 const SMOKE = {
-  1: { ink: '#101417', body: '#373e43', warm: '#93552f', top: '#58636a' },
-  2: { ink: '#150c0b', body: '#3b2d2b', warm: '#954824', top: '#644f48' },
+  1: { body: '#4c565c', top: '#aab5ba', warm: '#ff8a3c' },
+  2: { body: '#54443f', top: '#b8a196', warm: '#ff8a3c' },
 } as const;
 type Billow = { x: number; y: number; r: number; a: number; lit: number };
 const billows: Billow[] = [];
@@ -1352,25 +1648,33 @@ function billow(x: number, y: number, r: number, a: number, lit: number) {
   billows.push({ x, y, r, a: Math.min(1, a), lit });
 }
 
+/**
+ * Soft volumetric puffs from layered translucent discs (no outline): a faint outer veil, a denser
+ * body, a fire-lit underside (additive) and a pale crown, so smoke reads as rolling vapour with depth
+ * instead of flat dark discs. Vector discs: sprite passes stall software rasterizers here.
+ */
 function flushBillows(ctx: Ctx, two: boolean) {
   if (billows.length === 0) return;
   const pal = SMOKE[two ? 2 : 1];
-  const pass = (color: string, alpha: (b: Billow) => number, dx: number, dy: number, scale: number, grow: number) => {
+  const pass = (color: string, alpha: (b: Billow) => number, dx: number, dy: number, scale: number) => {
     ctx.fillStyle = color;
     for (const b of billows) {
       const a = alpha(b);
       if (a <= 0.01) continue;
       ctx.globalAlpha = a;
       ctx.beginPath();
-      ctx.arc(b.x + dx * b.r, b.y + dy * b.r, Math.max(0.1, b.r * scale + grow), 0, TAU);
+      ctx.arc(b.x + dx * b.r, b.y + dy * b.r, Math.max(0.1, b.r * scale), 0, TAU);
       ctx.fill();
     }
   };
-  // The outline thins faster than the body, so fading clouds don't show internal rings.
-  pass(pal.ink, b => b.a * b.a * b.a, 0, 0, 1, 2);
-  pass(pal.body, b => b.a, 0, 0, 1, 0);
-  pass(pal.warm, b => b.a * b.lit * 0.95, 0.05, 0.25, 0.76, 0);
-  pass(pal.top, b => b.a * 0.55, -0.16, -0.3, 0.54, 0);
+  pass(pal.body, b => b.a * 0.12, 0, -0.04, 1.34);
+  pass(pal.body, b => b.a * 0.2, 0, 0, 1.04);
+  pass(pal.body, b => b.a * 0.3, 0.02, 0.05, 0.72);
+  ctx.globalCompositeOperation = 'lighter';
+  pass(pal.warm, b => b.a * b.lit * 0.26, 0.04, 0.34, 0.68);
+  pass(pal.warm, b => b.a * b.lit * 0.22, 0.04, 0.44, 0.42);
+  ctx.globalCompositeOperation = 'source-over';
+  pass(pal.top, b => b.a * 0.22, -0.18, -0.34, 0.54);
   ctx.globalAlpha = 1;
   billows.length = 0;
 }
@@ -1461,7 +1765,7 @@ export function drawSmoke(ctx: Ctx, game: Game, layer: 'under' | 'over') {
 export function drawDebris(ctx: Ctx, game: Game, theme: Theme) {
   // The crate bursts apart: four quarters fly out and tumble for the first moments.
   const two = game.stage === 2;
-  const top = two ? '#a65d3f' : '#b57c4c', face = two ? '#6b3a2e' : '#7d4f34', light = two ? '#d98b5e' : '#dca570';
+  const top = two ? '#a8704a' : '#b57c4c', face = two ? '#7a4a2e' : '#7d4f34', light = two ? '#dca274' : '#dca570';
   for (const d of game.debris) {
     const t = clamp01(d.age / 0.26);
     if (t >= 1) continue;
@@ -1498,93 +1802,186 @@ const FIRE_HOT = '#ffc46a';
 
 const flameLife = (a: number) => (a < C.lethalLife ? 1 : clamp01((C.flameLife - a) / (C.flameLife - C.lethalLife)));
 
-/** Pass A, before the flames: fire light pooling on the floor, crates and walls around the blast. */
+/**
+ * Pass A, before the flames: every light that lands on the arena (fire pools and halos, the furnace
+ * room, ticking bombs, the King's death wash) accumulates in ONE half-resolution buffer that is masked
+ * to the open floor and the walls, so light falls off across the floor and block tops keep their own
+ * values. Blocks warm only at the edge that faces a fire.
+ */
 export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
   const two = game.stage === 2;
-  if (game.flames.length || memory.scorch.size) {
-    // Capped pool: overlapping lanes saturate at the fire color instead of summing to white.
-    const g = beginLight(ctx, 0);
-    for (const flame of game.flames) {
-      const a = flame.age, life = flameLife(a);
-      const o = flame.cells[0];
-      const burst = clamp01(1 - a / 0.18);
-      const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
-      glow(g, ox, oy, 168 + burst * 56, FIRE_POOL, 0.8 * life + 0.2 * burst);
-      for (let i = 1; i < flame.cells.length; i++) {
-        const c = flame.cells[i];
-        glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T, 112, FIRE_LIGHT, 0.78 * life);
-      }
-      glow(g, ox, oy, 76, FIRE_HOT, 0.55 * life + 0.3 * burst);
+  const fire = game.flames.length > 0 || memory.scorch.size > 0;
+  if (!fire && !two && game.bombs.length === 0) return;
+  // The buffer is added at `strength`; additive layers are pre-divided so they land at full value.
+  const strength = two ? 0.62 : 0.9, add = 1 / strength;
+  const g = beginLight(ctx, 0);
+  // Capped pool: overlapping lanes saturate at the fire color instead of summing to white.
+  for (const flame of game.flames) {
+    const a = flame.age, life = flameLife(a);
+    const o = flame.cells[0];
+    const burst = clamp01(1 - a / 0.18);
+    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
+    glow(g, ox, oy, 168 + burst * 56, FIRE_POOL, 0.8 * life + 0.2 * burst);
+    for (let i = 1; i < flame.cells.length; i++) {
+      const c = flame.cells[i];
+      glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T, 112, FIRE_LIGHT, 0.78 * life);
     }
-    // Fresh scorch keeps glowing as it cools.
-    for (const [k, sc] of memory.scorch) {
-      const age = game.time - sc.born;
-      if (age < 0.25 || age > SCORCH_GLOW) continue;
-      const col = Math.floor(k / 64), row = k % 64;
-      glow(g, (col + 0.5) * T, (row + 0.5) * T, sc.heavy ? 40 : 30, '#ff5a1a', 0.55 * (1 - (age - 0.25) / (SCORCH_GLOW - 0.25)) * (sc.heavy ? 1.2 : 1));
+    glow(g, ox, oy, 76, FIRE_HOT, 0.55 * life + 0.3 * burst);
+  }
+  // Fresh scorch keeps glowing as it cools.
+  for (const [k, sc] of memory.scorch) {
+    const age = game.time - sc.born;
+    if (age < 0.25 || age > SCORCH_GLOW) continue;
+    const col = Math.floor(k / 64), row = k % 64;
+    glow(g, (col + 0.5) * T, (row + 0.5) * T, sc.heavy ? 40 : 30, '#ff5a1a', 0.55 * (1 - (age - 0.25) / (SCORCH_GLOW - 0.25)) * (sc.heavy ? 1.2 : 1));
+  }
+  g.globalCompositeOperation = 'lighter';
+  // Per-blast halos: each flame's own hot bloom on the floor, flickering and cooling on its own phase,
+  // so the bombs of a chain read as separate blooms instead of one merged wash.
+  for (const flame of game.flames) {
+    const a = flame.age, life = flameLife(a), temp = flameTemp(a);
+    const flick = 0.82 + 0.18 * Math.sin(game.time * (17 + (flame.id % 7) * 2.3) + flame.id * 1.9);
+    const o = flame.cells[0];
+    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
+    glow(g, ox, oy - 4, 70 + 46 * temp, '#ff8a30', (0.22 + 0.42 * temp) * life * flick * add);
+    if (a < 0.1) glow(g, ox, oy - 4, 60 + (a / 0.1) * 70, '#fff2d6', 0.6 * (1 - a / 0.1) ** 1.5 * add);
+    for (let i = 1; i < flame.cells.length; i++) {
+      const c = flame.cells[i];
+      const f2 = 0.8 + 0.2 * Math.sin(game.time * 23 + i * 1.7 + flame.id);
+      glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T - 2, 38 + 10 * temp, '#ff6a20', (0.1 + 0.14 * temp) * life * f2 * add);
     }
+  }
+  if (two) drawRoomLight(g, game, alpha, add);
+  drawBombLight(g, game, add);
+  maskLight(0, lightMasks(game).room, 0, 0, ARENA_W, ARENA_H);
+  endLight(ctx, 0, strength);
+  if (game.flames.length) {
     ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     clipPlayfield(ctx);
-    endLight(ctx, 0, two ? 0.62 : 0.9);
+    drawBlockEdgeLight(ctx, game);
     ctx.restore();
   }
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
   if (two) {
-    const heat = heatLevel(game), level = escalation(game), flare = introFlare(game);
-    const t = game.time;
-    const intro = game.boss ? clamp01((game.time - game.stageStartedAt) / STAGING.bossIntro) : 1;
-    const ignite = 0.35 + 0.65 * intro + 0.5 * flare;
-    // Decoration stays amber and dim: the hot reds and yellows belong to threats.
-    const molten = cached(moltenLayer, boardKey(game, 'h') + ':molten', g => paintMolten(g, game));
-    ctx.globalAlpha = (0.42 + 0.16 * heat + 0.08 * Math.sin(t * (2.2 + heat * 2.5))) * ignite;
+    // Molten cracks, lava channels and each furnace block's glowing seam (on top of the blocks).
+    const heat = heatLevel(game), flare = introFlare(game), ig = ignition(game);
+    const molten = cached(moltenLayer, boardKey(game, 'h') + ':molten', mg => paintMolten(mg, game));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    if (ig.channel < 1) {
+      // Intro: lava has not yet run the whole moat; mask off the unlit channel lengths (even-odd).
+      ctx.beginPath();
+      ctx.rect(-T, -T, ARENA_W + 2 * T, ARENA_H + 2 * T);
+      CHANNELS.forEach((c, ci) => {
+        let at = 0;
+        for (const [s0, s1] of [...channelLit(ci, ig.channel), [c.len + 6, c.len + 6]]) {
+          if (s0 > at) {
+            if (c.vertical) ctx.rect(c.x - 6, c.y + at - 2, 22, s0 - at + (s0 >= c.len ? 10 : 0));
+            else ctx.rect(c.x + at, c.y - 6, s0 - at, 22);
+          }
+          at = s1;
+        }
+      });
+      ctx.clip('evenodd');
+    }
+    ctx.globalAlpha = Math.min(1, (0.42 + 0.16 * heat + 0.08 * Math.sin(game.time * (2.2 + heat * 2.5))) * (0.3 + 0.7 * ig.cracks + 0.35 * flare));
     ctx.drawImage(molten, 0, 0, ARENA_W, ARENA_H);
-    ctx.globalAlpha = 1;
-    CHANNELS.forEach((c, ci) => {
-      for (let i = 0; i < 5; i++) {
-        const s0 = (t * (18 + ci * 4) + i * (c.len / 5) + hash(ci, i, 95) * 40) % c.len;
+    ctx.restore();
+  }
+}
+
+/** Furnace-room light (additive, into the floor/wall light buffer). `add` pre-scales for the buffer. */
+function drawRoomLight(g: Ctx, game: Game, alpha: number, add: number) {
+  const heat = heatLevel(game), level = escalation(game), flare = introFlare(game);
+  const t = game.time;
+  const ig = ignition(game);
+  // Intro ignition boost: each part throws extra light the moment it catches, settling after the beat.
+  const intro = ig.show;
+  CHANNELS.forEach((c, ci) => {
+    const lit = channelLit(ci, ig.channel);
+    const inLit = (s0: number) => lit.some(([a, b]) => s0 >= a && s0 <= b);
+    for (let i = 0; i < 5; i++) {
+      const s0 = (t * (18 + ci * 4) + i * (c.len / 5) + hash(ci, i, 95) * 40) % c.len;
+      if (!inLit(s0)) continue;
+      const p = channelPoint(c, s0);
+      glow(g, p.x, p.y, 14, '#c08048', (0.12 + 0.1 * intro) * add);
+    }
+    // The lava front running down the moat while it fills.
+    if (ig.channel > 0 && ig.channel < 1) {
+      for (const [a, b] of lit) {
+        for (const s0 of [a, b]) {
+          if (s0 <= 1 || s0 >= c.len - 1) continue;
+          const p = channelPoint(c, s0);
+          glow(g, p.x, p.y, 30, '#ffc070', 0.7 * add);
+        }
+      }
+    }
+    // While lit in the intro, the moat throws a long warm band of light across the floor edge.
+    if (intro > 0.01) {
+      for (const [a, b] of lit) for (let s0 = a + 24; s0 < b; s0 += 48) {
         const p = channelPoint(c, s0);
-        glow(ctx, p.x, p.y, 14, '#c08048', 0.12 * ignite);
+        glow(g, p.x, p.y, 40, '#e8862e', 0.12 * intro * add);
       }
-    });
-    // Fireboxes throw more light down the room as the fight escalates (and flare in the intro beat).
-    for (let i = 0; i < MOUTHS.length; i++) {
-      const m = MOUTHS[i];
-      const f = 0.85 + 0.15 * Math.sin(t * (9 + 6 * level) + i * 2);
-      glow(ctx, m.x, 40, m.w * (2 + 1.2 * level), '#e8862e', (0.1 + 0.06 * heat + 0.24 * level) * f * ignite);
-      if (level > 0.01) glow(ctx, m.x, 30, m.w * 0.9, '#ffc070', 0.22 * level * f);
     }
-    for (let i = 0; i < VENTS.length; i++) {
-      const [vx, vy] = VENTS[i];
-      glow(ctx, (vx + 0.5) * T, (vy + 0.5) * T, 46 + 16 * level, '#b88a4c', (0.04 + 0.04 * heat + 0.14 * level) * (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * ignite);
-    }
-    drawBeaconBeams(ctx, game, level);
-    const b = game.boss;
-    if (b) {
-      const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
-      if (flare > 0.01) {
-        // Intro beat: the furnace flares and floods the room with light around stage age ~0.5 s.
-        glow(ctx, bx, by + 40, 380, '#ff9838', 0.55 * flare);
-        glow(ctx, bx, by + 10, 170, '#ffd08a', 0.42 * flare);
-      }
-      if (b.hp > 0) {
-        const phase = bossPhase(b);
-        glow(ctx, bx, by + 14, 160 + phase * 22, '#ff7a26', (0.2 + phase * 0.08 + 0.04 * Math.sin(t * 7)) * ignite);
-      } else if (game.clearAge >= 0) {
-        // The wreck's dying furnace keeps a low, flickering ember pool.
-        const k = game.clearAge;
-        const ember = k < 0.95 ? 0.4 : 0.22 + 0.4 * clamp01(1 - (k - 0.95) / 1.4);
-        glow(ctx, bx, by + 18, 150, '#ff7a26', ember * (0.85 + 0.15 * Math.sin(t * 13)));
+  });
+  // Fireboxes throw more light down the room as the fight escalates (and flare as they ignite).
+  for (let i = 0; i < MOUTHS.length; i++) {
+    const m = MOUTHS[i];
+    const f = 0.85 + 0.15 * Math.sin(t * (9 + 6 * level) + i * 2);
+    glow(g, m.x, 40, m.w * (2 + 1.2 * level + 0.8 * intro), '#e8862e', (0.1 + 0.06 * heat + 0.24 * level + 0.14 * intro) * f * ig.box[i] * add);
+    // In the intro each firebox pours a pool of light down over the first rows of the floor.
+    if (intro > 0.01) glow(g, m.x, 84, 96 + m.w, '#ff9a40', 0.34 * intro * ig.box[i] * f * add);
+    if (level > 0.01 || intro > 0.01) glow(g, m.x, 30, m.w * 0.9, '#ffc070', Math.max(0.22 * level, 0.18 * intro * ig.box[i]) * f * add);
+    if (ig.flash[i] > 0.01) glow(g, m.x, 34, m.w * 2.6, '#ffd08a', 0.6 * ig.flash[i] * add);
+  }
+  for (let i = 0; i < VENTS.length; i++) {
+    const [vx, vy] = VENTS[i];
+    glow(g, (vx + 0.5) * T, (vy + 0.5) * T, 46 + 16 * level + 34 * intro, intro > level ? '#e89a4c' : '#b88a4c', (0.04 + 0.04 * heat + 0.14 * level + 0.3 * intro) * (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * ig.vent[i] * add);
+  }
+  g.globalAlpha = 1;
+  drawBeaconBeams(g, game, level, ig, add);
+  const ignite = 0.55 + 0.45 * ig.cracks + 0.4 * flare;
+  const b = game.boss;
+  if (!b) return;
+  const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
+  if (flare > 0.01) {
+    // Intro beat: the furnace flares and floods the room with light around stage age ~0.5 s.
+    glow(g, bx, by + 40, 380, '#ff9838', 0.55 * flare * add);
+    glow(g, bx, by + 10, 170, '#ffd08a', 0.42 * flare * add);
+  }
+  if (b.hp > 0) {
+    const phase = bossPhase(b);
+    glow(g, bx, by + 14, 160 + phase * 22, '#ff7a26', (0.2 + phase * 0.08 + 0.04 * Math.sin(t * 7)) * ignite * add);
+  } else if (game.clearAge >= 0) {
+    // The wreck's dying furnace keeps a low, flickering ember pool.
+    const k = game.clearAge;
+    const ember = k < 0.95 ? 0.4 : 0.22 + 0.4 * clamp01(1 - (k - 0.95) / 1.4);
+    glow(g, bx, by + 18, 150, '#ff7a26', ember * (0.85 + 0.15 * Math.sin(t * 13)) * add);
+    if (k >= FINAL_BURST) {
+      // Warm wash after the final burst: the whole room flares and then settles over ~1.5 s.
+      const u = (k - FINAL_BURST) / 1.5;
+      if (u < 1) {
+        const w = (1 - u) ** 1.6 * clamp01((k - FINAL_BURST) / 0.06) * add;
+        const grad = g.createRadialGradient(bx, by, 0, bx, by, 620);
+        grad.addColorStop(0, `rgba(255,214,150,${Math.min(1, 0.5 * w)})`);
+        grad.addColorStop(0.3, `rgba(255,170,90,${Math.min(1, 0.3 * w)})`);
+        grad.addColorStop(0.7, `rgba(255,120,50,${Math.min(1, 0.17 * w)})`);
+        grad.addColorStop(1, `rgba(220,80,30,${Math.min(1, 0.1 * w)})`);
+        g.fillStyle = grad;
+        g.fillRect(-20, -20, ARENA_W + 40, ARENA_H + 40);
       }
     }
   }
+}
+
+/** Each ticking bomb warms the floor around it; a bomb about to blow throws a hot, flickering pool. */
+function drawBombLight(g: Ctx, game: Game, add: number) {
   for (const bomb of game.bombs) {
     if (!Number.isFinite(bomb.fuse)) continue;
     const p = game.bombPosition(bomb);
-    const urgent = bomb.chained || bomb.fuse < 0.7;
-    glow(ctx, p.x, p.y + 4, urgent ? 52 : 30, urgent ? '#ff5a3a' : '#ffb060', urgent ? 0.22 + 0.1 * Math.sin(game.time * 30) : 0.1);
+    const urgent = bomb.chained || bomb.fuse < 0.55;
+    glow(g, p.x, p.y + 4, urgent ? 56 : 30, urgent ? '#ff5a3a' : '#ffb060', (urgent ? 0.26 + 0.12 * Math.sin(game.time * 30) : 0.1) * add);
   }
-  ctx.restore();
 }
 
 /**
@@ -1602,8 +1999,7 @@ export function drawFlameBloom(ctx: Ctx, game: Game) {
     const flick = 0.85 + 0.15 * Math.sin(game.time * (21 + (flame.id % 5) * 4) + flame.id * 2.7);
     const o = flame.cells[0];
     const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
-    glow(ctx, ox, oy - 5, 40 + 30 * fresh, '#ffb04a', (0.18 + 0.36 * fresh) * life * flick);
-    if (a < 0.1) glow(ctx, ox, oy - 4, 60 + (a / 0.1) * 70, '#fff2d6', 0.75 * (1 - a / 0.1) ** 1.5);
+    glow(ctx, ox, oy - 5, 30 + 16 * fresh, '#ffb04a', (0.16 + 0.3 * fresh) * life * flick);
   }
   ctx.restore();
   // White-hot origin flash: a searing disc that blooms out and burns off in ~0.08 s.
@@ -1613,7 +2009,7 @@ export function drawFlameBloom(ctx: Ctx, game: Game) {
     const k = a / 0.085;
     const o = flame.cells[0];
     const x = (o.col + 0.5) * T, y = (o.row + 0.5) * T - 4;
-    blob(ctx, x, y, 34 + 34 * k, '#fffdf2', (1 - k) ** 0.8, 'glow');
+    blob(ctx, x, y, 34 + 26 * k, '#fffdf2', (1 - k) ** 0.8, 'glow');
     blob(ctx, x, y, 10 + 12 * k, '#ffffff', (1 - k) ** 0.6, 'core');
   }
 }
@@ -1692,6 +2088,7 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
         const k = game.clearAge;
         const build = k < FINAL_BURST ? clamp01(k / 0.9) : clamp01(1 - (k - FINAL_BURST) / 0.45) ** 2;
         glow(ctx, bx, by, 90 + build * 120, '#ffb45a', 0.1 + 0.55 * build);
+        if (k >= FINAL_BURST) drawWreckCore(ctx, game, bx, by, k - FINAL_BURST);
       }
     }
   }
@@ -1702,6 +2099,40 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
     if (game.protection > 0) glow(ctx, px, py - 8, 36, P.shield, 0.16);
   }
   ctx.restore();
+}
+
+/**
+ * The wreck's hot heart after the final burst: a white-hot core remnant pulsing in the gutted furnace,
+ * an orange bloom round it and embers spitting up out of the wreck, cooling over a few seconds.
+ * Additive (called inside drawLighting's 'lighter' pass, after the actors).
+ */
+function drawWreckCore(ctx: Ctx, game: Game, bx: number, by: number, since: number) {
+  const cool = clamp01(1 - since / 3.2);
+  if (cool <= 0) return;
+  const t = game.time;
+  const beat = 0.82 + 0.18 * Math.sin(t * 9) * Math.sin(t * 4.3 + 1);
+  const cx = bx, cy = by + 10;
+  glow(ctx, cx, cy, 78, '#ff7a2a', 0.42 * cool * beat);
+  glow(ctx, cx, cy, 34, '#ffc46a', 0.7 * cool * beat);
+  blob(ctx, cx, cy, 11 + 3 * beat, '#fff6dc', 0.85 * cool, 'core');
+  // Hot chunks glowing in the wreck.
+  for (let i = 0; i < 7; i++) {
+    const a = hash(i, 3, 91) * TAU, r = 14 + hash(i, 4, 91) * 30;
+    const fl = 0.6 + 0.4 * Math.sin(t * (7 + i) + i * 2.3);
+    glow(ctx, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.6 + 4, 9 + hash(i, 5, 91) * 6, '#ffb050', 0.55 * cool * fl);
+  }
+  // Embers spitting up out of the wreck.
+  for (let i = 0; i < 26; i++) {
+    const h = hash(i, 6, 91), h2 = hash(i, 7, 91), life = 0.6 + h2 * 0.7;
+    const u = ((since + h * life) % life) / life;
+    const x = cx + (h - 0.5) * 60 + Math.sin(u * 6 + i) * 6 + (h2 - 0.5) * 40 * u;
+    const y = cy - 4 - u * (50 + h2 * 60);
+    ctx.globalAlpha = (1 - u) * cool * (0.6 + 0.4 * Math.sin(t * 29 + i));
+    ctx.fillStyle = h > 0.55 ? '#ffe7a3' : '#ff9a3c';
+    const s = 1.6 + h2 * 1.6;
+    ctx.fillRect(x - s / 2, y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** Heat shimmer: faint wavering columns of hot air over the vents and the lava moat. */
@@ -1735,29 +2166,6 @@ function drawHeatShimmer(ctx: Ctx, time: number, heat: number, level: number) {
 
 const FINAL_BURST = BOSS_BURSTS[BOSS_BURSTS.length - 1][0];
 
-/**
- * Warm wash after the final burst: the whole furnace room flares and then settles over ~1.5 s.
- * Drawn in world space before the actors, so the player and the wreck stay crisp against it.
- */
-export function drawDeathWash(ctx: Ctx, game: Game, alpha: number) {
-  const b = game.boss;
-  if (!b || b.hp > 0 || game.clearAge < FINAL_BURST) return;
-  const u = (game.clearAge - FINAL_BURST) / 1.5;
-  if (u >= 1) return;
-  const k = (1 - u) ** 1.6 * clamp01((game.clearAge - FINAL_BURST) / 0.06);
-  const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const g = ctx.createRadialGradient(bx, by, 0, bx, by, 620);
-  g.addColorStop(0, `rgba(255,214,150,${0.5 * k})`);
-  g.addColorStop(0.3, `rgba(255,170,90,${0.3 * k})`);
-  g.addColorStop(0.7, `rgba(255,120,50,${0.17 * k})`);
-  g.addColorStop(1, `rgba(220,80,30,${0.1 * k})`);
-  ctx.fillStyle = g;
-  ctx.fillRect(-20, -20, ARENA_W + 40, ARENA_H + 40);
-  ctx.restore();
-}
-
 /** Jets of steam venting from the wreck through the victory beat (clearAge ~1.0 -> 3.2). */
 const WRECK_VENTS: [number, number, number, number][] = [
   // dx, dy, lean (px/s sideways), rate
@@ -1782,8 +2190,8 @@ export function drawAftermath(ctx: Ctx, game: Game, alpha: number) {
       if (born < 0.95) continue;
       const x = bx + dx + lean * u * 1.4 + Math.sin(u * 5 + v + i) * 5 * u;
       const y = by + dy - u * (62 + 18 * hash(v, i, 6));
-      const r = 7 + u * 26;
-      const a = env * surge * (1 - u) ** 1.4 * clamp01(u / 0.08) * 0.62;
+      const r = 5 + u * 18;
+      const a = env * surge * (1 - u) ** 1.4 * clamp01(u / 0.08) * 0.26;
       ctx.globalAlpha = a;
       ctx.drawImage(i % 3 ? steam : grey, x - r, y - r, r * 2, r * 2);
     }
