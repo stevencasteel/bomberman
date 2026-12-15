@@ -94,7 +94,16 @@ export function install(b: Bridge) {
     /** Mid-run duel: a player bomb tags Rival A while Rival B flanks behind its own ticking bomb. */
     '03_rival_duel': () => {
       restore();
+      // Same run as 02: the lower-left chain already went off, so its crates are gone and its soot remains.
+      game.time = 14.3; game.hintStarted = -20;
+      game.range = 3; game.capacity = 4;
+      teleport(5, 11);
+      bomb(1, 11, 0.05, 3); bomb(3, 11, 1.2, 3); bomb(1, 9, 1.2, 3); bomb(3, 9, 1.2, 3);
+      step(0.9);
+      // ~27 s pass: transient effects from the chain have long expired; only world memory (soot) remains.
+      effects.reset();
       game.time = 41.6;
+      game.bombs = game.bombs.filter(o => o.owner === 0);
       for (const m of game.minions.slice(0, 3)) { m.dead = true; m.deathAge = 9; }
       for (const pocket of game.rivalPockets) pocket.active = true;
       open([[6, 7], [9, 7], [1, 7], [6, 5], [8, 5], [2, 1], [3, 1], [3, 3], [5, 1]]);
@@ -102,7 +111,7 @@ export function install(b: Bridge) {
       const [a, rb] = game.rivals;
       Object.assign(a, { x: center(6), y: center(9), hp: 2, facing: 'left' });
       Object.assign(rb, { x: center(8), y: center(7), facing: 'left' });
-      teleport(3, 9);
+      teleport(3, 10);
       game.player.facing = 'right';
       game.protection = 0;
       const speed = game.pickups.find(p => p.kind === 'speed' && p.col === 1);
