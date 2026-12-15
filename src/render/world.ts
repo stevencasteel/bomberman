@@ -108,7 +108,7 @@ const S2 = {
   plateA: '#261b1e', plateB: '#22181b', bevel: '#36272a', seam: '#110a0c', bolt: '#45302e', tread: '#2b1f22',
   brickA: '#3f1d19', brickB: '#371917', brickC: '#47221b', mortar: '#150a0a', brickLight: '#5a2c21',
   iron: '#2a2124', ironLight: '#4b3a38', ironDark: '#140f11', rivet: '#7a5a4c',
-  moltenDim: '#8a3412',
+  moltenDim: '#5a4430',
   pillarTop: '#3d3033', pillarLight: '#634c49', pillarFace: '#271d20', pillarDark: '#130d0f', pillarTrim: '#b8642f',
 };
 
@@ -255,10 +255,12 @@ function rivetRow(g: Ctx, x0: number, y0: number, x1: number, y1: number, spacin
 // ---- Stage 1: Boilerworks ------------------------------------------------------------------
 
 function paintWorksFloor(g: Ctx) {
-  // Painted safety markings around the spawn bay and the centre hatch.
-  g.globalAlpha = 0.4;
-  box(g, 1 * T + 4, 12 * T - 7, 3 * T - 8, 3, '#8a7444', 1);
-  g.globalAlpha = 1;
+  // The back wall's contact shadow falls across the first row of plates.
+  const shade = g.createLinearGradient(0, T, 0, T + 16);
+  shade.addColorStop(0, 'rgba(2,6,9,0.55)');
+  shade.addColorStop(1, 'rgba(2,6,9,0)');
+  g.fillStyle = shade;
+  g.fillRect(T, T, ARENA_W - 2 * T, 16);
   // Stencilled bay number.
   g.globalAlpha = 0.16;
   g.fillStyle = '#9fc4c9';
@@ -279,9 +281,8 @@ function paintWorksFrame(g: Ctx) {
   box(g, 0, H - T, W, T, pal.frame);
   box(g, 0, 0, T, H, pal.frame);
   box(g, W - T, 0, T, H, pal.frame);
-  // Plate seams on the long walls.
+  // Plate seams on the bottom and side walls.
   for (let x = 72; x < W - 48; x += 96) {
-    box(g, x, 2, 1.5, 32, pal.frameDark); box(g, x + 1.5, 2, 1, 32, pal.frameLight);
     box(g, x, H - 40, 1.5, 38, pal.frameDark); box(g, x + 1.5, H - 40, 1, 38, pal.frameLight);
   }
   for (let y = 96; y < H - 48; y += 96) {
@@ -289,52 +290,12 @@ function paintWorksFrame(g: Ctx) {
     box(g, W - 38, y, 36, 1.5, pal.frameDark); box(g, W - 38, y + 1.5, 36, 1, pal.frameLight);
   }
   // Outer shadow edge (frame recedes into the dark).
-  box(g, 0, 0, W, 3, pal.frameDark);
+  box(g, 0, 0, W, 2, pal.frameDark);
   box(g, 0, 0, 3, H, pal.frameDark);
   box(g, W - 3, 0, 3, H, pal.frameDark);
   box(g, 0, H - 3, W, 3, pal.frameDark);
 
-  // Top wall: twin service pipes with flanges, gauges and a valve.
-  box(g, 0, 8, W, 13, pal.pipeDark);
-  box(g, 0, 9, W, 10, pal.pipe);
-  box(g, 0, 10, W, 3, pal.pipeLight);
-  box(g, 0, 23, W, 8, pal.copperDark);
-  box(g, 0, 23.5, W, 6, pal.copper);
-  box(g, 0, 24.5, W, 2, pal.copperLight);
-  for (let x = 30; x < W; x += 120) {
-    box(g, x - 4, 5, 8, 19, pal.pipeDark, 2);
-    box(g, x - 3, 6, 6, 17, '#5d7f88', 2);
-    box(g, x - 3, 6, 2, 17, '#9ab8be', 1);
-  }
-  for (let x = 90; x < W; x += 180) {
-    box(g, x - 3, 21, 6, 12, pal.copperDark, 2);
-    box(g, x - 2, 22, 4, 10, pal.copperLight, 1);
-  }
-  for (const gx of [156, 564]) {
-    disc(g, gx, 17, 13, pal.frameDark);
-    disc(g, gx, 17, 11.5, '#9fb0b0');
-    disc(g, gx, 17, 10, '#ece3cc');
-    g.strokeStyle = '#4a5052'; g.lineWidth = 1.2;
-    for (let i = 0; i <= 6; i++) {
-      const a = Math.PI * (0.8 + i * 0.233);
-      g.beginPath(); g.moveTo(gx + Math.cos(a) * 6.5, 17 + Math.sin(a) * 6.5); g.lineTo(gx + Math.cos(a) * 9, 17 + Math.sin(a) * 9); g.stroke();
-    }
-    g.strokeStyle = '#c4322a'; g.lineWidth = 2;
-    g.beginPath(); g.arc(gx, 17, 8, Math.PI * 1.95, Math.PI * 2.2); g.stroke();
-  }
-  // Brass valve wheel over the centre manifold.
-  box(g, 352, 4, 16, 26, pal.pipeDark, 3);
-  g.strokeStyle = '#d6aa52'; g.lineWidth = 3;
-  g.beginPath(); g.arc(360, 15, 9, 0, TAU); g.stroke();
-  g.lineWidth = 2;
-  for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(360 - Math.cos(a) * 9, 15 - Math.sin(a) * 9); g.lineTo(360 + Math.cos(a) * 9, 15 + Math.sin(a) * 9); g.stroke(); }
-  disc(g, 360, 15, 3, '#f0c66a');
-
-  // Front face of the top wall (faces the camera) with a safety stripe.
-  box(g, 0, 33, W, 15, '#0e171c');
-  box(g, 0, 33, W, 2, pal.frameEdge);
-  hazard(g, T - 6, 38, W - 2 * T + 12, 7, pal.hazardA, pal.hazardB, 7);
-  box(g, 0, 46, W, 2, '#070d10');
+  paintWorksBackWall(g);
 
   // Side walls: vertical riser pipes with brackets.
   for (const sx of [17, W - 17]) {
@@ -368,6 +329,91 @@ function paintWorksFrame(g: Ctx) {
       disc(g, cx + bx, cy + by, 2.1, pal.pillarTrim);
     }
   }
+}
+
+/** Gauges and the valve on the slim top header (shared with the live needles). */
+const HEADER_GAUGES = [156, 564] as const;
+const HEADER_Y = 8;
+/** The pipe header occupies arena y 0-16; y 16-48 is the vertical back-wall face behind row 1. */
+const FACE_TOP = 16;
+
+/**
+ * Stage-1 top wall: a slim pipe header (y 0-16) over a hazard trim, then a shaded vertical
+ * back-wall face (y 16-48) of riveted panels. Characters in row 1 overlap the face and read as
+ * standing in front of a wall.
+ */
+function paintWorksBackWall(g: Ctx) {
+  const W = ARENA_W, pal = S1;
+  // ---- Header (y 0-16): compact pipe manifold.
+  box(g, 0, 0, W, FACE_TOP, '#0c151a');
+  box(g, 0, 2, W, 7.5, pal.pipeDark);
+  box(g, 0, 2.5, W, 6, pal.pipe);
+  box(g, 0, 3.2, W, 1.8, pal.pipeLight);
+  box(g, 0, 10, W, 5, pal.copperDark);
+  box(g, 0, 10.5, W, 3.6, pal.copper);
+  box(g, 0, 11, W, 1.2, pal.copperLight);
+  for (let x = 30; x < W; x += 120) {
+    box(g, x - 3.5, 0.5, 7, 10.5, pal.pipeDark, 1.5);
+    box(g, x - 2.5, 1.2, 5, 9, '#5d7f88', 1.5);
+    box(g, x - 2.5, 1.2, 1.6, 9, '#9ab8be', 1);
+  }
+  for (let x = 90; x < W; x += 180) {
+    box(g, x - 2.5, 9.5, 5, 6, pal.copperDark, 1.5);
+    box(g, x - 1.5, 10, 3, 5, pal.copperLight, 1);
+  }
+  for (const gx of HEADER_GAUGES) {
+    disc(g, gx, HEADER_Y, 7.6, pal.frameDark);
+    disc(g, gx, HEADER_Y, 6.6, '#9fb0b0');
+    disc(g, gx, HEADER_Y, 5.6, '#ece3cc');
+    g.strokeStyle = '#c4322a'; g.lineWidth = 1.4;
+    g.beginPath(); g.arc(gx, HEADER_Y, 4.4, Math.PI * 1.95, Math.PI * 2.2); g.stroke();
+  }
+  box(g, 353, 1, 14, 14, pal.pipeDark, 3);
+  g.strokeStyle = '#d6aa52'; g.lineWidth = 2;
+  g.beginPath(); g.arc(360, HEADER_Y, 5.4, 0, TAU); g.stroke();
+  g.lineWidth = 1.3;
+  for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(360 - Math.cos(a) * 5.4, HEADER_Y - Math.sin(a) * 5.4); g.lineTo(360 + Math.cos(a) * 5.4, HEADER_Y + Math.sin(a) * 5.4); g.stroke(); }
+  disc(g, 360, HEADER_Y, 1.8, '#f0c66a');
+
+  // ---- Hazard trim at the header/face junction.
+  box(g, 0, FACE_TOP - 1, W, 1.5, '#05090c');
+  hazard(g, T - 6, FACE_TOP, W - 2 * T + 12, 5, pal.hazardA, pal.hazardB, 6);
+  box(g, 0, FACE_TOP + 5, W, 1.2, '#05090c');
+
+  // ---- Back-wall face (y 22-48): lit from above, falling into shadow at the floor line.
+  const y0 = FACE_TOP + 6, y1 = T;
+  const face = g.createLinearGradient(0, y0, 0, y1);
+  face.addColorStop(0, '#30505b');
+  face.addColorStop(0.35, '#22383f');
+  face.addColorStop(1, '#101a1f');
+  g.fillStyle = face;
+  g.fillRect(T - 6, y0, W - 2 * T + 12, y1 - y0);
+  box(g, T - 6, y0, W - 2 * T + 12, 1, '#5d828b');
+  // Panels: one per floor column, with seams, top bevel, corner rivets and the odd louvre or tag.
+  for (let col = 1; col < C.columns - 1; col++) {
+    const px = col * T;
+    box(g, px, y0, 1.5, y1 - y0, '#081014');
+    box(g, px + 1.5, y0, 1, y1 - y0 - 6, '#3a5a64');
+    const v = hash(col, 3, 57);
+    for (const rx of [6, T - 6]) {
+      disc(g, px + rx, y0 + 4.3, 1.9, '#0a1216');
+      disc(g, px + rx, y0 + 3.6, 1.4, '#8fabb1');
+    }
+    if (v < 0.34) {
+      // Louvre vent.
+      box(g, px + 13, y0 + 4, 22, 13, '#0a1216', 2);
+      for (let n = 0; n < 4; n++) box(g, px + 14.5, y0 + 5.5 + n * 3, 19, 1.4, '#3f5f69', 0.6);
+    } else if (v < 0.5) {
+      // Riveted ID tag.
+      box(g, px + 15, y0 + 6, 18, 8, '#5a4c2e', 1.5);
+      box(g, px + 15, y0 + 6, 18, 1.2, '#9a8656');
+    }
+  }
+  // Kick plate along the floor line, then the contact shadow.
+  box(g, T - 6, y1 - 7, W - 2 * T + 12, 7, '#0b1418');
+  box(g, T - 6, y1 - 7, W - 2 * T + 12, 1, '#2f4a54');
+  rivetRow(g, T + 12, y1 - 3.5, W - T - 12, y1 - 3.5, 24, 1.1, '#05090c', '#3c5862');
+  box(g, 0, y1 - 1, W, 1, '#05090c');
 }
 
 function paintPillar(g: Ctx, x: number, y: number, two: boolean) {
@@ -469,7 +515,7 @@ function paintFurnaceFloor(g: Ctx) {
   // Charred cracks with a dim molten bed (the bright line lives in the animated molten layer).
   const { polys } = furnaceCracks();
   strokePolys(g, polys, 3.4, '#0d0708');
-  strokePolys(g, polys, 1.5, '#4a2214');
+  strokePolys(g, polys, 1.5, '#33261f');
   // Furnace vents: flush floor grates. A bevelled frame level with the plates, a recessed well.
   for (const [vx, vy] of VENTS) {
     const px = vx * T, py = vy * T;
@@ -482,7 +528,7 @@ function paintFurnaceFloor(g: Ctx) {
   }
   // Warm floor bounce near the furnace mouths.
   g.globalCompositeOperation = 'lighter';
-  for (const m of MOUTHS) blob(g, m.x, 52, m.w * 2.4, '#5a220e', 0.55);
+  for (const m of MOUTHS) blob(g, m.x, 52, m.w * 2.4, '#3e2a16', 0.5);
   g.globalCompositeOperation = 'source-over';
 }
 
@@ -568,9 +614,10 @@ function paintMolten(g: Ctx, game: Game) {
   // Additive layer: crack cores, channel lava with crust, glowing pillar slots.
   const { polys, hot } = furnaceCracks();
   // Decoration is dim ember-amber: the hot reds, magentas and yellows belong to threats.
-  for (const [x, y] of hot) blob(g, x, y, 14, '#b85e22', 0.16);
-  strokePolys(g, polys, 4, 'rgba(190,90,36,0.09)');
-  strokePolys(g, polys, 1.2, 'rgba(206,124,62,0.5)');
+  // Decoration is dim, desaturated amber: red, orange and yellow belong to threats.
+  for (const [x, y] of hot) blob(g, x, y, 14, '#8a7458', 0.07);
+  strokePolys(g, polys, 4, 'rgba(150,124,92,0.05)');
+  strokePolys(g, polys, 1.2, 'rgba(168,140,102,0.3)');
   CHANNELS.forEach((c, ci) => {
     const seg = (s0: number, s1: number, inset: number, color: string) => {
       if (c.vertical) box(g, c.x + inset, c.y + s0, 10 - inset * 2, s1 - s0, color, 2);
@@ -589,8 +636,8 @@ function paintMolten(g: Ctx, game: Game) {
   });
   for (let y = 1; y < C.rows - 1; y++) for (let x = 1; x < C.columns - 1; x++) {
     if (game.board[y][x] !== 'hard') continue;
-    box(g, x * T + 10, y * T + 36.5, 28, 3, '#a8622a', 1);
-    blob(g, x * T + 24, y * T + 38, 16, '#9a5424', 0.1);
+    box(g, x * T + 10, y * T + 36.5, 28, 3, '#7a6448', 1);
+    blob(g, x * T + 24, y * T + 38, 16, '#806a4c', 0.05);
   }
 }
 
@@ -645,31 +692,59 @@ function heatLevel(game: Game) {
   return [0, 0.55, 0.8, 1][bossPhase(b)];
 }
 
+/**
+ * Room escalation in amber (never threat red): 0 in phase 1, 0.5 in phase 2, 1 in phase 3. It holds
+ * through the King's death sequence and then cools off as the furnace dies.
+ */
+function escalation(game: Game) {
+  const b = game.boss;
+  if (!b) return 0;
+  if (b.hp <= 0) return game.clearAge < 0 ? 1 : clamp01(1 - (game.clearAge - 1.0) / 1.6);
+  return (bossPhase(b) - 1) / 2;
+}
+
+/** Boss intro light beat: the furnace flares around stage age ~0.48 s and settles over the next second. */
+function introFlare(game: Game) {
+  if (!game.boss || game.clearAge >= 0) return 0;
+  const a = game.time - game.stageStartedAt;
+  if (a < 0.32 || a > STAGING.bossIntro) return 0;
+  if (a < 0.48) { const k = (a - 0.32) / 0.16; return k * k * (3 - 2 * k); }
+  return Math.exp(-(a - 0.48) * 2.4);
+}
+
+/** Amber warning beacons: two on the top wall between the fireboxes and one on each corner boss. */
+const BEACONS = [[264, 21], [456, 21], [24, 24], [ARENA_W - 24, 24], [24, ARENA_H - 24], [ARENA_W - 24, ARENA_H - 24]] as const;
+const BEACON = '#ffb43c';
+function beaconAngle(t: number, level: number, i: number) {
+  // Spin speeds up with the phase; neighbours turn the other way.
+  return (i % 2 ? -1 : 1) * t * (1.2 + 3.4 * level) + i * 1.3;
+}
+
 function drawFurnaceLive(ctx: Ctx, game: Game) {
-  const t = game.time, heat = heatLevel(game);
+  const t = game.time, heat = heatLevel(game), level = escalation(game), flare = introFlare(game);
   const intro = clamp01((game.time - game.stageStartedAt) / STAGING.bossIntro);
-  const ignite = game.boss ? 0.35 + 0.65 * intro : 1;
-  // Fireboxes in the top wall.
+  const ignite = Math.min(1.25, (game.boss ? 0.35 + 0.65 * intro : 1) + 0.6 * flare);
+  // Fireboxes in the top wall: taller, hotter flames as the fight escalates.
   for (let i = 0; i < MOUTHS.length; i++) {
     const m = MOUTHS[i], x0 = m.x - m.w / 2;
-    const flick = 0.75 + 0.25 * Math.sin(t * (9 + 5 * heat) + i * 2.1) * Math.sin(t * 5.3 + i);
+    const flick = 0.75 + 0.25 * Math.sin(t * (9 + 7 * level) + i * 2.1) * Math.sin(t * 5.3 + i);
     ctx.save();
     ctx.beginPath(); ctx.roundRect(x0, 3, m.w, 31, [m.w / 2, m.w / 2, 3, 3]); ctx.clip();
     box(ctx, x0, 3, m.w, 31, '#3a0d05');
-    ctx.globalAlpha = ignite;
-    box(ctx, x0, 14, m.w, 20, '#7a3410');
+    ctx.globalAlpha = Math.min(1, ignite);
+    box(ctx, x0, 14 - 6 * level, m.w, 20 + 6 * level, level > 0.7 ? '#a04a14' : '#7a3410');
     const n = Math.round(m.w / 10);
-    ctx.fillStyle = '#d8702a';
+    ctx.fillStyle = level > 0.7 ? '#f08a30' : '#d8702a';
     ctx.beginPath();
     for (let k = 0; k < n; k++) {
-      const fx = x0 + (k + 0.5) * (m.w / n), h = (10 + 9 * heat) * (0.6 + 0.4 * Math.sin(t * 13 + k * 1.9 + i)) * flick;
+      const fx = x0 + (k + 0.5) * (m.w / n), h = (10 + 7 * heat + 10 * level + 8 * flare) * (0.6 + 0.4 * Math.sin(t * 13 + k * 1.9 + i)) * flick;
       ctx.moveTo(fx - 6, 35); ctx.quadraticCurveTo(fx - 3, 35 - h * 0.6, fx, 35 - h); ctx.quadraticCurveTo(fx + 3, 35 - h * 0.6, fx + 6, 35);
     }
     ctx.fill();
-    ctx.fillStyle = '#eaa860';
+    ctx.fillStyle = level > 0.7 || flare > 0.5 ? '#ffd89a' : '#eaa860';
     ctx.beginPath();
     for (let k = 0; k < n; k++) {
-      const fx = x0 + (k + 0.5) * (m.w / n), h = (5 + 6 * heat) * (0.6 + 0.4 * Math.sin(t * 17 + k * 2.7 + i)) * flick;
+      const fx = x0 + (k + 0.5) * (m.w / n), h = (5 + 5 * heat + 8 * level + 6 * flare) * (0.6 + 0.4 * Math.sin(t * 17 + k * 2.7 + i)) * flick;
       ctx.moveTo(fx - 3, 35); ctx.quadraticCurveTo(fx - 1.5, 35 - h * 0.6, fx, 35 - h); ctx.quadraticCurveTo(fx + 1.5, 35 - h * 0.6, fx + 3, 35);
     }
     ctx.fill();
@@ -679,14 +754,14 @@ function drawFurnaceLive(ctx: Ctx, game: Game) {
     box(ctx, x0, 20, m.w, 2.5, '#1b1112');
     ctx.restore();
   }
-  // Floor vents: a dim ember breath deep in the well, under the grate slats.
+  // Floor vents: a dim breath deep in the well that brightens to amber as the fight escalates.
   for (let i = 0; i < VENTS.length; i++) {
     const [vx, vy] = VENTS[i];
     const px = vx * T, py = vy * T;
-    const pulse = (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * heat * ignite;
-    ctx.globalAlpha = 0.25 + 0.35 * pulse;
-    box(ctx, px + 11, py + 21, 26, 15, '#5e2812', 4);
-    box(ctx, px + 15, py + 27, 18, 8, '#8a4420', 3);
+    const pulse = (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * Math.min(1, ignite);
+    ctx.globalAlpha = 0.25 + 0.3 * pulse + 0.25 * level;
+    box(ctx, px + 11, py + 21, 26, 15, level > 0.25 ? '#6a4a22' : '#3e3024', 4);
+    box(ctx, px + 15, py + 27, 18, 8, level > 0.25 ? '#a8782e' : '#5a4632', 3);
     ctx.globalAlpha = 1;
     for (let n = 0; n < 5; n++) {
       box(ctx, px + 11 + n * 6, py + 11, 2.8, 26, '#2a1f20', 1);
@@ -694,17 +769,93 @@ function drawFurnaceLive(ctx: Ctx, game: Game) {
     }
     box(ctx, px + 9, py + 23, 30, 2.4, '#2a1f20', 1);
   }
+  drawVentSteam(ctx, game, level);
+  drawBeacons(ctx, game, level);
+}
+
+/**
+ * Steam jets from the floor vents: absent in phase 1, sputtering surges in phase 2, tall continuous
+ * jets in phase 3. Drawn with the floor, so every telegraph and actor stays on top of it.
+ */
+function drawVentSteam(ctx: Ctx, game: Game, level: number) {
+  if (level <= 0.01) return;
+  const t = game.time;
+  for (let v = 0; v < VENTS.length; v++) {
+    const [vx, vy] = VENTS[v];
+    const cx = (vx + 0.5) * T, cy = (vy + 0.5) * T + 4;
+    // Surge envelope: on/off in phase 2, near-constant pressure in phase 3.
+    const cycle = (t * (0.45 + 0.35 * level) + v * 0.37) % 1;
+    const surge = level >= 0.99 ? 0.75 + 0.25 * Math.sin(t * 7 + v) : clamp01(Math.sin(cycle * Math.PI) * 1.6 - 0.35);
+    const env = surge * level;
+    if (env <= 0.01) continue;
+    const n = 8, rise = 46 + 40 * level;
+    for (let i = 0; i < n; i++) {
+      const u = (t * (1.1 + 0.5 * level) + i / n + hash(v, i, 7) * 0.06) % 1;
+      const x = cx + Math.sin(u * 5 + v + i) * 4 * u + (hash(v, i, 8) - 0.5) * 8 * u;
+      const y = cy - u * rise;
+      const r = 5 + u * (12 + 10 * level);
+      // Layered vector puffs (a sprite pass here stalls software rasterizers in the busiest scenes).
+      const a = env * (1 - u) ** 1.3 * clamp01(u / 0.08);
+      ctx.globalAlpha = a * 0.22;
+      disc(ctx, x, y, r, P.steam);
+      ctx.globalAlpha = a * 0.3;
+      disc(ctx, x - r * 0.12, y - r * 0.15, r * 0.62, '#f4f8f9');
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Beacon light: each beacon sweeps a soft amber beam over the walls and the arena's edge. */
+function drawBeaconBeams(ctx: Ctx, game: Game, level: number) {
+  if (level <= 0.01) return;
+  const t = game.time;
+  for (let i = 0; i < BEACONS.length; i++) {
+    const [x, y] = BEACONS[i];
+    const a = beaconAngle(t, level, i);
+    const len = 120 + 70 * level, half = 0.3;
+    const g = ctx.createRadialGradient(x, y, 4, x, y, len);
+    g.addColorStop(0, `rgba(255,190,90,${0.3 * level})`);
+    g.addColorStop(0.5, `rgba(255,160,60,${0.12 * level})`);
+    g.addColorStop(1, 'rgba(255,140,40,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, len, a - half, a + half);
+    ctx.closePath();
+    ctx.fill();
+    glow(ctx, x, y, 26 + 10 * level, BEACON, (0.2 + 0.35 * level) * (0.7 + 0.3 * Math.sin(a)));
+  }
+}
+
+/** Beacon domes: a lit amber glass with a turning reflector; brighter and faster with each phase. */
+function drawBeacons(ctx: Ctx, game: Game, level: number) {
+  const t = game.time;
+  const on = 0.25 + 0.75 * level;
+  for (let i = 0; i < BEACONS.length; i++) {
+    const [x, y] = BEACONS[i];
+    const a = beaconAngle(t, level, i);
+    disc(ctx, x, y, 7.5, '#120a08');
+    disc(ctx, x, y, 6.2, level > 0.01 ? '#8a5a1a' : '#4a3418');
+    if (level > 0.01) {
+      // Reflector sweeping across the glass.
+      const sx = Math.cos(a), lit = 0.5 + 0.5 * Math.sin(a);
+      ctx.globalAlpha = on * (0.5 + 0.5 * lit);
+      disc(ctx, x + sx * 3.2, y - 0.5, 3.2, '#ffd27a');
+      ctx.globalAlpha = 1;
+    }
+    disc(ctx, x - 2, y - 2.4, 1.4, 'rgba(255,240,210,0.7)');
+  }
 }
 
 function drawWorksLive(ctx: Ctx, game: Game) {
   const t = game.time;
   // Gauge needles tremble.
-  for (let i = 0; i < 2; i++) {
-    const gx = i ? 564 : 156;
+  for (let i = 0; i < HEADER_GAUGES.length; i++) {
+    const gx = HEADER_GAUGES[i];
     const a = Math.PI * (1.25 + 0.35 * i) + Math.sin(t * 3.1 + i * 2) * 0.12 + Math.sin(t * 23 + i) * 0.03;
-    ctx.strokeStyle = '#1b2226'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(gx, 17); ctx.lineTo(gx + Math.cos(a) * 8, 17 + Math.sin(a) * 8); ctx.stroke();
-    disc(ctx, gx, 17, 1.8, '#1b2226');
+    ctx.strokeStyle = '#1b2226'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(gx, HEADER_Y); ctx.lineTo(gx + Math.cos(a) * 4.6, HEADER_Y + Math.sin(a) * 4.6); ctx.stroke();
+    disc(ctx, gx, HEADER_Y, 1.2, '#1b2226');
   }
   // Status lamps on the side risers.
   for (let i = 0; i < 6; i++) {
@@ -809,15 +960,15 @@ function drawScorch(ctx: Ctx, game: Game) {
 }
 
 // =============================================================================================
-// Blast footprints: every live bomb paints its fire footprint from placement.
-//   calm (fuse > 1.0 s): low wash + thin bright outline · armed (< 1.0 s): marching hatch, pulsing ·
-//   imminent (< 0.55 s or chained): intense hatch, white-hot rim · remote: steady dashed outline.
-// Hot red -> magenta family, bright outline, owner-colored inner rule.
+// Blast footprints: every live bomb paints its fire footprint from placement, all in ONE threat hue.
+//   calm (fuse > 1.0 s): solid wash + bright outline + inner glow · armed (< 1.0 s): marching hatch,
+//   pulsing · imminent (< 0.7 s or chained): intense hatch, white-hot rim · remote: dashed outline.
+// Owner identity is only a small corner tick on the bomb's own cell, never the fill.
 // =============================================================================================
 
 const DANGER = '#ff3a5c';
 const DANGER_HOT = '#ff8fa3';
-const DANGER_DEEP = '#d8186a';
+const DANGER_RIM = '#ff6683';
 let hatch: { ctx: Ctx; pattern: CanvasPattern } | null = null;
 function hatchPattern(ctx: Ctx): CanvasPattern {
   if (!hatch || hatch.ctx !== ctx) {
@@ -848,6 +999,15 @@ function outline(ctx: Ctx, cells: Cell[], keys: Set<number>, inset: number) {
   }
 }
 
+/** Urgency ramps shared by the per-bomb footprints and the lethal-union outline. */
+function bombUrgency(bomb: Game['bombs'][number]) {
+  const remote = !Number.isFinite(bomb.fuse);
+  // 0 while calm, ramps to 1 as the fuse crosses 1.0 s -> 0.75 s; `hot` ramps 0.7 s -> 0.55 s.
+  const armed = bomb.chained ? 1 : remote ? 0 : clamp01((1.0 - bomb.fuse) / 0.25);
+  const hot = bomb.chained ? 1 : remote ? 0 : clamp01((0.7 - bomb.fuse) / 0.15);
+  return { remote, armed, hot };
+}
+
 export function drawDangerPreview(ctx: Ctx, game: Game) {
   if (game.bombs.length === 0) return;
   const pattern = hatchPattern(ctx);
@@ -858,19 +1018,15 @@ export function drawDangerPreview(ctx: Ctx, game: Game) {
   for (const bomb of list) {
     const cells = footprint(game.board, game.bombs, { col: bomb.col, row: bomb.row }, bomb.range, bomb.id);
     const keys = new Set(cells.map(c => c.col * 64 + c.row));
-    const owner = OWNER_COLORS[bomb.owner] ?? DANGER_HOT;
-    const remote = !Number.isFinite(bomb.fuse);
-    // 0 while calm, ramps to 1 as the fuse crosses 1.0 s -> 0.75 s; `hot` ramps 0.7 s -> 0.55 s.
-    const armed = bomb.chained ? 1 : remote ? 0 : clamp01((1.0 - bomb.fuse) / 0.25);
-    const hot = bomb.chained ? 1 : remote ? 0 : clamp01((0.7 - bomb.fuse) / 0.15);
-    const pulse = 0.5 + 0.5 * Math.sin(game.time * (7 + 10 * armed + 16 * hot) + bomb.id);
+    const { remote, armed, hot } = bombUrgency(bomb);
+    const pulse = 0.5 + 0.5 * Math.sin(game.time * (5 + 12 * armed + 16 * hot) + bomb.id);
     const appear = bomb.placedAt !== undefined ? clamp01((game.time - bomb.placedAt) / 0.18 + 0.35) : 1;
 
-    // Wash.
+    // Wash: one red-magenta for every owner, strong enough to read on the darkest plates.
     ctx.beginPath();
     for (const c of cells) ctx.rect(c.col * T + 2, c.row * T + 2, T - 4, T - 4);
-    ctx.fillStyle = hot > 0.5 ? DANGER : DANGER_DEEP;
-    ctx.globalAlpha = appear * (remote ? 0.12 : 0.15 + armed * (0.05 + 0.1 * pulse) + hot * (0.06 + 0.08 * pulse));
+    ctx.fillStyle = DANGER;
+    ctx.globalAlpha = appear * (remote ? 0.16 : 0.2 + 0.06 * pulse * (1 - armed) + armed * (0.06 + 0.08 * pulse) + hot * (0.06 + 0.08 * pulse));
     ctx.fill();
     // Marching hatch once armed.
     if (armed > 0.01) {
@@ -880,33 +1036,90 @@ export function drawDangerPreview(ctx: Ctx, game: Game) {
       ctx.globalAlpha = appear * armed * (0.42 + 0.2 * pulse + hot * (0.22 + 0.12 * pulse));
       ctx.fill();
     }
-    // Merged outline: dark under-stroke, bright rim, owner-colored inner rule.
+    // Inner glow band hugging the outline (calm footprints read as a lit zone, not a dim smear).
+    outline(ctx, cells, keys, 6);
+    ctx.strokeStyle = DANGER;
+    ctx.lineWidth = 7;
+    ctx.globalAlpha = appear * (0.2 + 0.1 * pulse);
+    ctx.stroke();
+    // Merged outline: dark under-stroke, then a bright rim.
     outline(ctx, cells, keys, 2);
     if (remote) ctx.setLineDash([7, 5]);
-    ctx.globalAlpha = appear * (0.7 + 0.3 * Math.max(armed, remote ? 1 : 0));
+    ctx.globalAlpha = appear * 0.85;
     ctx.strokeStyle = '#22050d';
-    ctx.lineWidth = 3.5 + 1.5 * armed;
+    ctx.lineWidth = 4 + 1.5 * armed;
     ctx.stroke();
-    ctx.strokeStyle = hot > 0.5 ? (pulse > 0.5 ? '#ffffff' : DANGER_HOT) : armed > 0.5 ? (pulse > 0.55 ? '#ffd0d8' : DANGER_HOT) : DANGER_HOT;
-    ctx.lineWidth = 1.6 + 1.0 * armed + 0.6 * hot;
-    ctx.globalAlpha = appear * (remote ? 1 : 0.85 + 0.15 * armed);
-    ctx.stroke();
-    outline(ctx, cells, keys, 6);
-    ctx.strokeStyle = owner;
-    ctx.lineWidth = 1.5 + 0.6 * armed;
-    ctx.globalAlpha = appear * (0.6 + 0.35 * armed);
+    ctx.strokeStyle = hot > 0.5 ? (pulse > 0.5 ? '#ffffff' : DANGER_HOT) : armed > 0.5 ? (pulse > 0.55 ? '#ffd0d8' : DANGER_HOT) : DANGER_RIM;
+    ctx.lineWidth = 2 + 0.8 * armed + 0.6 * hot;
+    ctx.globalAlpha = appear;
     ctx.stroke();
     ctx.setLineDash([]);
+    // Owner tick: small corner brackets on the bomb's own cell only.
+    const owner = OWNER_COLORS[bomb.owner] ?? DANGER_HOT;
+    const x0 = bomb.col * T + 5, y0 = bomb.row * T + 5, x1 = (bomb.col + 1) * T - 5, y1 = (bomb.row + 1) * T - 5, k = 7;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + k); ctx.lineTo(x0, y0); ctx.lineTo(x0 + k, y0);
+    ctx.moveTo(x1 - k, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + k);
+    ctx.moveTo(x1, y1 - k); ctx.lineTo(x1, y1); ctx.lineTo(x1 - k, y1);
+    ctx.moveTo(x0 + k, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - k);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0a0406';
+    ctx.lineWidth = 3.6;
+    ctx.globalAlpha = appear * 0.8;
+    ctx.stroke();
+    ctx.strokeStyle = owner;
+    ctx.lineWidth = 1.8;
+    ctx.globalAlpha = appear;
+    ctx.stroke();
+    ctx.lineCap = 'square';
+    ctx.lineJoin = 'miter';
   }
   ctx.lineCap = 'butt';
   ctx.globalAlpha = 1;
+}
+
+/**
+ * Lethal-union outline, drawn after the boss floor warnings: one merged contour around every tile
+ * a live bomb will burn, so a lane still reads where it crosses the King's hazard-yellow lanes.
+ */
+export function drawLethalOutline(ctx: Ctx, game: Game) {
+  if (game.bombs.length === 0) return;
+  const cells: Cell[] = [];
+  const keys = new Set<number>();
+  let armed = 0, hot = 0;
+  for (const bomb of game.bombs) {
+    const u = bombUrgency(bomb);
+    armed = Math.max(armed, u.armed); hot = Math.max(hot, u.hot);
+    for (const c of footprint(game.board, game.bombs, { col: bomb.col, row: bomb.row }, bomb.range, bomb.id)) {
+      const k = c.col * 64 + c.row;
+      if (keys.has(k)) continue;
+      keys.add(k);
+      cells.push(c);
+    }
+  }
+  const pulse = 0.5 + 0.5 * Math.sin(game.time * (5 + 12 * armed + 16 * hot));
+  ctx.lineCap = 'square';
+  outline(ctx, cells, keys, 2);
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = '#22050d';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = hot > 0.5 && pulse > 0.5 ? '#ffd0d8' : DANGER_RIM;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.lineCap = 'butt';
 }
 
 // =============================================================================================
 // Flames: layered, licking, white-hot core; fireball at the origin; cools to embers and smoke
 // =============================================================================================
 
-/** Soot rim (dark contour scorched onto the floor), red rim, orange body, yellow, white-hot core. */
+/**
+ * Soot rim (dark contour scorched onto the floor), red rim, orange body, yellow, white-hot core. The
+ * yellow and core layers are filled with a per-blast temperature gradient (see BODY_RAMP/CORE_RAMP).
+ */
 const FLAME_LAYERS = [
   { m: 1.2, lift: -1, color: '#1c0f0b', min: 0, alpha: 0.5, ragged: true, tongues: true },
   { m: 1.0, lift: 0, color: '#c8261a', min: 0, alpha: 0.97, ragged: true, tongues: true },
@@ -929,96 +1142,193 @@ function circle(ctx: Ctx, x: number, y: number, r: number) {
   ctx.arc(x, y, Math.max(0.1, r), 0, TAU);
 }
 
+/** Flame temperature: 1 while white-hot at detonation, cooling through yellow and orange with age. */
+function flameTemp(age: number) {
+  return age < 0.03 ? 1 : Math.exp(-(age - 0.03) / 0.13);
+}
+
+type RGB = [number, number, number];
+const hexRgb = (h: string): RGB => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+/** Temperature ramps (index 0 = coolest) for the hot interior layers. */
+const BODY_RAMP = ['#ff7a22', '#ff9a2c', '#ffbd3a', '#ffdc52', '#fff2a8'].map(hexRgb);
+const CORE_RAMP = ['#ffc65a', '#ffe08a', '#fff0c0', '#fffbe8', '#ffffff'].map(hexRgb);
+function ramp(stops: RGB[], t: number, alpha = 1) {
+  const x = clamp01(t) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), f = x - i;
+  const a = stops[i], b = stops[i + 1];
+  return `rgba(${Math.round(lerp(a[0], b[0], f))},${Math.round(lerp(a[1], b[1], f))},${Math.round(lerp(a[2], b[2], f))},${alpha})`;
+}
+
+/** True when the cell lies in the outer wall frame (fire never runs onto the frame). */
+const frameCell = (col: number, row: number) => col <= 0 || row <= 0 || col >= C.columns - 1 || row >= C.rows - 1;
+
 export function drawFlames(ctx: Ctx, game: Game) {
   if (game.flames.length === 0) return;
-  // Layer-major: every flame's red rim, then every orange body, ... then every white core, so
-  // overlapping lanes of a chain merge into one silhouette and each keeps its white-hot core.
-  for (let k = 0; k < FLAME_LAYERS.length; k++) for (const flame of game.flames) drawFlameLayer(ctx, game.time, flame, k);
+  // Oldest first, so the freshest blast always reads on top.
+  const order = game.flames.slice().sort((a, b) => b.age - a.age);
+  // Shared silhouette: every flame's soot contour and red rim merge into one fire mass.
+  for (let k = 0; k < 2; k++) for (const flame of order) drawFlameLayer(ctx, game.time, flame, k);
+  // Per blast: each bomb keeps its own orange body, yellow body and white core, brightest at its own
+  // origin and cooling with its own age, so the lanes of a chain stay distinct.
+  for (const flame of order) for (let k = 2; k < FLAME_LAYERS.length; k++) drawFlameLayer(ctx, game.time, flame, k);
   ctx.globalAlpha = 1;
 }
 
 function drawFlameLayer(ctx: Ctx, time: number, flame: Flame, k: number) {
   const a = flame.age;
   const heat = a < 0.2 ? 1 : clamp01((C.flameLife - a) / (C.flameLife - 0.2));
+  const temp = flameTemp(a);
   const o = flame.cells[0];
-  const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
+  let ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
   const ext = 1 - (1 - clamp01(a / 0.05)) ** 2;
   const seed = flame.id * 1.37;
   const swell = a < 0.12 ? 1.1 - a * 0.8 : 1;
   const W = 21 * (0.45 + 0.55 * heat) * swell;
-  const fireball = (a < 0.2 ? lerp(47, 27, (a / 0.2) ** 1.2) : 27) * (0.5 + 0.5 * heat);
+  let fireball = (a < 0.2 ? lerp(47, 27, (a / 0.2) ** 1.2) : 27) * (0.5 + 0.5 * heat);
+  // Against the wall frame the fireball leans away from the wall and never spills over it.
+  const reachR = fireball * 1.25 + 3;
+  const left = ox - T, right = ARENA_W - T - ox, bottom = ARENA_H - T - oy, top = oy - T;
+  if (left < reachR) ox += Math.min(12, reachR - left);
+  if (right < reachR) ox -= Math.min(12, reachR - right);
+  if (bottom < reachR) oy -= Math.min(10, reachR - bottom);
+  const room = Math.min(ox - T, ARENA_W - T - ox, ARENA_H - T - oy);
+  fireball = Math.min(fireball, (room + 2) / 1.25);
+  const crown = clamp01((top - fireball * 0.6) / (fireball * 1.5));
   const list = arms(flame);
-  {
-    const L = FLAME_LAYERS[k];
-    if (heat <= L.min) return;
-    const m = L.m * (0.5 + 0.5 * clamp01((heat - L.min) / 0.25));
-    const w = W * m;
-    const lift = L.lift * heat;
-    const ragged = L.ragged;
-    ctx.globalAlpha = k < 2 ? L.alpha * (0.5 + 0.5 * heat) : L.alpha;
-    ctx.fillStyle = L.color;
-    ctx.beginPath();
-    // Origin fireball with a licking crown.
-    const R = fireball * m;
-    circle(ctx, ox, oy - lift, R);
-    if (ragged) {
-      for (let i = 0; i < 7; i++) {
-        const ang = (i / 7) * TAU + time * 1.7 + seed;
-        const rr = R * (0.42 + 0.1 * Math.sin(time * 37 + i * 2.3 + seed));
-        circle(ctx, ox + Math.cos(ang) * R * 0.72, oy - lift + Math.sin(ang) * R * 0.72, rr);
-      }
+  const L = FLAME_LAYERS[k];
+  if (heat <= L.min) return;
+  // Each blast flickers on its own phase.
+  const flick = k >= 3 ? 0.92 + 0.08 * Math.sin(time * (29 + (flame.id % 5) * 3) + flame.id * 2.3) : 1;
+  const m = L.m * (0.5 + 0.5 * clamp01((heat - L.min) / 0.25)) * flick * (k === 4 ? 0.78 : k === 3 ? 0.92 : 1);
+  const w = W * m;
+  const lift = L.lift * heat;
+  const ragged = L.ragged;
+  ctx.globalAlpha = k < 2 ? L.alpha * (0.5 + 0.5 * heat) : L.alpha;
+  if (k >= 3) {
+    // Radial temperature falloff from this blast's own origin.
+    let reach = 40;
+    for (const arm of list) reach = Math.max(reach, arm.length * T + 30);
+    const g = ctx.createRadialGradient(ox, oy - lift, 0, ox, oy - lift, reach);
+    if (k === 3) {
+      g.addColorStop(0, ramp(BODY_RAMP, temp));
+      g.addColorStop(0.35, ramp(BODY_RAMP, temp * 0.82));
+      g.addColorStop(1, ramp(BODY_RAMP, temp * 0.42));
+    } else {
+      g.addColorStop(0, ramp(CORE_RAMP, temp));
+      g.addColorStop(0.4, ramp(CORE_RAMP, temp * 0.85, 0.95));
+      g.addColorStop(1, ramp(CORE_RAMP, temp * 0.5, 0.25));
     }
-    if (L.tongues) {
-      for (let i = -1; i <= 1; i++) {
-        const len = R * (0.7 + 0.4 * (0.5 + 0.5 * Math.sin(time * 29 + i * 1.9 + seed)));
-        const ang = -Math.PI / 2 + i * 0.62 + 0.12 * Math.sin(time * 11 + i);
-        tongue(ctx, ox + Math.cos(ang) * R * 0.78, oy - lift + Math.sin(ang) * R * 0.78, Math.cos(ang), Math.sin(ang), len, R * 0.3);
-      }
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = L.color;
+  ctx.beginPath();
+  // Origin fireball with a licking crown.
+  const R = fireball * m;
+  circle(ctx, ox, oy - lift, R);
+  if (ragged) {
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * TAU + time * 1.7 + seed;
+      const rr = R * (0.42 + 0.1 * Math.sin(time * 37 + i * 2.3 + seed));
+      circle(ctx, ox + Math.cos(ang) * R * 0.72, oy - lift + Math.sin(ang) * R * 0.72, rr);
     }
-    // Arms: a tapered body plus ragged, licking edges.
-    for (let d = 0; d < list.length; d++) {
-      const arm = list[d];
-      if (arm.length === 0) continue;
-      const D = (arm.length * T + 13) * ext;
-      const dx = arm.dx, dy = arm.dy, px = dy, py = -dx;
-      const horizontal = dy === 0;
-      const w2 = w * 0.72;
-      const tipX = ox + dx * D, tipY = oy + dy * D - lift;
-      ctx.moveTo(ox + px * w, oy - lift + py * w);
-      ctx.lineTo(tipX + px * w2, tipY + py * w2);
-      ctx.lineTo(tipX - px * w2, tipY - py * w2);
+  }
+  if (L.tongues && crown > 0.05) {
+    for (let i = -1; i <= 1; i++) {
+      const len = R * (0.7 + 0.4 * (0.5 + 0.5 * Math.sin(time * 29 + i * 1.9 + seed))) * crown;
+      const ang = -Math.PI / 2 + i * 0.62 + 0.12 * Math.sin(time * 11 + i);
+      tongue(ctx, ox + Math.cos(ang) * R * 0.78, oy - lift + Math.sin(ang) * R * 0.78, Math.cos(ang), Math.sin(ang), len, R * 0.3);
+    }
+  }
+  // Arms: a tapered body plus ragged, licking edges.
+  for (let d = 0; d < list.length; d++) {
+    const arm = list[d];
+    if (arm.length === 0) continue;
+    const dx = arm.dx, dy = arm.dy, px = dy, py = -dx;
+    const horizontal = dy === 0;
+    const w2 = w * 0.72;
+    // A lane that ends against the frame stops short of it with a rounded tip.
+    const walled = frameCell(o.col + dx * (arm.length + 1), o.row + dy * (arm.length + 1));
+    const ax = (o.col + 0.5) * T, ay = (o.row + 0.5) * T;
+    const D = (arm.length * T + (walled ? Math.max(0, T / 2 - w2 - 5) : 13)) * ext;
+    const tipX = ax + dx * D, tipY = ay + dy * D - lift;
+    if (!ragged) {
+      // Hot interior: one smooth, gently wavering tongue (no beaded edge).
+      const n = Math.max(2, Math.ceil(D / 6));
+      for (const side of [1, -1]) {
+        for (let j = 0; j <= n; j++) {
+          const i = side > 0 ? j : n - j;
+          const s = (i / n) * D, u = i / n;
+          const wv = w * (1 - 0.28 * u) * (1 + 0.1 * Math.sin(time * 31 + i * 1.9 + side * 2.2 + d + seed));
+          const x = ax + dx * s + px * wv * side, y = ay + dy * s - lift + py * wv * side;
+          if (side > 0 && j === 0) ctx.moveTo(ox + px * w, oy - lift + py * w);
+          ctx.lineTo(x, y);
+        }
+      }
       ctx.lineTo(ox - px * w, oy - lift - py * w);
       ctx.closePath();
       circle(ctx, tipX, tipY, w2);
-      const step = ragged ? 7 : 9;
-      const n = Math.max(1, Math.floor(D / step));
-      for (let i = 1; i <= n; i++) {
-        const s = i * step;
-        const u = s / Math.max(1, D);
-        const wi = w * (1 - 0.28 * u);
-        const cx = ox + dx * s, cy = oy + dy * s - lift;
-        for (const side of [1, -1]) {
-          const nz = Math.sin(time * (ragged ? 43 : 31) + i * 2.3 + side * 1.7 + d + seed + k);
-          const off = wi * (ragged ? 0.6 : 0.72), rr = wi * (ragged ? 0.46 + 0.14 * nz : 0.3 + 0.04 * nz);
-          circle(ctx, cx + px * off * side, cy + py * off * side, rr);
-        }
-        if (ragged && i % 2 === 0) {
-          const lick = 0.5 + 0.5 * Math.sin(time * 27 + i * 1.9 + d * 1.3 + seed);
-          if (horizontal) tongue(ctx, cx, cy - wi * 0.8, 0, -1, wi * (0.45 + 0.6 * lick), wi * 0.36);
-          else {
-            const side = (i / 2) % 2 ? 1 : -1;
-            tongue(ctx, cx + side * wi * 0.8, cy, side * 0.72, -0.7, wi * (0.4 + 0.5 * lick), wi * 0.34);
-          }
-        }
+      if (L.tongues && !walled) {
+        const flickT = 0.5 + 0.5 * Math.sin(time * 37 + d * 2.1 + seed);
+        tongue(ctx, tipX + dx * w2 * 0.4, tipY + dy * w2 * 0.4, dx * 0.93, dy * 0.93 - (horizontal ? 0.36 : 0), w2 * (0.8 + 0.8 * flickT), w2 * 0.72);
       }
-      if (L.tongues) {
-        const flick = 0.5 + 0.5 * Math.sin(time * 37 + d * 2.1 + seed);
-        tongue(ctx, tipX + dx * w2 * 0.4, tipY + dy * w2 * 0.4, dx * 0.93, dy * 0.93 - (horizontal ? 0.36 : 0), w2 * (0.8 + 0.8 * flick), w2 * 0.72);
+      continue;
+    }
+    ctx.moveTo(ox + px * w, oy - lift + py * w);
+    ctx.lineTo(tipX + px * w2, tipY + py * w2);
+    ctx.lineTo(tipX - px * w2, tipY - py * w2);
+    ctx.lineTo(ox - px * w, oy - lift - py * w);
+    ctx.closePath();
+    circle(ctx, tipX, tipY, w2);
+    const step = 7;
+    const n = Math.max(1, Math.floor(D / step));
+    for (let i = 1; i <= n; i++) {
+      const s = i * step;
+      const u = s / Math.max(1, D);
+      const wi = w * (1 - 0.28 * u);
+      const cx = ax + dx * s, cy = ay + dy * s - lift;
+      for (const side of [1, -1]) {
+        const nz = Math.sin(time * 43 + i * 2.3 + side * 1.7 + d + seed + k);
+        const off = wi * 0.6, rr = wi * (0.46 + 0.14 * nz);
+        circle(ctx, cx + px * off * side, cy + py * off * side, rr);
+      }
+      if (i % 2 === 0) {
+        const lick = 0.5 + 0.5 * Math.sin(time * 27 + i * 1.9 + d * 1.3 + seed);
+        if (horizontal) tongue(ctx, cx, cy - wi * 0.8, 0, -1, wi * (0.45 + 0.6 * lick) * (cy - T > 30 ? 1 : 0.4), wi * 0.36);
+        else {
+          const side = (i / 2) % 2 ? 1 : -1;
+          tongue(ctx, cx + side * wi * 0.8, cy, side * 0.72, -0.7, wi * (0.4 + 0.5 * lick), wi * 0.34);
+        }
       }
     }
-    ctx.fill();
+    if (L.tongues && !walled) {
+      const flickT = 0.5 + 0.5 * Math.sin(time * 37 + d * 2.1 + seed);
+      tongue(ctx, tipX + dx * w2 * 0.4, tipY + dy * w2 * 0.4, dx * 0.93, dy * 0.93 - (horizontal ? 0.36 : 0), w2 * (0.8 + 0.8 * flickT), w2 * 0.72);
+    }
   }
+  ctx.fill();
   ctx.globalAlpha = 1;
+}
+
+/**
+ * Per-blast halo under the fire: each flame throws its own soft additive glow along its lanes and a
+ * brighter bloom at its origin, flickering on its own phase and dimming with its own age, so the
+ * bombs of a chain read as separate blooms instead of one merged wash.
+ */
+export function drawFlameHalos(ctx: Ctx, game: Game) {
+  if (game.flames.length === 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const flame of game.flames) {
+    const a = flame.age, life = flameLife(a), temp = flameTemp(a);
+    const flick = 0.82 + 0.18 * Math.sin(game.time * (17 + (flame.id % 7) * 2.3) + flame.id * 1.9);
+    const o = flame.cells[0];
+    const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
+    glow(ctx, ox, oy - 4, 70 + 46 * temp, '#ff8a30', (0.22 + 0.42 * temp) * life * flick);
+    for (let i = 1; i < flame.cells.length; i++) {
+      const c = flame.cells[i];
+      const f2 = 0.8 + 0.2 * Math.sin(game.time * 23 + i * 1.7 + flame.id);
+      glow(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T - 2, 38 + 10 * temp, '#ff6a20', (0.1 + 0.14 * temp) * life * f2);
+    }
+  }
+  ctx.restore();
 }
 
 // ---- Smoke ----------------------------------------------------------------------------------
@@ -1034,7 +1344,12 @@ type Billow = { x: number; y: number; r: number; a: number; lit: number };
 const billows: Billow[] = [];
 
 function billow(x: number, y: number, r: number, a: number, lit: number) {
-  if (a > 0.02 && r > 0.5) billows.push({ x, y, r, a: Math.min(1, a), lit });
+  if (a <= 0.02 || r <= 0.5) return;
+  // Smoke piles up against the wall frame instead of being sliced flat by it.
+  const mx = Math.min(r + 2, (ARENA_W - 2 * T) / 2), my = Math.min(r * 0.8 + 2, (ARENA_H - 2 * T) / 2);
+  x = Math.max(T + mx, Math.min(ARENA_W - T - mx, x));
+  y = Math.max(T + my, Math.min(ARENA_H - T - my, y));
+  billows.push({ x, y, r, a: Math.min(1, a), lit });
 }
 
 function flushBillows(ctx: Ctx, two: boolean) {
@@ -1216,10 +1531,10 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   if (two) {
-    const heat = heatLevel(game);
+    const heat = heatLevel(game), level = escalation(game), flare = introFlare(game);
     const t = game.time;
     const intro = game.boss ? clamp01((game.time - game.stageStartedAt) / STAGING.bossIntro) : 1;
-    const ignite = 0.35 + 0.65 * intro;
+    const ignite = 0.35 + 0.65 * intro + 0.5 * flare;
     // Decoration stays amber and dim: the hot reds and yellows belong to threats.
     const molten = cached(moltenLayer, boardKey(game, 'h') + ':molten', g => paintMolten(g, game));
     ctx.globalAlpha = (0.42 + 0.16 * heat + 0.08 * Math.sin(t * (2.2 + heat * 2.5))) * ignite;
@@ -1232,17 +1547,26 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
         glow(ctx, p.x, p.y, 14, '#c08048', 0.12 * ignite);
       }
     });
+    // Fireboxes throw more light down the room as the fight escalates (and flare in the intro beat).
     for (let i = 0; i < MOUTHS.length; i++) {
       const m = MOUTHS[i];
-      glow(ctx, m.x, 40, m.w * 2, '#e0782c', (0.12 + 0.1 * heat + 0.04 * Math.sin(t * 9 + i * 2)) * ignite);
+      const f = 0.85 + 0.15 * Math.sin(t * (9 + 6 * level) + i * 2);
+      glow(ctx, m.x, 40, m.w * (2 + 1.2 * level), '#e8862e', (0.1 + 0.06 * heat + 0.24 * level) * f * ignite);
+      if (level > 0.01) glow(ctx, m.x, 30, m.w * 0.9, '#ffc070', 0.22 * level * f);
     }
     for (let i = 0; i < VENTS.length; i++) {
       const [vx, vy] = VENTS[i];
-      glow(ctx, (vx + 0.5) * T, (vy + 0.5) * T, 46, '#b8642c', (0.04 + 0.07 * heat * (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7))) * ignite);
+      glow(ctx, (vx + 0.5) * T, (vy + 0.5) * T, 46 + 16 * level, '#b88a4c', (0.04 + 0.04 * heat + 0.14 * level) * (0.55 + 0.45 * Math.sin(t * (2 + heat * 2) + i * 1.7)) * ignite);
     }
+    drawBeaconBeams(ctx, game, level);
     const b = game.boss;
     if (b) {
       const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
+      if (flare > 0.01) {
+        // Intro beat: the furnace flares and floods the room with light around stage age ~0.5 s.
+        glow(ctx, bx, by + 40, 380, '#ff9838', 0.55 * flare);
+        glow(ctx, bx, by + 10, 170, '#ffd08a', 0.42 * flare);
+      }
       if (b.hp > 0) {
         const phase = bossPhase(b);
         glow(ctx, bx, by + 14, 160 + phase * 22, '#ff7a26', (0.2 + phase * 0.08 + 0.04 * Math.sin(t * 7)) * ignite);
@@ -1264,24 +1588,34 @@ export function drawFloorLight(ctx: Ctx, game: Game, alpha: number) {
 }
 
 /**
- * Pass B, after the flames and before the actors: a capped bloom on the fire itself. Characters are
- * drawn after it, so anyone standing in the blast stays crisp instead of washing out.
+ * Pass B, after the flames and before the actors: each blast's own hot bloom at its origin (staggered
+ * by detonation age) and the white-hot flash of a fresh detonation. Characters are drawn after it, so
+ * anyone standing in the blast stays crisp instead of washing out.
  */
 export function drawFlameBloom(ctx: Ctx, game: Game) {
   if (game.flames.length === 0) return;
-  const g = beginLight(ctx, 1);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
   for (const flame of game.flames) {
     const a = flame.age, life = flameLife(a);
+    const fresh = Math.exp(-a / 0.07);
+    const flick = 0.85 + 0.15 * Math.sin(game.time * (21 + (flame.id % 5) * 4) + flame.id * 2.7);
     const o = flame.cells[0];
     const ox = (o.col + 0.5) * T, oy = (o.row + 0.5) * T;
-    if (a < 0.1) glow(g, ox, oy, 44 + (a / 0.1) * 40, '#fff0c8', 0.85 * (1 - a / 0.1));
-    glow(g, ox, oy - 4, 70, FIRE_HOT, 0.8 * life);
-    for (let i = 1; i < flame.cells.length; i++) {
-      const c = flame.cells[i];
-      glow(g, (c.col + 0.5) * T, (c.row + 0.5) * T - 3, 44, '#ffa048', 0.6 * life);
-    }
+    glow(ctx, ox, oy - 5, 40 + 30 * fresh, '#ffb04a', (0.18 + 0.36 * fresh) * life * flick);
+    if (a < 0.1) glow(ctx, ox, oy - 4, 60 + (a / 0.1) * 70, '#fff2d6', 0.75 * (1 - a / 0.1) ** 1.5);
   }
-  endLight(ctx, 1, 0.42);
+  ctx.restore();
+  // White-hot origin flash: a searing disc that blooms out and burns off in ~0.08 s.
+  for (const flame of game.flames) {
+    const a = flame.age;
+    if (a >= 0.085) continue;
+    const k = a / 0.085;
+    const o = flame.cells[0];
+    const x = (o.col + 0.5) * T, y = (o.row + 0.5) * T - 4;
+    blob(ctx, x, y, 34 + 34 * k, '#fffdf2', (1 - k) ** 0.8, 'glow');
+    blob(ctx, x, y, 10 + 12 * k, '#ffffff', (1 - k) ** 0.6, 'core');
+  }
 }
 
 /** Pass C, after the actors: embers, pickup glints, furnace air and the player's lens light. */
@@ -1315,12 +1649,12 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
     glow(ctx, (pickup.col + 0.5) * T, (pickup.row + 0.5) * T, 34, PICKUP_COLORS[pickup.kind], 0.14 + 0.06 * Math.sin(game.time * 3));
   }
   if (game.stage === 2) {
-    // Furnace embers drifting up through the room.
-    const heat = heatLevel(game);
-    const n = 34;
+    // Furnace embers drifting up through the room; the air thickens with them as the fight escalates.
+    const heat = heatLevel(game), level = escalation(game);
+    const n = 30 + Math.round(34 * level);
     for (let i = 0; i < n; i++) {
       const h = hash(i, 7, 70), h2 = hash(i, 8, 70), h3 = hash(i, 9, 70);
-      const speed = 22 + h2 * 40 + heat * 16;
+      const speed = 22 + h2 * 40 + heat * 16 + level * 18;
       const span = ARENA_H + 40;
       const y = ARENA_H + 10 - ((game.time * speed + h3 * span) % span);
       const x = T + h * (ARENA_W - 2 * T) + Math.sin(game.time * (0.8 + h2) + i) * 14;
@@ -1330,8 +1664,23 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
       const s = 1.4 + h2 * 1.6;
       ctx.fillRect(x - s / 2, y - s / 2, s, s);
     }
+    // Heavier fall: sparks spilling out of the fireboxes and drifting down across the room.
+    const fall = Math.round(30 * level);
+    for (let i = 0; i < fall; i++) {
+      const h = hash(i, 11, 71), h2 = hash(i, 12, 71), h3 = hash(i, 13, 71);
+      const m = MOUTHS[i % MOUTHS.length];
+      const life = 2.2 + h2 * 1.6;
+      const u = ((game.time + h3 * life) % life) / life;
+      const x = m.x + (h - 0.5) * m.w * 1.6 + (h2 - 0.5) * 140 * u + Math.sin(game.time * 2 + i) * 6 * u;
+      const y = 36 + u * u * (220 + 260 * h);
+      const fl = 0.55 + 0.45 * Math.sin(game.time * (11 + h * 7) + i);
+      ctx.globalAlpha = (1 - u) * fl * level;
+      ctx.fillStyle = h3 > 0.5 ? '#ffd27a' : '#ffa040';
+      const s = 1.6 + h2 * 1.8;
+      ctx.fillRect(x - s / 2, y - s / 2, s, s);
+    }
     ctx.globalAlpha = 1;
-    drawHeatShimmer(ctx, game.time, heat);
+    drawHeatShimmer(ctx, game.time, heat, level);
     const b = game.boss;
     if (b) {
       const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
@@ -1356,17 +1705,18 @@ export function drawLighting(ctx: Ctx, game: Game, _theme: Theme, alpha: number)
 }
 
 /** Heat shimmer: faint wavering columns of hot air over the vents and the lava moat. */
-function drawHeatShimmer(ctx: Ctx, time: number, heat: number) {
+function drawHeatShimmer(ctx: Ctx, time: number, heat: number, level: number) {
   const sources: [number, number, number][] = [];
-  for (const [vx, vy] of VENTS) sources.push([(vx + 0.5) * T - 9, (vy + 0.5) * T + 10, 46], [(vx + 0.5) * T + 9, (vy + 0.5) * T + 10, 40]);
-  for (let i = 0; i < 9; i++) sources.push([T + 30 + i * 72 + hash(i, 1, 9) * 20, ARENA_H - 30, 34 + hash(i, 2, 9) * 16]);
+  for (const [vx, vy] of VENTS) sources.push([(vx + 0.5) * T - 9, (vy + 0.5) * T + 10, 46 + 30 * level], [(vx + 0.5) * T + 9, (vy + 0.5) * T + 10, 40 + 30 * level]);
+  for (let i = 0; i < 9; i++) sources.push([T + 30 + i * 72 + hash(i, 1, 9) * 20, ARENA_H - 30, 34 + hash(i, 2, 9) * 16 + 30 * level]);
+  if (level > 0.01) for (const m of MOUTHS) sources.push([m.x - m.w * 0.25, 70, 40 + 20 * level], [m.x + m.w * 0.25, 74, 36 + 20 * level]);
   ctx.strokeStyle = '#ffb060';
-  ctx.lineWidth = 8;
+  ctx.lineWidth = 8 + 4 * level;
   ctx.lineCap = 'round';
   for (let i = 0; i < sources.length; i++) {
     const [x0, y0, h] = sources[i];
     const phase = (time * 0.9 + hash(i, 3, 9)) % 1;
-    ctx.globalAlpha = (0.025 + 0.03 * heat) * Math.sin(phase * Math.PI);
+    ctx.globalAlpha = (0.02 + 0.025 * heat + 0.06 * level) * Math.sin(phase * Math.PI);
     ctx.beginPath();
     for (let k = 0; k <= 8; k++) {
       const y = y0 - phase * 10 - (k / 8) * h;
