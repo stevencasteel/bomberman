@@ -4,8 +4,8 @@ import type { Game } from './game';
 import type { Input } from './input';
 import { type Ctx, ARENA_W, ARENA_H, clamp01, lerp, clipPlayfield } from './render/draw';
 import {
-  beginWorldFrame, observeWorld, drawFloor, drawDangerPreview, drawBlocks, drawFlames, drawSmoke, drawFlameBloom,
-  drawAftermath, drawDebris, drawFloorLight, drawLighting, drawVignette, drawDeathWash,
+  beginWorldFrame, observeWorld, drawFloor, drawDangerPreview, drawLethalOutline, drawBlocks, drawFlames, drawSmoke,
+  drawFlameHalos, drawFlameBloom, drawAftermath, drawDebris, drawFloorLight, drawLighting, drawVignette, drawDeathWash,
 } from './render/world';
 import { drawActors, drawPickup, drawBossFloorWarnings, drawBossOverlays } from './render/actors';
 import { drawHud, drawFooter, drawOverlays } from './render/hud';
@@ -15,7 +15,7 @@ export { formatTime } from './render/hud';
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
 /** Most the intro push-in may zoom; it eases back to 1.0 by the end of the intro beat. */
-const INTRO_ZOOM = 1.12;
+const INTRO_ZOOM = 1.08;
 /** Screen rows the intro letterbox may cover at the top and bottom of the arena. */
 const INTRO_BARS = 24;
 
@@ -32,7 +32,7 @@ function playerBox(game: Game, alpha: number): Box {
  * and burst punches through his death; every move is constrained to keep the player in frame.
  */
 function camera(game: Game, alpha: number, effects: Effects) {
-  let zoom = 1, fx = ARENA_W / 2, fy = ARENA_H / 2, bars = 0;
+  let zoom = 1, fx = ARENA_W / 2, fy = ARENA_H / 2, bars = 0, centered = false;
   const b = game.boss;
   const keep: Box[] = [playerBox(game, alpha)];
   if (game.stage === 2 && b) {
@@ -45,7 +45,9 @@ function camera(game: Game, alpha: number, effects: Effects) {
       bars = INTRO_BARS;
       keep.push(king);
       const all = union(keep);
-      fx = (all.x0 + all.x1) / 2; fy = (all.y0 + all.y1) / 2;
+      // Horizontally centred on the arena (no lopsided crop); vertically framed on King + player.
+      fx = ARENA_W / 2; fy = (all.y0 + all.y1) / 2;
+      centered = true;
     }
     if (b.hp <= 0 && game.clearAge >= 0) {
       const k = game.clearAge;
@@ -65,6 +67,8 @@ function camera(game: Game, alpha: number, effects: Effects) {
   // to contain them.
   const all = union(keep);
   zoom = Math.max(1, Math.min(zoom, ARENA_W / Math.max(1, all.x1 - all.x0), (ARENA_H - 2 * bars) / Math.max(1, all.y1 - all.y0)));
+  // A centred frame must hold the kept boxes symmetrically, so the view never has to slide sideways.
+  if (centered) zoom = Math.max(1, Math.min(zoom, (ARENA_W / 2) / Math.max(1, ARENA_W / 2 - all.x0, all.x1 - ARENA_W / 2)));
   const vw = ARENA_W / zoom, vh = ARENA_H / zoom, m = bars / zoom;
   let x = fx - vw / 2, y = fy - vh / 2;
   x = Math.min(Math.max(x, all.x1 - vw), all.x0);
@@ -110,11 +114,14 @@ export function render(
   drawFloorLight(ctx, game, alpha);
   drawDangerPreview(ctx, game);
   if (game.boss) drawBossFloorWarnings(ctx, game, game.boss, alpha);
+  // Lethal tiles stay outlined on top of the King's hazard-yellow lanes.
+  drawLethalOutline(ctx, game);
   for (const pickup of game.pickups) if (pickup.visible) drawPickup(ctx, game, pickup);
   // Fire, its smoke, bloom and debris stay inside the playfield (never over the wall frame).
   ctx.save();
   clipPlayfield(ctx);
   drawSmoke(ctx, game, 'under');
+  drawFlameHalos(ctx, game);
   drawFlames(ctx, game);
   drawFlameBloom(ctx, game);
   drawSmoke(ctx, game, 'over');

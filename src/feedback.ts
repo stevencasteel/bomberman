@@ -20,7 +20,7 @@ export const FX = { particles: 500, voices: 20, shake: 10 } as const;
  */
 type Kind = 'spark' | 'chunk' | 'puff' | 'ember' | 'fire' | 'dot';
 /** Chunk silhouettes: plain splinter/plate, or recognizable machine parts for the King's wreck. */
-type Shape = 'rect' | 'pipe' | 'gauge' | 'gear' | 'rivet' | 'plate' | 'crown';
+type Shape = 'rect' | 'pipe' | 'gauge' | 'gear' | 'rivet' | 'plate' | 'crown' | 'plank' | 'splinter' | 'nail';
 type Particle = {
   kind: Kind; x: number; y: number; z: number; vx: number; vy: number; vz: number;
   gravity: number; drag: number; age: number; life: number; delay: number;
@@ -28,12 +28,17 @@ type Particle = {
   /** Drawn in the ground pass (behind the actors) instead of the air pass. */
   ground: boolean;
 };
-type Ring = { x: number; y: number; age: number; life: number; radius: number; width: number; color: string; additive: boolean; delay: number };
+/** glow: soft additive band · ink: dark-outlined colored ring · shock: crisp blast front with a dark compression band. */
+type RingStyle = 'glow' | 'ink' | 'shock';
+type Ring = { x: number; y: number; age: number; life: number; radius: number; width: number; color: string; style: RingStyle; delay: number };
 type Impulse = { age: number; life: number; strength: number; delay: number };
 type Popup = { x: number; y: number; tx: number; ty: number; ox: number; oy: number; age: number; life: number; count: number; bump: number; below: boolean };
-type World = { rivals: { id: number; x: number; y: number }[]; flames?: { cells: { col: number; row: number }[] }[] };
+type World = { rivals: { id: number; x: number; y: number }[]; flames?: { cells: { col: number; row: number }[]; age?: number }[] };
 const UI_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
 const PLATE_H = 34;
+/** Inner playfield (arena world units): effects fade out before the wall frame instead of being sliced by it. */
+const FIELD = { x0: 48, y0: 48, x1: 672, y1: 576 } as const;
+const smoothstep = (a: number, b: number, v: number) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 /** Pickup kinds in 'collect' variant order (see Game.updatePickups). */
 const COLLECT_COLORS = [P.pickupBomb, P.pickupFire, P.pickupSpeed, P.pickupHeart, P.pickupRemote];
@@ -69,8 +74,25 @@ function softSprite(hex: string, hot: boolean): HTMLCanvasElement {
   return s;
 }
 
-/** Fireball temperature ramp, hottest first (white -> yellow -> orange -> red -> soot). */
-const FIRE_RAMP = ['#fffbe8', '#ffe27a', '#ffb53a', '#ff7a22', '#e0441a', '#8a2a16', '#3a2420'];
+/** Additive fireball sprites: 'hot' is a white core through yellow and orange; 'cool' is orange into red. */
+const FIRE_SPRITES = new Map<string, HTMLCanvasElement>();
+function fireSprite(kind: 'hot' | 'cool'): HTMLCanvasElement {
+  let s = FIRE_SPRITES.get(kind);
+  if (!s) {
+    s = document.createElement('canvas');
+    s.width = s.height = 96;
+    const g = s.getContext('2d')!;
+    const grad = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    const stops: [number, string][] = kind === 'hot'
+      ? [[0, 'rgba(255,251,232,1)'], [0.16, 'rgba(255,232,140,0.95)'], [0.4, 'rgba(255,168,64,0.72)'], [0.7, 'rgba(255,104,32,0.26)'], [1, 'rgba(255,80,20,0)']]
+      : [[0, 'rgba(255,170,72,0.9)'], [0.35, 'rgba(255,118,38,0.62)'], [0.7, 'rgba(206,62,24,0.22)'], [1, 'rgba(160,40,16,0)']];
+    for (const [o, c] of stops) grad.addColorStop(o, c);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 96, 96);
+    FIRE_SPRITES.set(kind, s);
+  }
+  return s;
+}
 const WOOD = ['#b57c4c', '#dca570', '#7d4f34', '#c98d58'];
 const BOSS_PLATES = [P.bossShell, P.bossShellDark, P.bossShellLight];
 const BOSS_IRON = [P.bossIron, P.bossIronLight, '#6d7b82'];
@@ -107,7 +129,9 @@ export class Effects {
     kind: Kind, x: number, y: number, count: number, color: string | readonly string[],
     o: { speed?: [number, number]; life?: [number, number]; size?: [number, number]; gravity?: number; drag?: number;
       grow?: number; up?: number; vz?: [number, number]; delay?: [number, number]; spin?: number; aspect?: [number, number];
-      opacity?: number; spread?: number; angle?: [number, number]; priority?: boolean; shape?: Shape; ground?: boolean } = {},
+      opacity?: number; spread?: number; angle?: [number, number]; priority?: boolean; shape?: Shape; ground?: boolean;
+      /** Start this far out along the emission angle (launch from around a body, not over it). */
+      ring?: number } = {},
   ) {
     const [s0, s1] = o.speed ?? [30, 130];
     const [l0, l1] = o.life ?? [0.2, 0.45];
@@ -119,11 +143,11 @@ export class Effects {
     }
     for (let i = 0; i < count && this.particles.length < FX.particles; i++) {
       const angle = this.range(a0, a1), speed = this.range(s0, s1);
-      const spread = o.spread ?? 0;
+      const spread = o.spread ?? 0, out = o.ring ?? 0;
       this.particles.push({
         kind,
-        x: x + (spread ? this.range(-spread, spread) : 0),
-        y: y + (spread ? this.range(-spread, spread) * 0.8 : 0),
+        x: x + (spread ? this.range(-spread, spread) : 0) + Math.cos(angle) * out,
+        y: y + (spread ? this.range(-spread, spread) * 0.8 : 0) + Math.sin(angle) * out * 0.9,
         z: 0,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - (o.up ?? 0),
@@ -147,8 +171,17 @@ export class Effects {
   }
 
   private ring(x: number, y: number, radius: number, life: number, color: string, width = 2, additive = true, delay = 0) {
+    this.pushRing({ x, y, age: 0, life, radius, width, color, style: additive ? 'glow' : 'ink', delay });
+  }
+
+  /** A crisp, clearly visible blast front racing outward from a detonation. */
+  private shock(x: number, y: number, radius: number, life: number, width: number, delay = 0, color = '#fff1d0') {
+    this.pushRing({ x, y, age: 0, life, radius, width, color, style: 'shock', delay });
+  }
+
+  private pushRing(r: Ring) {
     if (this.rings.length >= 40) this.rings.shift();
-    this.rings.push({ x, y, age: 0, life, radius, width, color, additive, delay });
+    this.rings.push(r);
   }
 
   private shakeImpulse(strength: number, life: number, delay = 0) {
@@ -172,11 +205,30 @@ export class Effects {
   }
 
   private explosion(x: number, y: number, scale: number) {
-    // Hot streaks first; smoke is delayed until the fire core has cooled.
-    this.emit('spark', x, y, Math.round(14 * scale), ['#fff3c4', '#ffd36b', '#ff9a3c'], { speed: [160, 420], life: [0.18, 0.42], size: [1.6, 2.6], drag: 3.5, gravity: 120 });
-    this.emit('ember', x, y, Math.round(6 * scale), ['#ffcf6a', '#ff8a2a'], { speed: [20, 70], life: [0.6, 1.1], size: [1.6, 2.6], gravity: -50, drag: 1.5, spread: 10 });
+    // White-hot streaks burst out of the origin.
+    this.emit('spark', x, y, Math.round(10 * scale), ['#ffffff', '#fff3c4', '#ffd36b'], { speed: [220, 480], life: [0.14, 0.3], size: [1.6, 2.6], drag: 3.2, gravity: 120 });
+    // Ember sparks thrown up out of the blast that arc back down under gravity, streaking as they fall.
+    this.emit('spark', x, y - 6, Math.round(10 * scale), ['#ffe08a', '#ffb04a', '#ff8a3c'], { speed: [70, 210], life: [0.55, 0.95], size: [1.4, 2.3], drag: 0.9, gravity: 560, up: 200 });
+    // Each lane spits sparks out of its tip.
+    const col = Math.floor(x / 48), row = Math.floor(y / 48);
+    const flame = (this.world?.flames ?? []).find(f => f.cells[0].col === col && f.cells[0].row === row && (f.age ?? 0) < 0.05);
+    if (flame) {
+      const reach = new Map<number, { dx: number; dy: number; n: number }>();
+      for (const c of flame.cells) {
+        const dx = Math.sign(c.col - col), dy = Math.sign(c.row - row), n = Math.abs(c.col - col) + Math.abs(c.row - row);
+        if (n === 0) continue;
+        const k = dx * 3 + dy;
+        if ((reach.get(k)?.n ?? 0) < n) reach.set(k, { dx, dy, n });
+      }
+      for (const { dx, dy, n } of reach.values()) {
+        const a = Math.atan2(dy, dx);
+        this.emit('spark', x + dx * n * 48, y + dy * n * 48, 2, ['#fff3c4', '#ffc35a'], { speed: [240, 420], angle: [a - 0.35, a + 0.35], life: [0.16, 0.3], size: [1.5, 2.2], drag: 3, gravity: 200 });
+      }
+    }
+    this.emit('ember', x, y, Math.round(5 * scale), ['#ffcf6a', '#ff8a2a'], { speed: [20, 70], life: [0.6, 1.1], size: [1.6, 2.6], gravity: -50, drag: 1.5, spread: 10 });
+    // Smoke is delayed until the fire core has cooled.
     this.emit('puff', x, y - 6, Math.round(4 * scale), ['#3c4549', '#4d585d'], { speed: [8, 26], life: [0.7, 1.1], size: [16, 22], gravity: -26, drag: 1.5, grow: 26, delay: [0.34, 0.42], spread: 8, opacity: 0.55 });
-    this.ring(x, y, 80 * scale, 0.24, '#ffcf7a', 6);
+    this.shock(x, y, 104 * scale, 0.38, 5);
   }
 
   private bossBurst(x: number, y: number, variant: number) {
@@ -187,7 +239,7 @@ export class Effects {
       // ring of fire racing outward. The ring burns behind the actors (ground pass), so the wreck,
       // its crown and the player always read in front of it.
       this.emit('fire', x, y, 12, '#ffffff', { speed: [40, 150], life: [0.17, 0.26], size: [34, 50], grow: 60, drag: 2.6, gravity: -30, spread: 16, priority: true });
-      this.emit('fire', x, y, 28, '#ffffff', { speed: [560, 820], life: [0.8, 1.05], size: [18, 28], grow: 26, drag: 2.7, gravity: -40, spread: 12, priority: true, ground: true });
+      this.emit('fire', x, y, 30, '#ffffff', { speed: [560, 820], life: [0.55, 1.1], size: [18, 28], grow: 26, drag: 2.7, gravity: -40, spread: 12, priority: true, ground: true });
     } else {
       this.emit('fire', x, y, 11, '#ffffff', { speed: [40, 140], life: [0.4, 0.55], size: [18, 30], grow: 38, drag: 2.6, gravity: -40, spread: 8, priority: true });
     }
@@ -213,9 +265,13 @@ export class Effects {
     });
     this.emit('ember', x, y, final ? 60 : 14, ['#ffe39a', '#ffab4a', '#ff7a2a'], { speed: [40, 200], life: [0.9, 1.8], size: [1.8, 3], gravity: -60, drag: 1.2, priority: true });
     this.ring(x, y, final ? 560 : 120 * k + 60, final ? 0.95 : 0.42, '#fff1c8', final ? 16 : 8);
+    this.shock(x, y, final ? 620 : 150 * k + 50, final ? 1.15 : 0.45, final ? 9 : 6);
     this.ring(x, y, final ? 380 : 90 * k + 40, final ? 0.75 : 0.36, '#ff8a3c', final ? 10 : 5, true, final ? 0.06 : 0);
     if (final) {
       this.ring(x, y, 240, 0.6, '#ffffff', 22, true, 0.0);
+      // Secondary blast fronts chase the first.
+      this.shock(x, y, 430, 1.0, 7, 0.1, '#ffe2b0');
+      this.shock(x, y, 270, 0.85, 6, 0.2, '#ffd08a');
       this.flashScreen(1, 0.55, x, y);
       this.emit('puff', x, y - 6, 10, ['#2a1d1b', '#3a2a26', '#1f1615'], {
         speed: [300, 440], life: [1.4, 2.2], size: [20, 30], grow: 30, drag: 2.2, gravity: -26, opacity: 0.45, delay: [0.12, 0.3], priority: true,
@@ -246,17 +302,22 @@ export class Effects {
           this.emit('spark', e.x, e.y + 8, 5, P.spark, { speed: [80, 160], life: [0.1, 0.2], size: [1.5, 2], drag: 4, gravity: 0 });
           break;
         case 'chain':
-          this.ring(e.x, e.y, 30, 0.16, '#fff3c4', 4);
+          // The chained bomb's own detonation front (explode) carries this beat.
           break;
         case 'explode':
           this.explosion(e.x, e.y, 1);
           break;
         case 'block':
-          // The crate bursts into planks and splinters that tumble, bounce and settle.
-          this.emit('chunk', e.x, e.y, 10, WOOD, { speed: [40, 125], life: [0.7, 1.1], size: [10, 17], vz: [140, 300], spin: 14, aspect: [0.25, 0.42], spread: 10, drag: 1.2 });
-          this.emit('chunk', e.x, e.y, 3, ['#3d4448', '#5b6468'], { speed: [30, 100], life: [0.7, 1.0], size: [8, 12], vz: [140, 260], spin: 12, aspect: [0.3, 0.4] });
-          this.emit('spark', e.x, e.y, 7, ['#f2cf9a', '#dca570'], { speed: [120, 280], life: [0.15, 0.3], size: [1.4, 2], drag: 4, gravity: 200 });
-          this.emit('puff', e.x, e.y, 3, '#b49477', { speed: [20, 60], life: [0.45, 0.7], size: [14, 20], grow: 22, drag: 3, gravity: -12, opacity: 0.35 });
+          // The crate bursts into long planks, short boards, splinters, nails and band scraps that
+          // tumble, bounce and settle, plus a dust puff. All of it lives on the ground layer (drawn
+          // before the actors), so crate debris never covers a character.
+          this.emit('chunk', e.x, e.y, 5, WOOD, { shape: 'plank', speed: [50, 130], life: [0.8, 1.2], size: [15, 22], vz: [150, 300], spin: 11, aspect: [0.2, 0.28], spread: 10, drag: 1.2, ground: true });
+          this.emit('chunk', e.x, e.y, 4, WOOD, { shape: 'plank', speed: [60, 150], life: [0.7, 1.0], size: [8, 12], vz: [160, 320], spin: 16, aspect: [0.3, 0.42], spread: 8, drag: 1.2, ground: true });
+          this.emit('chunk', e.x, e.y, 6, ['#f0cc96', '#c98d58', '#e2b27a'], { shape: 'splinter', speed: [90, 210], life: [0.5, 0.8], size: [6, 10], vz: [120, 260], spin: 20, spread: 8, ground: true });
+          this.emit('chunk', e.x, e.y, 3, ['#aab4b8', '#d4dcde'], { shape: 'nail', speed: [70, 170], life: [0.6, 0.9], size: [5, 7], vz: [180, 320], spin: 22, ground: true });
+          this.emit('chunk', e.x, e.y, 2, ['#3d4448', '#5b6468'], { speed: [30, 100], life: [0.7, 1.0], size: [8, 12], vz: [140, 260], spin: 12, aspect: [0.3, 0.4], ground: true });
+          this.emit('spark', e.x, e.y, 4, ['#f2cf9a', '#dca570'], { speed: [120, 260], life: [0.1, 0.2], size: [1.2, 1.8], drag: 4, gravity: 200, ground: true });
+          this.emit('puff', e.x, e.y + 4, 4, ['#b49477', '#9a8068'], { speed: [24, 70], life: [0.5, 0.8], size: [14, 22], grow: 26, drag: 3, gravity: -12, opacity: 0.45, ground: true });
           break;
         case 'collect': {
           const color = COLLECT_COLORS[e.variant ?? 0] ?? P.notice;
@@ -275,14 +336,15 @@ export class Effects {
           break;
         case 'rivalHit': {
           const color = this.rivalColor(e.x, e.y, e.variant);
-          this.emit('spark', e.x, e.y - 14, 12, [color, color, '#ffffff'], { speed: [160, 340], life: [0.14, 0.3], size: [2, 3], drag: 3.5, gravity: 40 });
-          this.emit('chunk', e.x, e.y - 12, 6, [color], { speed: [70, 150], life: [0.45, 0.7], size: [4, 6], vz: [120, 220], spin: 18, aspect: [0.8, 1] });
+          // Sparks and chips burst from around the struck rival, never over its face.
+          this.emit('spark', e.x, e.y - 14, 12, [color, color, '#ffffff'], { speed: [160, 340], life: [0.14, 0.3], size: [2, 3], drag: 3.5, gravity: 40, ring: 24 });
+          this.emit('chunk', e.x, e.y - 12, 6, [color], { speed: [70, 150], life: [0.45, 0.7], size: [4, 6], vz: [120, 220], spin: 18, aspect: [0.8, 1], ring: 22 });
           this.ring(e.x, e.y - 12, 38, 0.24, color, 4, false);
           break;
         }
         case 'rivalDefeat': {
           const color = this.rivalColor(e.x, e.y, e.variant);
-          this.emit('spark', e.x, e.y - 12, 22, [color, '#ffffff', P.alert], { speed: [160, 380], life: [0.2, 0.45], size: [2, 3], drag: 3, gravity: 80 });
+          this.emit('spark', e.x, e.y - 12, 22, [color, '#ffffff', P.alert], { speed: [160, 380], life: [0.2, 0.45], size: [2, 3], drag: 3, gravity: 80, ring: 20 });
           this.emit('chunk', e.x, e.y - 8, 6, [color, '#2a3440', '#54606a'], { speed: [60, 160], life: [0.7, 1.0], size: [6, 10], vz: [160, 300], spin: 14, aspect: [0.5, 0.9] });
           this.emit('puff', e.x, e.y - 10, 5, '#3c4549', { speed: [20, 60], life: [0.6, 0.9], size: [14, 20], grow: 24, drag: 2, gravity: -24, opacity: 0.5, delay: [0.05, 0.15] });
           this.ring(e.x, e.y, 56, 0.32, color, 4, false);
@@ -318,15 +380,15 @@ export class Effects {
         case 'bossIntro': {
           // The furnace lights: staggered steam jets vent from the King's flanks and base while a
           // fountain of embers rises from the firebox.
+          // Jets only go sideways and down, fast and thin, so the crown and stacks stay clear.
           const jets: [number, number, number, number][] = [
             // angle, x offset, y offset, delay
-            [Math.PI, -30, 4, 0], [0, 30, 4, 0], [Math.PI * 0.8, -22, 22, 0.14], [Math.PI * 0.2, 22, 22, 0.14],
-            [Math.PI * 1.18, -26, -10, 0.3], [Math.PI * 1.82, 26, -10, 0.3],
+            [Math.PI, -40, 16, 0], [0, 40, 16, 0], [Math.PI * 0.78, -30, 30, 0.12], [Math.PI * 0.22, 30, 30, 0.12],
           ];
           for (const [a, ox, oy, d] of jets) {
-            this.emit('puff', e.x + ox, e.y + oy, 9, [P.steam, '#c9d4d8', '#b4c0c4'], {
-              speed: [150, 320], angle: [a - 0.14, a + 0.14], life: [1.0, 1.7], size: [7, 12], grow: 26, drag: 3.2, gravity: -24,
-              opacity: 0.4, delay: [d, d + 0.45],
+            this.emit('puff', e.x + ox, e.y + oy, 4, [P.steam, '#c9d4d8', '#b4c0c4'], {
+              speed: [260, 400], angle: [a - 0.12, a + 0.12], life: [0.55, 0.9], size: [6, 10], grow: 18, drag: 3.4, gravity: -10,
+              opacity: 0.24, delay: [d, d + 0.3],
             });
           }
           this.emit('ember', e.x, e.y - 6, 56, ['#ffe39a', '#ffab4a', '#ff7a2a'], { speed: [40, 160], life: [1.1, 2.0], size: [1.8, 3.2], gravity: -40, drag: 1.2, up: 120, delay: [0, 0.6], spread: 22 });
@@ -352,7 +414,6 @@ export class Effects {
             this.popups.push(p);
             if (this.popups.length > 4) this.popups.shift();
           }
-          this.ring(e.x, e.y, 40 + count * 10, 0.3, '#fff3c4', 5);
           break;
         }
         case 'clear':
@@ -471,7 +532,10 @@ export class Effects {
     if (snap) { p.x = tx; p.y = ty; }
   }
 
-  /** Ground pass (before actors): shockwave rings and debris shadows lie on the floor. */
+  /**
+   * Ground pass (before actors): debris shadows, crate debris, dust, blast fronts and the ring of fire
+   * all lie on the floor, so every character stays on top of them.
+   */
   drawGround(ctx: CanvasRenderingContext2D) {
     for (const p of this.particles) {
       if (p.delay > 0 || p.kind !== 'chunk') continue;
@@ -483,8 +547,16 @@ export class Effects {
       ctx.ellipse(p.x, p.y + 3, p.size * 0.5, p.size * 0.2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    this.drawPuffs(ctx, true);
+    for (const p of this.particles) {
+      if (p.delay > 0 || p.kind !== 'chunk' || !p.ground) continue;
+      const t = p.age / p.life;
+      ctx.globalAlpha = (t > 0.75 ? (1 - t) / 0.25 : 1) * this.edge(p.x, p.y, 4);
+      this.drawChunk(ctx, p);
+    }
+    ctx.globalAlpha = 1;
     for (const r of this.rings) {
-      if (r.additive || r.delay > 0) continue;
+      if (r.style !== 'ink' || r.delay > 0) continue;
       const t = r.age / r.life;
       ctx.beginPath();
       ctx.arc(r.x, r.y, Math.max(0.1, r.radius * (1 - (1 - t) ** 3)), 0, Math.PI * 2);
@@ -497,11 +569,41 @@ export class Effects {
       ctx.lineWidth = r.width * (1 - t * 0.6);
       ctx.stroke();
     }
+    // Blast fronts: a dark compression band trailing a crisp, near-white front.
+    for (const r of this.rings) {
+      if (r.style !== 'shock' || r.delay > 0) continue;
+      const t = r.age / r.life;
+      const radius = r.radius * (0.1 + 0.9 * (1 - (1 - t) ** 3));
+      const fade = (1 - t) ** 1.3;
+      const w = r.width * (1 - 0.5 * t);
+      ctx.globalAlpha = 0.34 * fade;
+      ctx.strokeStyle = '#140804';
+      ctx.lineWidth = w * 1.5;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, Math.max(0.1, radius - w * 1.05), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.95 * fade;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = Math.max(1.4, w * 0.55);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, Math.max(0.1, radius), 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const r of this.rings) {
-      if (!r.additive || r.delay > 0) continue;
+      if (r.style === 'ink' || r.delay > 0) continue;
       const t = r.age / r.life;
+      if (r.style === 'shock') {
+        const radius = r.radius * (0.1 + 0.9 * (1 - (1 - t) ** 3));
+        ctx.strokeStyle = '#ffa850';
+        ctx.globalAlpha = 0.32 * (1 - t) ** 1.5;
+        ctx.lineWidth = r.width * 2.6 * (1 - 0.4 * t);
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, Math.max(0.1, radius), 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
       const radius = Math.max(0.1, r.radius * (1 - (1 - t) ** 3));
       const fade = (1 - t) ** 2;
       ctx.strokeStyle = r.color;
@@ -517,9 +619,52 @@ export class Effects {
     ctx.restore();
     ctx.globalAlpha = 1;
     this.drawFire(ctx, true);
+    this.drawSparks(ctx, true);
+  }
+
+  /** 0 at the wall frame, 1 a little inside it: effects fade before the frame instead of being sliced. */
+  private edge(x: number, y: number, margin: number) {
+    const d = Math.min(x - FIELD.x0, FIELD.x1 - x, y - FIELD.y0, FIELD.y1 - y);
+    return Math.max(0, Math.min(1, (d + margin * 0.25) / Math.max(1, margin)));
+  }
+
+  private drawPuffs(ctx: CanvasRenderingContext2D, ground: boolean) {
+    for (const p of this.particles) {
+      if (p.delay > 0 || p.kind !== 'puff' || p.ground !== ground) continue;
+      const t = p.age / p.life;
+      const alpha = Math.min(1, p.age / 0.12) * (1 - t) * p.opacity * this.edge(p.x, p.y, p.size * 0.8);
+      if (alpha <= 0.01) continue;
+      ctx.globalAlpha = alpha;
+      const r = p.size;
+      ctx.drawImage(softSprite(p.color, false), p.x - r, p.y - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Additive light particles: streaking sparks and flickering embers. */
+  private drawSparks(ctx: CanvasRenderingContext2D, ground: boolean) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const p of this.particles) if (p.delay <= 0 && p.kind === 'fire' && p.ground) this.fireGlow(ctx, p, p.age / p.life);
+    ctx.lineCap = 'round';
+    for (const p of this.particles) {
+      if (p.delay > 0 || p.ground !== ground) continue;
+      const t = p.age / p.life;
+      if (p.kind === 'spark') {
+        const len = 0.028 + 0.02 * (1 - t);
+        ctx.globalAlpha = 1 - t * t;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size * (1 - t * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * len, p.y - p.vy * len);
+        ctx.stroke();
+      } else if (p.kind === 'ember') {
+        const fl = 0.65 + 0.35 * Math.sin(this.time * 30 + p.angle * 7);
+        ctx.globalAlpha = (1 - t) * fl;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
   }
@@ -604,6 +749,34 @@ export class Effects {
         ctx.fillStyle = '#ff5a6a'; ctx.beginPath(); ctx.arc(0, h * 0.12, 1.4, 0, Math.PI * 2); ctx.fill();
         break;
       }
+      case 'plank': {
+        // Broken board: grain line, a lighter sawn edge and a nail hole near one end.
+        const w = s, h = Math.max(3, s * p.aspect);
+        ctx.fillRect(-w / 2 - 1.1, -h / 2 - 1.1, w + 2.2, h + 2.2);
+        ctx.fillStyle = p.color; ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.fillStyle = 'rgba(255,236,200,0.45)'; ctx.fillRect(-w / 2, -h / 2, w, Math.max(0.8, h * 0.22));
+        ctx.fillStyle = 'rgba(60,30,14,0.45)'; ctx.fillRect(-w / 2 + 1.5, -h * 0.05, w - 3, Math.max(0.7, h * 0.14));
+        // Splintered end.
+        ctx.fillStyle = ink;
+        ctx.beginPath(); ctx.moveTo(w / 2 + 1, -h / 2 - 1); ctx.lineTo(w / 2 - 2.5, 0); ctx.lineTo(w / 2 + 1, h / 2 + 1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#2b1a10'; ctx.fillRect(-w / 2 + 2, -0.8, 1.6, 1.6);
+        break;
+      }
+      case 'splinter': {
+        const w = s, h = Math.max(1.6, s * 0.22);
+        ctx.beginPath(); ctx.moveTo(-w / 2 - 1, -h - 1); ctx.lineTo(w / 2 + 1.5, 0); ctx.lineTo(-w / 2 - 1, h + 1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.moveTo(-w / 2, -h); ctx.lineTo(w / 2, 0); ctx.lineTo(-w / 2, h); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'nail': {
+        const w = s;
+        ctx.fillRect(-w / 2 - 0.8, -1.5, w + 1.6, 3);
+        ctx.fillRect(-w / 2 - 1.2, -2.6, 2.8, 5.2);
+        ctx.fillStyle = p.color; ctx.fillRect(-w / 2, -0.7, w, 1.4);
+        ctx.fillStyle = '#e6eef0'; ctx.fillRect(-w / 2 - 0.4, -1.8, 1.4, 3.6);
+        break;
+      }
       default: {
         const w = s, h = Math.max(2.5, s * p.aspect);
         ctx.fillRect(-w / 2 - 1, -h / 2 - 1, w + 2, h + 2);
@@ -616,86 +789,55 @@ export class Effects {
 
   /** Air pass (after actors): debris in flight, smoke, fireballs, sparks and embers. */
   draw(ctx: CanvasRenderingContext2D) {
+    this.drawPuffs(ctx, false);
     for (const p of this.particles) {
-      if (p.delay > 0) continue;
-      const t = p.age / p.life;
-      if (p.kind === 'puff') {
-        const alpha = Math.min(1, p.age / 0.12) * (1 - t) * p.opacity;
-        if (alpha <= 0.01) continue;
-        ctx.globalAlpha = alpha;
-        const r = p.size;
-        ctx.drawImage(softSprite(p.color, false), p.x - r, p.y - r, r * 2, r * 2);
-      } else if (p.kind === 'dot') {
-        ctx.globalAlpha = 1 - t;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-      }
+      if (p.delay > 0 || p.kind !== 'dot' || p.ground) continue;
+      ctx.globalAlpha = 1 - p.age / p.life;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     }
+    ctx.globalAlpha = 1;
     this.drawFire(ctx, false);
     // Debris flies in front of the fire, so parts read as dark-outlined silhouettes against it.
     for (const p of this.particles) {
-      if (p.delay > 0 || p.kind !== 'chunk') continue;
+      if (p.delay > 0 || p.kind !== 'chunk' || p.ground) continue;
       const t = p.age / p.life;
       ctx.globalAlpha = t > 0.75 ? (1 - t) / 0.25 : 1;
       this.drawChunk(ctx, p);
     }
-    // Light: sparks, embers, fireball glow.
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    for (const p of this.particles) {
-      if (p.delay > 0) continue;
-      const t = p.age / p.life;
-      if (p.kind === 'spark') {
-        const len = 0.028 + 0.02 * (1 - t);
-        ctx.globalAlpha = 1 - t * t;
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = p.size * (1 - t * 0.5);
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - p.vx * len, p.y - p.vy * len);
-        ctx.stroke();
-      } else if (p.kind === 'ember') {
-        const fl = 0.65 + 0.35 * Math.sin(this.time * 30 + p.angle * 7);
-        ctx.globalAlpha = (1 - t) * fl;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-      } else if (p.kind === 'fire' && !p.ground) {
-        this.fireGlow(ctx, p, t);
-      }
-    }
-    ctx.restore();
     ctx.globalAlpha = 1;
-  }
-
-  private fireGlow(ctx: CanvasRenderingContext2D, p: Particle, t: number) {
-    if (t > 0.6) return;
-    const r = p.size * 1.5;
-    ctx.globalAlpha = (1 - t / 0.6) * 0.2;
-    ctx.drawImage(softSprite('#ff9a40', true), p.x - r, p.y - r, r * 2, r * 2);
+    this.drawSparks(ctx, false);
   }
 
   /**
-   * Fireball billows: hard-edged and cooling from white-hot to soot, drawn in passes (rim, body,
-   * core) so overlapping puffs merge into one outlined cloud. `ground` selects the behind-actors set.
+   * Fireballs as light: each is an additive glow puff (white-hot core -> orange -> transparent) that
+   * cools to orange-red and swells into dark smoke as it fades. `ground` selects the behind-actors set.
    */
   private drawFire(ctx: CanvasRenderingContext2D, ground: boolean) {
-    for (let pass = 0; pass < 3; pass++) {
-      for (const p of this.particles) {
-        if (p.delay > 0 || p.kind !== 'fire' || p.ground !== ground) continue;
-        const t = p.age / p.life;
-        const i = Math.min(FIRE_RAMP.length - 3, Math.floor(t * (FIRE_RAMP.length - 2)));
-        // Billows shrink as they cool so the last of the fire breaks up instead of lingering as discs.
-        const cool = t > 0.5 ? 1 - 0.65 * ((t - 0.5) / 0.5) : 1;
-        const scale = (pass === 0 ? 1.08 : pass === 1 ? 0.86 : 0.5) * cool;
-        if (pass === 2 && t > 0.55) continue;
-        ctx.globalAlpha = t > 0.75 ? (1 - t) / 0.25 : 1;
-        ctx.fillStyle = FIRE_RAMP[i + 2 - pass];
-        ctx.beginPath();
-        ctx.arc(p.x - (pass ? p.size * 0.08 * pass : 0), p.y - p.size * 0.12 * pass, p.size * scale, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    const soot = softSprite('#2a1f1c', false);
+    for (const p of this.particles) {
+      if (p.delay > 0 || p.kind !== 'fire' || p.ground !== ground) continue;
+      const t = p.age / p.life;
+      const k = smoothstep(0.2, 0.6, t) * (1 - smoothstep(0.82, 1, t));
+      if (k <= 0.02) continue;
+      const r = p.size * (1.0 + 0.7 * t);
+      ctx.globalAlpha = k * 0.75 * this.edge(p.x, p.y, r * 0.8);
+      ctx.drawImage(soot, p.x - r, p.y - r - t * 10, r * 2, r * 2);
     }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const hotS = fireSprite('hot'), coolS = fireSprite('cool');
+    for (const p of this.particles) {
+      if (p.delay > 0 || p.kind !== 'fire' || p.ground !== ground) continue;
+      const t = p.age / p.life;
+      const a = (1 - smoothstep(0.25, 0.85, t)) * this.edge(p.x, p.y, p.size);
+      if (a <= 0.01) continue;
+      const hot = 1 - smoothstep(0.05, 0.55, t);
+      const r = p.size * (1.5 - 0.3 * t);
+      if (hot > 0.02) { ctx.globalAlpha = a * hot; ctx.drawImage(hotS, p.x - r, p.y - r, r * 2, r * 2); }
+      if (hot < 0.98) { ctx.globalAlpha = a * (1 - hot) * 0.9; ctx.drawImage(coolS, p.x - r * 1.1, p.y - r * 1.1, r * 2.2, r * 2.2); }
+    }
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
