@@ -99,10 +99,10 @@ canvas {
 
 /*
  * Side cabinets (wide screens only): two full-height machine cabinets plumbed into the copper feed
- * pipes. Left is the Stoker's run (route, lives, clock, loadout); right is the boiler's side (pressure
- * gauge, the opposition with health, the goal). hud.ts writes the live values as data attributes on
- * <body> and on [data-bind] elements only when they change; everything here is static per state
- * (motion is off in QA captures).
+ * pipes. Left is the Stoker's run (route, lives, clock, loadout) ending in the pickup legend; right is
+ * the boiler's side (pressure gauge, the opposition's health and moves) ending in the threat key.
+ * hud.ts writes the live values as data attributes on <body> and on [data-bind] elements only when
+ * they change; everything here is static per state (motion is off in QA captures).
  *
  * One unit, --u, scales the whole cabinet: 1px on a 1280x800 window, smaller when the gutter is
  * narrow, larger on tall screens.
@@ -110,7 +110,6 @@ canvas {
 body {
   /* 0..1, written by hud.ts: builds as the floor is cleared, climbs with the King's phase. */
   --pressure: 0.08;
-  --goal: 0;
   --boss-hp: 12;
   --gauge-read: 'STEADY';
   --gauge-ink: 95, 212, 200;
@@ -142,9 +141,9 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
   --t11: max(11px, calc(11 * var(--u)));
   --t12: max(11px, calc(12 * var(--u)));
   --t13: max(11px, calc(13 * var(--u)));
-  --ink-muted: #93abb0;
-  --ink-dim: #5d7378;
-  --ink-bright: #e3eeea;
+  --ink-muted: #b3c7cb;
+  --ink-soft: #9fb5ba;
+  --ink-bright: #eef6f3;
   position: fixed;
   top: 0;
   bottom: 0;
@@ -153,7 +152,6 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
   width: var(--gw);
   align-items: center;
   justify-content: center;
-  container-type: inline-size;
   pointer-events: none;
   user-select: none;
   font: 800 var(--t12) / 1.15 ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
@@ -164,19 +162,18 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
 /* Each cabinet hangs beside its feed pipe; wider walls show more bare plate on the outer side. */
 .gutter-left { left: 0; justify-content: flex-end; padding-right: min(11px, calc((var(--gw) - 160 * var(--uw)) / 2)); }
 .gutter-right { right: 0; justify-content: flex-start; padding-left: min(11px, calc((var(--gw) - 160 * var(--uw)) / 2)); }
-@media (min-aspect-ratio: 3/2) and (min-height: 560px) {
-  .gutter { display: flex; }
-}
-/* Too narrow for a readable cabinet: leave the wall bare. */
-@container (max-width: 170px) {
-  .cab { display: none !important; }
-}
+/*
+ * hud.ts decides from the window size whether the cabinets fit (a 3:2 window at least 560px tall
+ * whose wall beside the screen is wider than 170px) and writes body[data-cabinets]. The canvas HUD
+ * reads the same decision: with cabinets up, lives, clock and loadout live only in the left cabinet.
+ */
+body[data-cabinets="1"] .gutter { display: flex; }
 
 .cab {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: calc(16 * var(--u));
+  gap: calc(12 * var(--u));
   width: calc(160 * var(--uw));
   height: calc(776 * var(--u));
   padding: calc(16 * var(--u)) calc(11 * var(--u)) calc(11 * var(--u));
@@ -225,11 +222,11 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
   flex-direction: column;
   align-items: center;
   gap: calc(5 * var(--u));
-  padding: calc(4 * var(--u)) 0 calc(12 * var(--u));
+  padding: calc(4 * var(--u)) 0 calc(10 * var(--u));
   border-bottom: 2px solid transparent;
   border-image: linear-gradient(90deg, transparent, rgba(var(--glow), 0.75), transparent) 1;
 }
-.kicker { font-size: var(--t11); letter-spacing: 0.2em; color: #6d8489; text-align: center; }
+.kicker { font-size: var(--t11); letter-spacing: 0.2em; color: #a3b8bc; text-align: center; }
 .title {
   font-size: max(18px, calc(28 * var(--u)));
   line-height: 1.02;
@@ -287,7 +284,7 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: calc(15 * var(--u));
+  gap: calc(11 * var(--u));
   margin: 0;
   padding: calc(3 * var(--u)) 0 0 calc(2 * var(--u));
   list-style: none;
@@ -296,8 +293,8 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
   content: '';
   position: absolute;
   left: calc(2 * var(--u) + 7 * var(--u) - 1px);
-  top: calc(16 * var(--u));
-  bottom: calc(16 * var(--u));
+  top: calc(15 * var(--u));
+  bottom: calc(13 * var(--u));
   width: 2px;
   background: #22323a;
 }
@@ -308,7 +305,7 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
   column-gap: calc(9 * var(--u));
   row-gap: calc(2 * var(--u));
   align-items: center;
-  color: #4f6469;
+  color: #93a8ad;
 }
 .stop .lamp {
   grid-row: span 2;
@@ -333,7 +330,7 @@ body[data-stage="2"] .stop[data-stop="2"] .lamp {
 }
 /* Cleared stages keep a dim lamp with a check mark. */
 body[data-stage="2"] .stop[data-stop="1"],
-body[data-pressure="cooled"] .stop[data-stop="2"] { color: #7a9196; }
+body[data-pressure="cooled"] .stop[data-stop="2"] { color: #a9bec2; }
 body[data-stage="2"] .stop[data-stop="1"] .lamp {
   background: #12262a;
   box-shadow: inset 0 0 0 2px #2f6f6a, 0 0 0 2px #04070a;
@@ -362,11 +359,11 @@ body[data-pressure="cooled"] .stop[data-stop="2"] .stop-no { color: #ffd27d; }
   display: flex;
   justify-content: center;
   gap: calc(8 * var(--u));
-  padding: calc(8 * var(--u)) 0 calc(6 * var(--u));
+  padding: calc(6 * var(--u)) 0 calc(5 * var(--u));
 }
 .life {
-  width: calc(38 * var(--u));
-  height: calc(45 * var(--u));
+  width: calc(36 * var(--u));
+  height: calc(42 * var(--u));
   filter: drop-shadow(0 0 5px rgba(47, 216, 245, 0.28));
 }
 body[data-lives="2"] .life[data-life="3"],
@@ -376,12 +373,12 @@ body[data-lives="0"] .life {
   opacity: 0.7;
 }
 
-/* Run clock and best time. */
+/* Run clock with the best time underneath, in one well. */
 .readout {
   display: grid;
   grid-template-columns: 1fr;
   row-gap: calc(3 * var(--u));
-  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(9 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(7 * var(--u));
 }
 .rd-label { font-size: var(--t11); letter-spacing: 0.16em; color: var(--ink-muted); }
 .rd-value {
@@ -392,19 +389,32 @@ body[data-lives="0"] .life {
   color: #f2f7f4;
   text-shadow: 0 0 10px rgba(var(--glow), 0.22);
 }
-.readout.best .rd-label { color: #c9ad76; }
-.readout.best .rd-value { color: #ffd27d; text-shadow: 0 0 10px rgba(255, 210, 125, 0.25); }
-.readout.best .rd-value[data-v="-:--.-"] { color: #4f6168; text-shadow: none; }
-/* A fresh record: gold rim and a NEW tag beside the caption. */
-body[data-newbest="1"] .readout.best { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #ffd27d, 0 0 12px rgba(255, 210, 125, 0.25); }
-body[data-newbest="1"] .readout.best .rd-label::after {
-  content: 'NEW';
-  margin-left: 0.6em;
+.rd-best {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: calc(4 * var(--u));
+  padding-top: calc(6 * var(--u));
+  border-top: 1px solid #1d2c35;
+}
+.rd-best .rd-label { color: #d9bd84; }
+.rd-best b { font-size: max(12px, calc(15 * var(--u))); letter-spacing: 0.04em; color: #ffd27d; text-shadow: 0 0 8px rgba(255, 210, 125, 0.25); }
+.rd-best b[data-v="-:--.-"] { color: #93a5aa; text-shadow: none; }
+/* A fresh record: gold rim and a NEW BEST tag in the well's top corner. */
+.readout { position: relative; }
+body[data-newbest="1"] .readout { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #ffd27d, 0 0 12px rgba(255, 210, 125, 0.25); }
+body[data-newbest="1"] .readout::after {
+  content: 'NEW BEST';
+  position: absolute;
+  top: calc(7 * var(--u));
+  right: calc(8 * var(--u));
   padding: 0.1em 0.35em;
   border-radius: 3px;
+  font-size: var(--t11);
+  letter-spacing: 0.08em;
   color: #3a2306;
   background: #ffd27d;
-  letter-spacing: 0.08em;
+  box-shadow: 0 0 8px rgba(255, 210, 125, 0.35);
 }
 
 /* Loadout rows: icon, name, value. */
@@ -421,15 +431,20 @@ body[data-newbest="1"] .readout.best .rd-label::after {
   grid-template-columns: calc(22 * var(--u)) 1fr auto;
   align-items: center;
   column-gap: calc(7 * var(--u));
-  height: calc(36 * var(--u));
+  height: calc(29 * var(--u));
   padding: 0 calc(9 * var(--u)) 0 calc(7 * var(--u));
   border-radius: calc(5 * var(--u));
   background: #050a0e;
   box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35;
-  color: #a7bcc0;
+  color: #c3d3d6;
   font-size: var(--t11);
   letter-spacing: 0.12em;
 }
+.kit-row[data-flare] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1.5px var(--flare), 0 0 12px color-mix(in srgb, var(--flare) 40%, transparent); background: color-mix(in srgb, var(--flare) 14%, #050a0e); }
+.kit-row[data-kit="bomb"] { --flare: #91d6ff; }
+.kit-row[data-kit="fire"] { --flare: #ffab69; }
+.kit-row[data-kit="speed"] { --flare: #e7e684; }
+.kit-row[data-kit="remote"] { --flare: #9ef0c4; }
 .kit-row svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); overflow: visible; }
 .kit-row b { font-size: max(12px, calc(15 * var(--u))); letter-spacing: 0.04em; color: #eef6f2; }
 .kit-row b[data-alert] { color: #ffb347; }
@@ -445,24 +460,141 @@ body:is([data-speed="3"], [data-speed="4"]) .bars i:nth-child(3),
 body[data-speed="4"] .bars i:nth-child(4) { background: #f2ef7a; box-shadow: 0 0 5px rgba(242, 239, 122, 0.45); }
 .remote-state { white-space: nowrap; }
 .remote-state::after { content: 'LOCKED'; }
-.kit-row[data-kit="remote"] .remote-state { font-size: var(--t11); color: #4f6168; letter-spacing: 0.02em; }
-body:not([data-remote="1"]) .kit-row[data-kit="remote"] { color: #56696e; }
-body:not([data-remote="1"]) .kit-row[data-kit="remote"] svg { filter: grayscale(1) brightness(0.45); }
+.kit-row[data-kit="remote"] .remote-state { font-size: var(--t11); color: #a3b3b8; letter-spacing: 0.02em; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] { color: #a3b3b8; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] svg { filter: grayscale(1) brightness(0.8); }
 body[data-remote="1"] .kit-row[data-kit="remote"] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #2b6a55; }
 body[data-remote="1"] .remote-state::after { content: 'READY'; }
 body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4; }
 
-/* Bottom grille: louvered vent with the room's light behind it. */
-.vent {
-  flex: 1 1 0;
-  min-height: 0;
-  margin-top: calc(2 * var(--u));
-  border-radius: calc(6 * var(--u));
-  background:
-    repeating-linear-gradient(180deg, transparent 0 calc(5 * var(--u)), #020405 calc(5 * var(--u)) calc(8 * var(--u)), rgba(255, 255, 255, 0.06) calc(8 * var(--u)) calc(9 * var(--u)), transparent calc(9 * var(--u)) calc(11 * var(--u))) calc(10 * var(--u)) calc(9 * var(--u)) / calc(100% - 20 * var(--u)) calc(100% - 18 * var(--u)) no-repeat,
-    radial-gradient(ellipse at 50% 100%, rgba(var(--glow), 0.16), transparent 70%),
-    #070d11;
-  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, inset 0 0 18px rgba(0, 0, 0, 0.6);
+/* Pickup legend (left cabinet's foot): the arena's badges with their names. */
+.legend { margin-top: auto; }
+/* The right cabinet has room to spare: spread its sections evenly down the plate. */
+.gutter-right .cab { justify-content: space-between; }
+.pk-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--u));
+  margin: 0;
+  padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u));
+  list-style: none;
+}
+.pk {
+  display: grid;
+  grid-template-columns: calc(21 * var(--u)) 1fr auto;
+  align-items: center;
+  column-gap: calc(7 * var(--u));
+  height: calc(20 * var(--u));
+  font-size: var(--t11);
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  color: var(--pk);
+}
+.pk svg { width: calc(21 * var(--u)); height: calc(21 * var(--u)); overflow: visible; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pk) 35%, transparent)); }
+.pk em { font-style: normal; letter-spacing: 0.04em; color: var(--ink-muted); }
+.pk kbd {
+  display: grid;
+  place-items: center;
+  min-width: calc(17 * var(--u));
+  height: calc(16 * var(--u));
+  padding: 0 calc(3 * var(--u));
+  border-radius: 3px;
+  font: inherit;
+  letter-spacing: 0;
+  color: #e6f1f4;
+  background: linear-gradient(180deg, #3c5560, #30454f 60%, #22343d);
+  box-shadow: 0 2px 0 #020507, inset 0 1px 0 #5b7680;
+}
+.pk[data-pk="bomb"] { --pk: #91d6ff; }
+.pk[data-pk="fire"] { --pk: #ffab69; }
+.pk[data-pk="speed"] { --pk: #e7e684; }
+.pk[data-pk="heart"] { --pk: #ff8b9d; }
+.pk[data-pk="remote"] { --pk: #9ef0c4; }
+
+/*
+ * Threat key (right cabinet's foot): the arena's danger language. Blast zones ramp from a thin
+ * dotted outline to a marching hatch to a solid hot fill as the fuse runs down; the King's lanes are
+ * hazard-yellow stripes; the player stands on a cyan ring. Stage 1 swaps the boss path for the fuse
+ * ring's owner colors.
+ */
+.key {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  margin: 0;
+  padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) calc(7 * var(--u));
+  list-style: none;
+}
+.key-row {
+  display: grid;
+  grid-template-columns: calc(32 * var(--u)) 1fr;
+  column-gap: calc(8 * var(--u));
+  row-gap: calc(3 * var(--u));
+  align-items: center;
+  white-space: nowrap;
+}
+.key-name { font-size: var(--t11); letter-spacing: 0.1em; color: var(--ink-bright); }
+.key-note { grid-column: 1 / -1; font-size: var(--t11); letter-spacing: 0.04em; color: var(--ink-soft); }
+.sw {
+  position: relative;
+  display: flex;
+  gap: calc(2 * var(--u));
+  width: calc(32 * var(--u));
+  height: calc(18 * var(--u));
+}
+/* Blast zone: calm (dots + thin rim), armed (hatch), imminent (solid hot fill, white rim). */
+.sw-blast i {
+  flex: 1;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #ff6683;
+  background: radial-gradient(circle, #ff6683 0 1px, transparent 1.4px) 0 0 / 5px 5px, #1a080d;
+}
+.sw-blast i:nth-child(2) {
+  box-shadow: inset 0 0 0 1.5px #ff8fa3;
+  background: repeating-linear-gradient(-45deg, #ff3a5c 0 2px, transparent 2px 4.5px), rgba(255, 58, 92, 0.22);
+}
+.sw-blast i:nth-child(3) {
+  box-shadow: inset 0 0 0 1.5px #ffffff, 0 0 7px rgba(255, 90, 110, 0.8);
+  background: linear-gradient(180deg, #ff8fa3, #ff3a5c);
+}
+/* Fuse ring: the bomb's own ring in its owner's color (you, Rival A, Rival B). */
+.sw-owner { align-items: center; justify-content: space-between; padding: 0 1px; }
+.sw-owner i {
+  width: calc(9 * var(--u));
+  height: calc(9 * var(--u));
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #04080b, inset 0 0 0 2.4px var(--own), inset 0 0 0 3.2px #04080b;
+  background: #24394a;
+}
+.sw-owner i:nth-child(1) { --own: #27b8b8; }
+.sw-owner i:nth-child(2) { --own: #ffc16f; }
+.sw-owner i:nth-child(3) { --own: #c39bff; }
+/* Boss path: hazard-yellow lane with black stripes and a white rim. */
+.sw-path {
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg, #ffd23a 0 4px, #14100a 4px 7px);
+  box-shadow: inset 0 0 0 1.5px #ffffff, 0 0 8px rgba(255, 210, 58, 0.45);
+}
+/* You: the cyan ground ring under the Stoker's feet. */
+.sw-you::before {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 30%;
+  bottom: 22%;
+  border-radius: 50%;
+  border: 2.5px solid #2ff0ff;
+  box-shadow: 0 0 0 1.5px #04080b, inset 0 0 0 1px #04080b, 0 0 10px rgba(47, 240, 255, 0.6);
+  background: radial-gradient(ellipse, rgba(47, 230, 255, 0.35), transparent 70%);
+}
+body[data-stage="2"] .key-floor,
+body:not([data-stage="2"]) .key-boss { display: none; }
+/* Short windows: 11px type cannot shrink with the cabinet, so the legend and the key bow out. */
+@media (max-height: 709px) {
+  .legend, .threats { display: none; }
+  .gutter-right .cab { justify-content: flex-start; }
 }
 
 /* Pressure gauge: bezel, face, zone arc, ticks and a needle set by the King's phase. */
@@ -582,7 +714,7 @@ body:not([data-stage="2"]) .foes-boss { display: none; }
 .foe-state { font-size: var(--t11); letter-spacing: 0.1em; color: var(--ink-muted); white-space: nowrap; }
 .foe-state::after { content: 'WAITING'; }
 .foe[data-state="hunt"] .foe-state::after { content: 'HUNTING'; }
-.foe[data-state="hunt"] .foe-state { color: #c6d6d8; }
+.foe[data-state="hunt"] .foe-state { color: #e3eeea; }
 .foe[data-state="hit"] .foe-state::after { content: 'HIT!'; }
 .foe[data-state="hit"] .foe-state { color: #ffffff; }
 .foe[data-state="down"] .foe-state::after { content: 'DOWN'; }
@@ -614,7 +746,7 @@ body:not([data-stage="2"]) .foes-boss { display: none; }
     linear-gradient(-45deg, transparent calc(50% - 2px), #ff5a4a calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px));
   filter: drop-shadow(0 0 1px #04080b) drop-shadow(0 0 1px #04080b);
 }
-.foe[data-state="down"] .foe-name { color: #6f8288; }
+.foe[data-state="down"] .foe-name { color: #9aacb1; }
 .foe[data-state="down"] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, inset 3px 0 0 #3a4a53; }
 
 .imps { display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)); }
@@ -622,7 +754,7 @@ body:not([data-stage="2"]) .foes-boss { display: none; }
 .imps-head b { color: var(--ink-bright); letter-spacing: 0.06em; }
 .imp-row { display: flex; justify-content: center; gap: calc(12 * var(--u)); }
 .imp-kind { margin-top: calc(3 * var(--u)); font-size: var(--t11); letter-spacing: 0.08em; text-align: center; }
-.imp-kind.valve { color: #ff7a8e; }
+.imp-kind.valve { color: #ff7ad9; }
 .imp-kind.piston { color: #9be34a; }
 .imp { position: relative; display: block; width: calc(30 * var(--u)); height: calc(37 * var(--u)); }
 .imp svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
@@ -672,7 +804,7 @@ body[data-pressure="rising"] .king-portrait svg { filter: brightness(0.78); }
     repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 2px), #050a0e calc(100% / 12 - 2px) calc(100% / 12));
   background-size: 100% 100%, calc(100% + 2px) 100%;
 }
-.king-hp { display: flex; justify-content: space-between; align-self: stretch; font-size: var(--t11); letter-spacing: 0.14em; color: var(--ink-muted); }
+.king-hp { display: flex; justify-content: space-between; align-self: stretch; font-size: var(--t11); letter-spacing: 0.14em; color: #e0cdb4; }
 .king-hp b { color: #ffe2b0; letter-spacing: 0.06em; }
 
 /* The King's move list: the move he is winding up lights in the arena's hazard yellow; moves he
@@ -694,13 +826,14 @@ body[data-pressure="rising"] .king-portrait svg { filter: brightness(0.78); }
   font-size: var(--t11);
   letter-spacing: 0.03em;
   white-space: nowrap;
-  color: #c9b49a;
-  background: #140e0d;
-  box-shadow: inset 0 0 0 1px #34261f;
+  color: #f0dfc6;
+  background: #1a1210;
+  box-shadow: inset 0 0 0 1px #4a362b;
 }
+/* Not unlocked yet (or the King is down): still readable, set back on a darker plate. */
 body[data-pressure="p1"] .move[data-move="charge"],
 body[data-pressure="rising"] .move,
-body[data-pressure="cooled"] .move { color: #5a4b42; background: #0d0a09; box-shadow: inset 0 0 0 1px #221a16; }
+body[data-pressure="cooled"] .move { color: #ad998a; background: #0d0a09; box-shadow: inset 0 0 0 1px #2e231d; }
 body[data-move="forge"] .move[data-move="forge"],
 body[data-move="kick"] .move[data-move="kick"],
 body[data-move="charge"] .move[data-move="charge"] {
@@ -710,14 +843,6 @@ body[data-move="charge"] .move[data-move="charge"] {
     #ffd23f;
   box-shadow: inset 0 0 0 1px #04080b, 0 0 0 1px #ffd23f, 0 0 12px rgba(255, 210, 63, 0.45);
 }
-
-/* Goal: the stage objective with its progress. */
-.goal-card { display: flex; flex-direction: column; gap: calc(7 * var(--u)); padding: calc(9 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)); }
-.goal-text { font-size: var(--t12); letter-spacing: 0.03em; color: rgb(var(--glow)); text-shadow: 0 0 8px rgba(var(--glow), 0.35); white-space: nowrap; }
-.goal-bar { position: relative; height: calc(5 * var(--u)); border-radius: 3px; background: #1b2830; overflow: hidden; }
-.goal-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--goal) * 100%); background: rgb(var(--glow)); box-shadow: 0 0 8px rgba(var(--glow), 0.6); }
-body[data-pressure="cooled"] .goal-text { color: #ffd27d; }
-body[data-pressure="cooled"] .goal-bar i { background: #ffd27d; }
 
 /* QA captures are deterministic: no CSS motion. */
 html[data-qa] *,

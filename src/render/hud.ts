@@ -33,12 +33,15 @@ const PHASE_COLORS = {
 /** Character colors shared with the in-arena designs (Stoker, valve-imp minions, rivals). */
 const COPPER = '#c9773a', COPPER_DARK = '#8e4a24', COPPER_LIGHT = '#f4bf86', LENS = '#2fd8f5', LENS_RIM = '#0a5a73';
 const BRASS = '#ffcc66', AZURE = '#3d8cff';
-/** Minion colors by variant, exactly as the arena picks them (minion id % 2): 0 valve-imp, 1 piston-imp. */
-const MINION_ICON = ['#ff5470', '#9be34a'], MINION_ICON_DARK = ['#b02643', '#3f7a1c'];
+/** Minion colors by variant, exactly as the arena picks them (minion id % 2): 0 valve-imp (hot magenta), 1 piston-imp (lime). */
+const MINION_ICON = ['#ff4fd0', '#9be34a'], MINION_ICON_DARK = ['#8a1f6e', '#3f7a1c'];
+/** Rival A keeps an orange owner accent (HP pips, bomb band); its body is the steel welder. */
 const RIVAL_ICON = {
-  1: { accent: '#ffb547', dark: '#c46f22', light: '#ffd38a' },
+  1: { accent: '#ffb547', dark: '#4a5560', light: '#c9d3dc' },
   2: { accent: '#ad7bff', dark: '#6b45c8', light: '#d9c4ff' },
 } as const;
+/** Rival A, the Welder: steel-silver body, gunmetal shade, ember-orange visor and valve band. */
+const WELDER = { light: '#c9d3dc', mid: '#8e9aa6', dark: '#4a5560', shine: '#f4f8fb', ember: '#ff8a3d', emberHot: '#ffd2a6' } as const;
 const X_RED = '#ff5a4a';
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -265,7 +268,7 @@ function pistonIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number
   }
 }
 
-/** Valve-imp head: coral soot gremlin with a brass valve-wheel crest and one big eye. */
+/** Valve-imp head: hot-magenta soot gremlin with a brass valve-wheel crest and one big eye. */
 function valveIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
   const body = alive ? MINION_ICON[0] : '#3a4a53';
   const dark = alive ? MINION_ICON_DARK[0] : '#2a363d';
@@ -282,11 +285,17 @@ function valveIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number,
   ctx.moveTo(x + Math.cos(a) * 2.5, y - 10 + Math.sin(a) * 2.5);
   ctx.lineTo(x - Math.cos(a) * 2.5, y - 10 - Math.sin(a) * 2.5);
   ctx.stroke();
-  // Body.
+  // Body, with a thin white highlight edge along its crown.
   box(ctx, x - 8.5, y - 6.5, 17, 15, INK, [8, 8, 6, 6]);
   box(ctx, x - 7.2, y - 5.2, 14.4, 12.4, body, [7, 7, 5, 5]);
   box(ctx, x - 7.2, y + 3, 14.4, 4.2, dark, [0, 0, 5, 5]);
   if (alive) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(x, y + 1.6, 6.1, Math.PI * 1.06, Math.PI * 1.62);
+    ctx.stroke();
     disc(ctx, x, y - 0.5, 3.6, INK);
     disc(ctx, x, y - 0.5, 2.9, '#fff4cf');
     disc(ctx, x + 0.5, y - 0.2, 1.5, '#1a0a10');
@@ -298,21 +307,71 @@ function valveIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number,
   }
 }
 
-/** Rival heads: A is the amber welder (mask + glowing slit + swept fin), B the violet hood (horns, twin eyes). */
+const shapes = new Map<string, Path2D>();
+/** Fills an SVG path (the same data the cabinet's icon sheet uses) at (x, y). */
+function shape(ctx: Ctx, x: number, y: number, d: string, fill: string) {
+  let p = shapes.get(d);
+  if (!p) { p = new Path2D(d); shapes.set(d, p); }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = fill;
+  ctx.fill(p);
+  ctx.restore();
+}
+
+/**
+ * Rival A, the Welder: a rounded welding helmet sunk low between hunched steel shoulders, a glowing
+ * ember visor slit, a gas tank over the right shoulder and a gunmetal apron bib. Mirrors #i-rival-a.
+ */
+function welderIcon(ctx: Ctx, x: number, y: number, alive: boolean) {
+  const L = alive ? WELDER.light : '#4a5a63', M = alive ? WELDER.mid : '#3a4a53', D = alive ? WELDER.dark : '#2a363d';
+  const E = alive ? WELDER.ember : '#2a363d';
+  // Shoulder gas tank.
+  box(ctx, x + 5.2, y - 12.6, 7.6, 17, INK, 3.4);
+  box(ctx, x + 6.4, y - 11.4, 5.2, 14.6, D, 2.4);
+  box(ctx, x + 7.3, y - 10.4, 1.4, 12, M, 0.7);
+  box(ctx, x + 6.4, y - 8.4, 5.2, 1.8, E);
+  box(ctx, x + 7.6, y - 14.6, 2.8, 2.8, INK, 0.8);
+  box(ctx, x + 8.2, y - 14, 1.6, 1.8, L, 0.4);
+  // Hunched shoulders and apron bib.
+  shape(ctx, x, y, 'M-13 11-12.2 4.4Q-11 0.2-6.4-0.4H6.4Q11 0.2 12.2 4.4L13 11Z', INK);
+  shape(ctx, x, y, 'M-11.6 10.2-11 4.8Q-10 1.4-6.2 1H6.2Q10 1.4 11 4.8L11.6 10.2Z', L);
+  shape(ctx, x, y, 'M-11.6 10.2-11 4.8Q-10.4 3-8.6 2.2L-7.6 10.2Z M11.6 10.2 11 4.8Q10.4 3 8.6 2.2L7.6 10.2Z', M);
+  shape(ctx, x, y, 'M-5 10.4-5.6 3.2H5.6L5 10.4Z', INK);
+  shape(ctx, x, y, 'M-4 10.2-4.5 4.2H4.5L4 10.2Z', D);
+  // Rounded helmet.
+  shape(ctx, x, y, 'M-10.2 1.2Q-10.8-11.4 0-11.8 10.8-11.4 10.2 1.2Q9.6 5.6 0 5.8-9.6 5.6-10.2 1.2Z', INK);
+  shape(ctx, x, y, 'M-8.9 0.9Q-9.4-10.2 0-10.5 9.4-10.2 8.9 0.9Q8.3 4.4 0 4.5-8.3 4.4-8.9 0.9Z', L);
+  shape(ctx, x, y, 'M-8.9 0.9Q-8.3 4.4 0 4.5 8.3 4.4 8.9 0.9L8.7-1.4H-8.7Z', M);
+  if (alive) {
+    ctx.strokeStyle = WELDER.shine;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 6.8, y - 8.2);
+    ctx.quadraticCurveTo(x - 4.6, y - 9.8, x - 1.6, y - 9.9);
+    ctx.stroke();
+  }
+  disc(ctx, x - 7.4, y - 1.4, 0.9, D);
+  disc(ctx, x + 7.4, y - 1.4, 0.9, D);
+  // Ember visor.
+  box(ctx, x - 7.4, y - 6.2, 14.8, 5.4, INK, 2.4);
+  if (alive) {
+    box(ctx, x - 6.2, y - 5, 12.4, 3, WELDER.ember, 1.5);
+    box(ctx, x - 4.2, y - 4.2, 8.4, 1.3, WELDER.emberHot, 0.65);
+  } else {
+    box(ctx, x - 6.2, y - 5, 12.4, 3, '#141d22', 1.5);
+  }
+}
+
+/** Rival heads: A is the steel welder (rounded helmet, ember visor, shoulder tank), B the violet hood (horns, twin eyes). */
 function rivalIcon(ctx: Ctx, x: number, y: number, id: number, alive: boolean) {
   const look = RIVAL_ICON[id === 1 ? 1 : 2];
   const body = alive ? look.accent : '#3a4a53';
   const dark = alive ? look.dark : '#2a363d';
   const light = alive ? look.light : '#4a5a63';
   if (id === 1) {
-    poly(ctx, [x - 1, y - 7, x + 1, y - 14.5, x + 8, y - 12, x + 5.5, y - 7], INK);
-    poly(ctx, [x + 0.6, y - 8, x + 1.8, y - 12.6, x + 6.2, y - 11, x + 4.4, y - 8], light);
-    const mask = [x - 8, y - 8, x + 8, y - 8, x + 10, y, x + 6, y + 8, x - 6, y + 8, x - 10, y];
-    poly(ctx, mask.map((v, k) => (k % 2 ? y + (v - y) * 1.16 : x + (v - x) * 1.16)), INK);
-    poly(ctx, mask, body);
-    poly(ctx, [x - 9.4, y + 1.5, x + 9.4, y + 1.5, x + 6, y + 8, x - 6, y + 8], dark);
-    box(ctx, x - 7, y - 3.2, 14, 4.6, alive ? '#1a1006' : '#141d22', 1.5);
-    if (alive) box(ctx, x - 5.4, y - 1.8, 10.8, 1.8, '#fff2a6', 0.9);
+    welderIcon(ctx, x, y, alive);
   } else {
     ctx.lineJoin = 'round';
     for (const s of [-1, 1]) {
@@ -493,7 +552,29 @@ function pageVar(doc: Document, name: string, value: string) {
 const bind = (name: string) => `[data-bind="${name}"]`;
 
 /**
- * Lets the page frame (style.css, index.html) follow the run: the wall warms for the furnace stage,
+ * Whether the page frame shows its side cabinets: a 3:2 window at least 560 px tall whose wall beside
+ * the square screen (half the spare width, less the copper feed pipe) is wider than 170 px. hud.ts is
+ * the single source of this rule: it writes body[data-cabinets] for style.css and lays out the canvas
+ * HUD to match, so every stat has exactly one home on screen.
+ */
+function cabinetsFit(doc: Document) {
+  const win = doc.defaultView;
+  if (!win) return false;
+  const w = win.innerWidth, h = win.innerHeight;
+  const wall = w / 2 - Math.min(w, h) / 2 - 58;
+  return h >= 560 && w >= h * 1.5 && wall > 170;
+}
+
+/**
+ * HUD layout for this frame. With the cabinets up, the top band carries only the stage identity, the
+ * objective and the roster or boss bar; lives, run clock and loadout live in the left cabinet and the
+ * footer keeps to the controls. Without them (narrow windows) the canvas carries everything.
+ */
+let cabinets = false;
+
+/**
+ * Lets the page frame (style.css, index.html) follow the run: decides whether the side cabinets fit
+ * (body[data-cabinets], which also picks the canvas HUD layout), the wall warms for the furnace stage,
  * the left cabinet shows the route, lives, clock and loadout, the right cabinet's pressure gauge
  * builds as the floor is cleared and climbs with the King's phase, and the opposition cards carry
  * each enemy's health. Values go out as data attributes and custom properties, and the DOM is only
@@ -502,7 +583,9 @@ const bind = (name: string) => `[data-bind="${name}"]`;
 function syncPageFrame(ctx: Ctx, game: Game) {
   const canvas = ctx.canvas as HTMLCanvasElement;
   const doc = canvas && 'ownerDocument' in canvas ? canvas.ownerDocument : null;
-  if (!doc || !doc.body) return;
+  if (!doc || !doc.body) { cabinets = false; return; }
+  cabinets = cabinetsFit(doc);
+  pageData(doc, 'body', 'cabinets', cabinets ? '1' : '0');
   const stage = String(game.stage);
   pageData(doc, '#game', 'stage', stage);
   pageData(doc, 'body', 'stage', stage);
@@ -512,25 +595,19 @@ function syncPageFrame(ctx: Ctx, game: Game) {
   const intro = game.stage === 2 && !!b && game.clearAge < 0 && stageAge < STAGING.bossIntro;
   const foes = game.minions.length + game.rivals.length;
   const down = game.minions.filter(m => m.dead).length + game.rivals.filter(r => r.hp <= 0).length;
-  let pressure: string, level: number, goal: number, goalText: string;
+  let pressure: string, level: number;
   if (game.stage === 2 && b) {
     if (b.hp <= 0) { pressure = 'cooled'; level = 0; }
     else if (intro) { pressure = 'rising'; level = 0.45; }
     else { const phase = phaseOf(b.hp); pressure = `p${phase}`; level = [0.62, 0.8, 0.95][phase - 1]; }
-    goal = (BOSS.hp - Math.max(0, b.hp)) / BOSS.hp;
-    goalText = b.hp <= 0 ? 'FURNACE COOLED' : 'BOMB THE BOSS';
   } else {
     const k = foes ? down / foes : 0;
     pressure = k >= 0.5 ? 'building' : 'steady';
     level = 0.08 + 0.3 * k;
-    goal = k;
-    goalText = game.clearAge >= 0 ? 'FLOOR CLEARED' : 'CLEAR THE FLOOR';
   }
   pageData(doc, '#game', 'pressure', pressure);
   pageData(doc, 'body', 'pressure', pressure);
   pageVar(doc, '--pressure', level.toFixed(2));
-  pageVar(doc, '--goal', goal.toFixed(3));
-  pageData(doc, bind('goal'), 'v', goalText);
 
   // Left cabinet: lives, clock, best, loadout.
   pageData(doc, 'body', 'lives', String(Math.max(0, Math.min(3, game.lives))));
@@ -544,11 +621,11 @@ function syncPageFrame(ctx: Ctx, game: Game) {
   pageData(doc, bind('fire'), 'v', String(game.range));
   pageData(doc, 'body', 'speed', String(speedLevel(game)));
   pageData(doc, 'body', 'remote', game.remote ? '1' : '0');
+  // The loadout row a pickup just raised flares while its notice shows (the HUD's slots did this).
+  for (const kind of ['bomb', 'fire', 'speed', 'remote']) pageData(doc, `.kit-row[data-kit="${kind}"]`, 'flare', noticeFlare(game, kind) > 0 ? '1' : null);
 
   // Right cabinet: the opposition.
   if (game.stage === 1) {
-    const alive = foes - down;
-    pageData(doc, bind('left'), 'v', alive === 0 ? 'ALL DOWN' : `${alive} LEFT`);
     for (const r of game.rivals) {
       const node = bind(`rival${r.id}`);
       const state = r.hp <= 0 ? 'down' : r.invulnerability > 0 ? 'hit' : game.rivalPockets[r.id - 1]?.active ? 'hunt' : 'wait';
@@ -561,10 +638,11 @@ function syncPageFrame(ctx: Ctx, game: Game) {
     pageData(doc, bind('imps'), 'v', `${imps}/${game.minions.length}`);
     game.minions.forEach((m, i) => pageData(doc, `.imp[data-imp="${i}"]`, 'down', m.dead ? '1' : null));
   } else if (b) {
-    const fill = intro ? Math.floor(clamp01((stageAge - 0.15) / 0.8) * BOSS.hp) : Math.max(0, b.hp);
-    pageVar(doc, '--boss-hp', String(fill));
-    pageData(doc, bind('bosshp'), 'v', `${fill}/${BOSS.hp}`);
-    pageData(doc, bind('phase'), 'v', b.hp <= 0 ? 'DEFEATED' : intro ? 'WAKING' : `PHASE ${phaseOf(b.hp)}/3`);
+    // The cabinet states the King's true plating at all times (the HUD bar's power-up fill is staging).
+    const hp = Math.max(0, b.hp);
+    pageVar(doc, '--boss-hp', String(hp));
+    pageData(doc, bind('bosshp'), 'v', `${hp}/${BOSS.hp}`);
+    pageData(doc, bind('phase'), 'v', b.hp <= 0 ? 'DEFEATED' : intro ? 'POWERING UP' : `PHASE ${phaseOf(b.hp)}/3`);
     // The move he is winding up or carrying out lights in the cabinet's move list.
     const acting = b.hp > 0 && !intro && (b.state === 'telegraph' || b.state === 'flight' || b.state === 'rush');
     pageData(doc, 'body', 'move', acting ? b.attack : null);
@@ -634,7 +712,7 @@ const CAPTION_Y = 12;
 const WELL_Y = 16, WELL_H = 28, WELL_MID = WELL_Y + WELL_H / 2;
 
 function caption(ctx: Ctx, label: string, x: number) {
-  say(ctx, label, x + 1, CAPTION_Y, 11, '#93abb0', 'left', 800, 1.5);
+  say(ctx, label, x + 1, CAPTION_Y, 11, '#b3c7cb', 'left', 800, 1.5);
   return measure(ctx, label, 11, 800, 1.5);
 }
 
@@ -682,6 +760,58 @@ function enemiesGroup(ctx: Ctx, game: Game, x: number, w: number) {
   }
 }
 
+/**
+ * Wide roster (cabinets up, the band's whole right side): one slot per enemy, grouped by kind and
+ * tinted in the kind's color: valve-imps, piston-imps, then the two rivals in wider slots. A downed
+ * enemy's slot goes dark and is crossed out.
+ */
+function rosterSlots(ctx: Ctx, game: Game, x: number, w: number) {
+  const alive = game.minions.filter(m => !m.dead).length + game.rivals.filter(r => r.hp > 0).length;
+  const cw = caption(ctx, 'ENEMIES', x);
+  chip(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x + cw + 9, alive === 0 ? '#0c2a22' : '#f4faf7', alive === 0 ? P.notice : '#24414c');
+  type Slot = { group: number; weight: number; tint: string; up: boolean; hurt: boolean; draw: (cx: number, cy: number) => void };
+  const slots: Slot[] = [];
+  for (const m of [...game.minions].sort((a, b) => (a.id % 2) - (b.id % 2) || a.id - b.id)) {
+    const kind = m.id % 2;
+    slots.push({
+      group: kind, weight: 1, tint: MINION_ICON[kind], up: !m.dead, hurt: false,
+      draw: (cx, cy) => { ctx.save(); ctx.translate(cx, cy + 1); ctx.scale(1.16, 1.16); minionIcon(ctx, 0, 0, !m.dead, game.time, m.id); ctx.restore(); },
+    });
+  }
+  for (const r of game.rivals) {
+    const up = r.hp > 0;
+    slots.push({
+      group: 2, weight: 1.3, tint: RIVAL_ICON[r.id === 1 ? 1 : 2].accent, up,
+      hurt: up && r.invulnerability > 0 && Math.sin(game.time * 40) > 0,
+      draw: (cx, cy) => rivalIcon(ctx, cx, cy + (r.id === 1 ? 0.5 : 1.5), r.id, up),
+    });
+  }
+  if (slots.length === 0) return;
+  const gap = 4, groupGap = 14;
+  let gaps = 0, weights = 0;
+  slots.forEach((sl, i) => { weights += sl.weight; if (i) gaps += sl.group === slots[i - 1].group ? gap : groupGap; });
+  const unit = Math.min(60, (w - gaps) / weights);
+  const used = unit * weights + gaps;
+  let sx = x + (w - used) / 2;
+  const cy = WELL_MID + 1;
+  slots.forEach((sl, i) => {
+    if (i) sx += sl.group === slots[i - 1].group ? gap : groupGap;
+    const sw = unit * sl.weight;
+    well(ctx, sx, WELL_Y, sw, WELL_H, 5);
+    if (sl.up) {
+      box(ctx, sx + 1.5, WELL_Y + 1.5, sw - 3, WELL_H - 3, `${sl.tint}1a`, 4);
+      box(ctx, sx + 5, WELL_Y + WELL_H - 3.5, sw - 10, 2, `${sl.tint}cc`, 1);
+    }
+    sl.draw(sx + sw / 2, cy);
+    if (sl.hurt) strokeRound(ctx, sx + 0.75, WELL_Y + 0.75, sw - 1.5, WELL_H - 1.5, 5, sl.tint, 1.5);
+    if (!sl.up) crossOut(ctx, sx + sw / 2, cy - 1, sl.group === 2 ? 6.5 : 5.5);
+    sx += sw;
+  });
+}
+
+/** Boss-intro power-up of the HUD bar (stage age, seconds): full before the title card settles. */
+const BAR_FILL = [0.12, 0.6] as const;
+
 function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number) {
   const stageAge = game.time - game.stageStartedAt;
   const intro = game.clearAge < 0 && stageAge < STAGING.bossIntro;
@@ -705,7 +835,7 @@ function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number) {
     strokeRound(ctx, x - 4.5, WELL_Y - 0.5, w + 9, WELL_H + 1, 6.5, colors.mid, 1.5);
     ctx.globalAlpha = 1;
   }
-  const fill = intro ? clamp01((stageAge - 0.15) / 0.8) * n : b.hp;
+  const fill = intro ? clamp01((stageAge - BAR_FILL[0]) / (BAR_FILL[1] - BAR_FILL[0])) * n : b.hp;
   const face = cachedGradient(ctx, `boss${phase}`, () => vgrad(ctx, y, y + h, [[0, colors.top], [0.45, colors.mid], [1, colors.low]]));
   for (let i = 0; i < n; i++) {
     const sx = x + i * (cell + gap);
@@ -774,7 +904,7 @@ function loadoutSlot(ctx: Ctx, x: number, w: number, flare: number, accent: stri
 /** Everything the HUD band shows, so its layer repaints exactly when something visible changes. */
 function hudKey(game: Game) {
   const parts: (string | number | boolean)[] = [
-    game.stage, Math.floor(game.time * 30), game.lives, game.dead, game.capacity, game.range, game.speed, game.remote,
+    cabinets, game.stage, Math.floor(game.time * 30), game.lives, game.dead, game.capacity, game.range, game.speed, game.remote,
     game.bombs.filter(b => b.owner === 0).length, game.notice, game.time < game.noticeUntil, game.clearAge >= 0,
   ];
   for (const m of game.minions) parts.push(m.dead ? 0 : 1);
@@ -806,6 +936,14 @@ function paintHud(ctx: Ctx, game: Game, theme: Theme) {
     ? [[0, '#fff6ea'], [0.55, theme.title], [1, '#ffc79a']]
     : [[0, '#ffffff'], [0.55, theme.title], [1, '#a9d6d8']])), 'left', 800, 1.5);
   say(ctx, boss ? 'BOMB THE BOSS' : 'CLEAR THE FLOOR', 54, 38, 11, STAGE_ACCENT[game.stage], 'left', 700, 1.5);
+
+  // Cabinets up: the band keeps to the stage, the objective and the opposition.
+  if (cabinets) {
+    const groupX = 196, groupW = C.size - 12 - groupX;
+    if (game.boss) bossGroup(ctx, game, game.boss, groupX + 4, groupW - 8);
+    else rosterSlots(ctx, game, groupX, groupW);
+    return;
+  }
 
   // Right to left: loadout (the remote slot only once Remote is earned), lives, then the roster or
   // the boss bar takes the rest.
@@ -875,8 +1013,9 @@ export function drawFooter(ctx: Ctx, game: Game, input: Input, theme: Theme) {
   const keys = (['up', 'left', 'down', 'right', 'bomb', 'detonate'] as const).map(a => (input.down(a) ? 1 : 0)).join('');
   const teach = clamp01((game.moved && game.placed ? 5 : 10) - (game.time - game.hintStarted));
   const key = [
-    game.stage, keys, Math.round(teach * 30), game.remote, game.soundEnabled, formatTime(game.finalTime ?? game.time),
-    game.bestTime === null ? '-' : formatTime(game.bestTime), Math.round(furnaceHeat(game) * 30), resultPanelUp(game),
+    cabinets, game.stage, keys, Math.round(teach * 30), Math.round(calloutAlpha(game) * 30), game.remote, game.soundEnabled,
+    cabinets ? '' : formatTime(game.finalTime ?? game.time), cabinets || game.bestTime === null ? '-' : formatTime(game.bestTime),
+    Math.round(furnaceHeat(game) * 30), resultPanelUp(game),
   ].join('|');
   cachedLayer(ctx, 'footer', 0, y, C.size, C.hud, key, c => paintFooter(c, game, input));
   teachCallout(ctx, game, input);
@@ -888,6 +1027,15 @@ export function drawFooter(ctx: Ctx, game: Game, input: Input, theme: Theme) {
 const PLAYER_HEAD = 61;
 const CALLOUT_H = 30, CALLOUT_TAIL = 8;
 
+/** Opacity of the opening teach bubble (0 when it is not up); the footer steps back while it shows. */
+function calloutAlpha(game: Game) {
+  if (game.stage !== 1 || game.clearAge >= 0 || game.dead) return 0;
+  const age = game.time - game.hintStarted;
+  const teach = clamp01((game.moved && game.placed ? 5 : 10) - age);
+  const bombed = game.placed && game.placementAge < age;
+  return teach * span(age, 0.1, 0.4) * (bombed ? 1 - span(game.placementAge, 0.25, 0.55) : 1);
+}
+
 /**
  * Opening teach: a speech bubble with the controls' keycaps that points at the Stoker in stage 1
  * (no camera there, so arena coords + the HUD offset are screen coords). It shares the footer's teach
@@ -895,11 +1043,7 @@ const CALLOUT_H = 30, CALLOUT_TAIL = 8;
  * below near the top wall) and never covers it.
  */
 function teachCallout(ctx: Ctx, game: Game, input: Input) {
-  if (game.stage !== 1 || game.clearAge >= 0 || game.dead) return;
-  const age = game.time - game.hintStarted;
-  const teach = clamp01((game.moved && game.placed ? 5 : 10) - age);
-  const bombed = game.placed && game.placementAge < age;
-  const alpha = teach * span(age, 0.1, 0.4) * (bombed ? 1 - span(game.placementAge, 0.25, 0.55) : 1);
+  const alpha = calloutAlpha(game);
   if (alpha <= 0.01) return;
 
   // Content: ← ↑ ↓ → MOVE · X BOMB (· C DETONATE once Remote is earned).
@@ -978,16 +1122,17 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
   const y = FOOTER_Y;
   bandBackground(ctx, y, false, game.stage, furnaceHeat(game));
 
-  // Controls: full brightness while teaching, then a quiet legend (H brings it back up).
+  // Controls: a readable legend. In stage 1 the bubble over the Stoker is the one teacher, so the
+  // footer steps back while it shows; in the furnace (H brings the hint back) the footer teaches.
   const age = game.time - game.hintStarted;
   const teach = clamp01((game.moved && game.placed ? 5 : 10) - age);
-  ctx.globalAlpha = lerp(0.42, 1, teach);
+  ctx.globalAlpha = game.stage === 1 ? lerp(0.78, 0.38, calloutAlpha(game)) : lerp(0.78, 1, teach);
   const kx = 12, ky = y + 6;
   keycap(ctx, kx + 22, ky, 20, 17, input.down('up'), 'up');
   keycap(ctx, kx, ky + 19, 20, 17, input.down('left'), 'left');
   keycap(ctx, kx + 22, ky + 19, 20, 17, input.down('down'), 'down');
   keycap(ctx, kx + 44, ky + 19, 20, 17, input.down('right'), 'right');
-  const legend = teach > 0 ? '#d6e5e4' : '#9fb4b8';
+  const legend = '#d6e5e4';
   say(ctx, 'MOVE', kx + 72, y + 30, 12, legend, 'left', 800, 1);
   keycap(ctx, kx + 116, y + 10, 28, 26, input.down('bomb'), LABELS.bomb, 15);
   say(ctx, 'BOMB', kx + 150, y + 30, 12, legend, 'left', 800, 1);
@@ -1017,9 +1162,10 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
     ctx.moveTo(tx + 16.2, y + 25.2); ctx.lineTo(tx + 19.2, y + 28.2); ctx.lineTo(tx + 24.2, y + 21.8);
     ctx.stroke();
     say(ctx, label, tx + 107, y + 30, 14, accent, 'center', 800, 2);
-  } else {
+  } else if (!cabinets) {
+    // No cabinets on this window: the footer carries the run clock (and best).
     well(ctx, tx, y + 8, 92, 34, 5);
-    say(ctx, 'TIME', tx + 8, y + 21, 11, '#93abb0', 'left', 800, 1.5);
+    say(ctx, 'TIME', tx + 8, y + 21, 11, '#b3c7cb', 'left', 800, 1.5);
     say(ctx, formatTime(time), tx + 84, y + 38, 17, '#f2f7f4', 'right', 800, 0.5);
     if (game.bestTime !== null) {
       const bx = tx + 98;
@@ -1032,9 +1178,9 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
 
   // System keys, right-aligned.
   const sys: [string, string, string][] = [
-    [LABELS.hint, 'HELP', '#9fb4b8'],
-    [LABELS.mute, game.soundEnabled ? 'SOUND' : 'MUTED', game.soundEnabled ? '#9fb4b8' : P.alert],
-    [LABELS.restart, 'RESET', '#9fb4b8'],
+    [LABELS.hint, 'HELP', '#b3c7cb'],
+    [LABELS.mute, game.soundEnabled ? 'SOUND' : 'MUTED', game.soundEnabled ? '#b3c7cb' : P.alert],
+    [LABELS.restart, 'RESET', '#b3c7cb'],
   ];
   let sx = C.size - 10;
   for (let i = sys.length - 1; i >= 0; i--) {
@@ -1118,60 +1264,155 @@ function paintShutter(ctx: Ctx, y0: number, top: boolean, accent: string) {
   }
 }
 
+/** Intro title plate: a riveted furnace nameplate under a crown medallion, centered below the King. */
+const CARD_CY = 446, CARD_W = 508, CARD_H = 108, CARD_TOP = 106, CARD_BOTTOM = 86;
+
 function bossTitleCard(ctx: Ctx, game: Game, stageAge: number) {
-  const inT = span(stageAge, 0.08, 0.5);
+  const inT = span(stageAge, 0.08, 0.42);
   const outT = span(stageAge, 1.22, STAGING.bossIntro - 0.04);
   if (inT <= 0 || outT >= 1) return;
   const wipe = easeOut(inT);
   const fade = 1 - easeIn(outT);
-  const cy = 452;
-  const spacing = lerp(18, 4, easeOut(span(stageAge, 0.08, 0.62)));
+  const cy = CARD_CY;
+  const spacing = lerp(16, 3, easeOut(span(stageAge, 0.08, 0.55)));
   const shine = span(stageAge, 0.45, 1.05);
+  // The medallion lands with a small overshoot once the plate is open.
+  const pop = easeOutBack(span(stageAge, 0.22, 0.48));
   ctx.save();
   ctx.globalAlpha = fade;
   const half = ARENA_W / 2 * wipe;
   ctx.beginPath();
-  ctx.rect(MID - half, cy - 74, half * 2, 148);
+  ctx.rect(MID - half, cy - CARD_TOP, half * 2, CARD_TOP + CARD_BOTTOM);
   ctx.clip();
-  cachedLayer(ctx, 'titleCard', 0, cy - 74, ARENA_W, 148, `${Math.round(spacing * 8)}|${Math.round(shine * 45)}`,
-    c => paintTitleCard(c, cy, spacing, shine));
+  cachedLayer(ctx, 'titleCard', 0, cy - CARD_TOP, ARENA_W, CARD_TOP + CARD_BOTTOM,
+    `${Math.round(spacing * 8)}|${Math.round(shine * 45)}|${Math.round(pop * 30)}`,
+    c => paintTitleCard(c, cy, spacing, shine, pop));
   ctx.restore();
   void game;
 }
 
-function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number) {
-  ctx.fillStyle = cachedGradient(ctx, 'cardBand', () => vgrad(ctx, cy - 74, cy + 74, [
-    [0, 'rgba(4,7,10,0)'], [0.22, 'rgba(4,7,10,0.66)'], [0.5, 'rgba(6,9,12,0.8)'], [0.78, 'rgba(4,7,10,0.66)'], [1, 'rgba(4,7,10,0)'],
-  ]));
-  ctx.fillRect(0, cy - 74, ARENA_W, 148);
-  const hair = cachedGradient(ctx, 'cardHair', () => {
-    const g = ctx.createLinearGradient(0, 0, ARENA_W, 0);
-    g.addColorStop(0, 'rgba(255,138,60,0)'); g.addColorStop(0.5, 'rgba(255,138,60,0.9)'); g.addColorStop(1, 'rgba(255,138,60,0)');
-    return g;
-  });
-  ctx.fillStyle = hair;
-  ctx.fillRect(0, cy - 58, ARENA_W, 1.5);
-  ctx.fillRect(0, cy + 57, ARENA_W, 1.5);
+function chamfer(ctx: Ctx, x: number, y: number, w: number, h: number, k: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + k, y); ctx.lineTo(x + w - k, y); ctx.lineTo(x + w, y + k); ctx.lineTo(x + w, y + h - k);
+  ctx.lineTo(x + w - k, y + h); ctx.lineTo(x + k, y + h); ctx.lineTo(x, y + h - k); ctx.lineTo(x, y + k);
+  ctx.closePath();
+}
+
+function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number, pop: number) {
+  const w = CARD_W, h = CARD_H, x = MID - w / 2, y = cy - h / 2 + 8, k = 16;
+  // Furnace light pooled behind the plate (the room stays visible around it).
+  // An ellipse that fades out inside the layer, so no edge of it ever shows.
+  ctx.save();
+  ctx.translate(MID, cy);
+  ctx.scale(1, 0.27);
+  const halo = ctx.createRadialGradient(0, 0, 10, 0, 0, w * 0.62);
+  halo.addColorStop(0, 'rgba(255,120,40,0.36)'); halo.addColorStop(0.55, 'rgba(255,90,30,0.13)'); halo.addColorStop(1, 'rgba(255,90,30,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(-w * 0.62, -w * 0.62, w * 1.24, w * 1.24);
+  ctx.restore();
+  // Wings: short riveted fins on the plate's flanks, chevrons pointing in at the name.
+  for (const s of [-1, 1]) {
+    const root = s < 0 ? x : x + w, tip = root + s * 58;
+    const fin = [root, cy - 9, tip + s * -6, cy - 4, tip, cy + 4, tip + s * -6, cy + 12, root, cy + 17];
+    poly(ctx, fin.map((v, i) => (i % 2 ? v + 1.5 : v + s * 1.5)), '#05080a');
+    poly(ctx, fin, '#3a2620');
+    poly(ctx, [root, cy - 9, tip + s * -6, cy - 4, tip, cy + 4, root, cy + 4], '#5a3a2c');
+    for (let i = 0; i < 3; i++) {
+      const cx = root + s * (14 + i * 13);
+      poly(ctx, [cx + s * 4, cy - 1, cx - s * 2, cy + 4, cx + s * 4, cy + 9, cx + s * 1, cy + 4], `rgba(255,138,60,${0.95 - i * 0.25})`);
+    }
+  }
+  // Plate: drop shadow, hot glowing rim, dark furnace-steel face.
+  ctx.save();
+  chamfer(ctx, x, y + 6, w, h, k);
+  ctx.fillStyle = '#000000a0';
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,110,40,0.85)';
+  ctx.shadowBlur = 22;
+  chamfer(ctx, x - 3, y - 3, w + 6, h + 6, k + 1.5);
+  ctx.fillStyle = '#ff8a3c';
+  ctx.fill();
+  ctx.restore();
+  chamfer(ctx, x - 1.5, y - 1.5, w + 3, h + 3, k + 0.75);
+  ctx.fillStyle = vgrad(ctx, y, y + h, [[0, '#ffd2a6'], [0.35, '#ff8a3c'], [1, '#b8461c']]);
+  ctx.fill();
+  chamfer(ctx, x + 1.5, y + 1.5, w - 3, h - 3, k - 0.75);
+  ctx.fillStyle = vgrad(ctx, y, y + h, [[0, '#2c1914'], [0.45, '#1a0e0c'], [1, '#0d0706']]);
+  ctx.fill();
+  // Ember heat rising from the plate's lower edge, brushed grain, inner engraved line.
+  ctx.save();
+  chamfer(ctx, x + 1.5, y + 1.5, w - 3, h - 3, k - 0.75);
+  ctx.clip();
+  ctx.fillStyle = vgrad(ctx, y + h - 34, y + h, [[0, 'rgba(255,90,30,0)'], [1, 'rgba(255,90,30,0.28)']]);
+  ctx.fillRect(x, y + h - 34, w, 34);
+  ctx.fillStyle = '#ffffff07';
+  for (let gx = x + 4; gx < x + w; gx += 5) ctx.fillRect(gx, y + 4, 1, h - 8);
+  ctx.restore();
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = 'rgba(255,170,110,0.32)';
+  ctx.lineWidth = 1;
+  chamfer(ctx, x + 6.5, y + 6.5, w - 13, h - 13, k - 4);
+  ctx.stroke();
+  // Rivets at the chamfers.
+  for (const [rx, ry] of [[x + 14, y + 12], [x + w - 14, y + 12], [x + 14, y + h - 12], [x + w - 14, y + h - 12]]) {
+    disc(ctx, rx, ry, 3, '#05080a');
+    disc(ctx, rx - 0.4, ry - 0.4, 2, '#c2774a');
+    disc(ctx, rx - 0.9, ry - 0.9, 0.8, '#ffd9b8');
+  }
 
   // Kicker with flanking rules.
   const kicker = 'STAGE 02 · THE FURNACE';
+  const ky = y + 37;
   const kw = measure(ctx, kicker, 12, 800, 4);
-  say(ctx, kicker, MID, cy - 32, 12, '#ffb07a', 'center', 800, 4);
+  say(ctx, kicker, MID, ky, 12, '#ffc79a', 'center', 800, 4);
   for (const s of [-1, 1]) {
-    const x0 = MID + s * (kw / 2 + 14), x1 = MID + s * (kw / 2 + 96);
-    box(ctx, Math.min(x0, x1), cy - 37, Math.abs(x1 - x0), 1.5, '#ff8a3c99');
-    poly(ctx, [x0, cy - 40.5, x0 + s * 3.5, cy - 36.25, x0, cy - 32, x0 - s * 3.5, cy - 36.25], '#ff8a3c');
+    const x0 = MID + s * (kw / 2 + 12), x1 = MID + s * (w / 2 - 34);
+    box(ctx, Math.min(x0, x1), ky - 5, Math.abs(x1 - x0), 1.5, '#ff8a3c88');
+    poly(ctx, [x0, ky - 8.5, x0 + s * 3.5, ky - 4.25, x0, ky, x0 - s * 3.5, ky - 4.25], '#ff8a3c');
   }
 
   // The name, tracking in from wide spacing.
-  const face = vgrad(ctx, cy - 30, cy + 8, [[0, '#fff8de'], [0.35, '#ffd06a'], [0.7, '#ff7a2e'], [1, '#c2321c']]);
-  headline(ctx, 'THE BOILER KING', MID, cy + 8, 42, face, spacing, '#1a0804', 7);
-  sweep(ctx, 'THE BOILER KING', MID, cy + 8, 42, spacing, shine, 0.7);
+  const ty = y + 80;
+  const face = vgrad(ctx, ty - 36, ty + 2, [[0, '#fffbe8'], [0.3, '#ffe08a'], [0.62, '#ff8a3c'], [1, '#c2321c']]);
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,120,40,0.7)';
+  ctx.shadowBlur = 16;
+  headline(ctx, 'THE BOILER KING', MID, ty, 44, face, spacing, '#1a0804', 7);
+  ctx.restore();
+  headline(ctx, 'THE BOILER KING', MID, ty, 44, face, spacing, '#1a0804', 7);
+  sweep(ctx, 'THE BOILER KING', MID, ty, 44, spacing, shine, 0.75);
 
-  // Call to action chip.
+  // Crown medallion riding the plate's top edge.
+  if (pop > 0) {
+    ctx.save();
+    ctx.translate(MID, y - 6);
+    ctx.scale(pop, pop);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,170,60,0.9)';
+    ctx.shadowBlur = 18;
+    disc(ctx, 0, 0, 30.5, '#ff8a3c');
+    ctx.restore();
+    disc(ctx, 0, 0, 30, '#05080a');
+    ctx.fillStyle = vgrad(ctx, -28, 28, [[0, '#ffe7b0'], [0.45, '#f2b84b'], [1, '#a8601a']]);
+    ctx.beginPath(); ctx.arc(0, 0, 28, 0, TAU); ctx.fill();
+    disc(ctx, 0, 0, 24, '#05080a');
+    ctx.fillStyle = vgrad(ctx, -23, 23, [[0, '#4a2619'], [1, '#160b09']]);
+    ctx.beginPath(); ctx.arc(0, 0, 23, 0, TAU); ctx.fill();
+    for (let i = 0; i < 12; i++) {
+      const a = TAU * i / 12;
+      disc(ctx, Math.cos(a) * 26, Math.sin(a) * 26, 1.1, '#7a4214');
+    }
+    ctx.scale(2.2, 2.2);
+    crownGlyph(ctx, 0, 1.2, P.gold);
+    ctx.restore();
+  }
+
+  // Call to action chip on the plate's lower edge.
   const cta = 'BOMB THE BOSS';
   const cw = measure(ctx, cta, 12, 800, 2.5) + 50;
-  const chipY = cy + 22;
+  const chipY = y + h - 12;
   banner(ctx, MID - cw / 2, chipY, cw, 26, '#ff8a3c', 5);
   keycap(ctx, MID - cw / 2 + 8, chipY + 5, 18, 17, false, LABELS.bomb, 11);
   say(ctx, cta, MID - cw / 2 + 34, chipY + 18, 12, '#ffe6cf', 'left', 800, 2.5);
