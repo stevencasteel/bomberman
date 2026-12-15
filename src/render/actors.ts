@@ -3,10 +3,10 @@ import {
 } from '../config';
 import type { Bomb, Game, Pickup } from '../game';
 import type { Minion } from '../ai';
-import { RIVAL, occupied, type Rival } from '../rivals';
+import { RIVAL, footprint, occupied, type Rival } from '../rivals';
 import { BOSS, type Boss } from '../boss';
 import { clearCircle, overlapsTile } from '../collision';
-import { type Ctx, TAU, T, oval, text, lerp, clamp01, rgb } from './draw';
+import { type Ctx, TAU, T, ARENA_W, ARENA_H, oval, lerp, clamp01, rgb } from './draw';
 
 // ---------------------------------------------------------------------------------------------
 // Ink-and-fill painting kit. Every character part is a path stroked with a 2px near-black outline
@@ -14,9 +14,13 @@ import { type Ctx, TAU, T, oval, text, lerp, clamp01, rgb } from './draw';
 // ---------------------------------------------------------------------------------------------
 
 const INK = '#0a0d12';
-/** Boss danger language: one hot red, never used by stage decoration. */
-const HOT = '#ff3b4e';
-const HOT_PALE = '#ffe2e5';
+/**
+ * Boss body/movement threat language (binding across tracks): hazard yellow with black diagonal
+ * stripes and a white outline, black/white chevrons. Blast footprints own red; decoration owns amber.
+ */
+const HAZ = '#ffd23a';
+const HAZ_GLOW = '#ffcf3a';
+const WHITE = '#ffffff';
 
 let inkColor = INK;
 let inkBoost = 0;
@@ -119,6 +123,46 @@ function bloom(ctx: Ctx, x: number, y: number, r: number, hex: string, a: number
   ctx.globalCompositeOperation = op;
   ctx.globalAlpha = alpha;
 }
+// Hazard tape: yellow with 45° black stripes, one seamless tile rasterized once.
+const HAZ_PERIOD = 20;
+const HAZ_RES = 3;
+let hazardTile: HTMLCanvasElement | null = null;
+const hazardPatterns = new WeakMap<Ctx, CanvasPattern>();
+/** Hazard-stripe fill for world-space paths; `shift` scrolls the stripes (world units). */
+function hazardPattern(ctx: Ctx, shift = 0): CanvasPattern {
+  let p = hazardPatterns.get(ctx);
+  if (!p) {
+    if (!hazardTile) {
+      hazardTile = document.createElement('canvas');
+      hazardTile.width = hazardTile.height = HAZ_PERIOD * HAZ_RES;
+      const g = hazardTile.getContext('2d')!;
+      g.scale(HAZ_RES, HAZ_RES);
+      g.fillStyle = HAZ;
+      g.fillRect(0, 0, HAZ_PERIOD, HAZ_PERIOD);
+      const P2 = HAZ_PERIOD, H = P2 / 2;
+      g.fillStyle = '#111318';
+      g.beginPath();
+      g.moveTo(0, 0); g.lineTo(H, 0); g.lineTo(0, H); g.closePath();
+      g.moveTo(P2, 0); g.lineTo(0, P2); g.lineTo(H, P2); g.lineTo(P2, H); g.closePath();
+      g.fill();
+    }
+    p = ctx.createPattern(hazardTile, 'repeat')!;
+    hazardPatterns.set(ctx, p);
+  }
+  p.setTransform(new DOMMatrix([1 / HAZ_RES, 0, 0, 1 / HAZ_RES, ((shift % HAZ_PERIOD) + HAZ_PERIOD) % HAZ_PERIOD, 0]));
+  return p;
+}
+/** Ink under a white rim along the current path: the outline every boss threat shape wears. */
+function hazardOutline(ctx: Ctx, w = 2.4) {
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = w + 3.4;
+  ctx.stroke();
+  ctx.strokeStyle = WHITE;
+  ctx.lineWidth = w;
+  ctx.stroke();
+}
+
 /** Run `draw` mirrored horizontally around x (profile views are authored facing right). */
 function mirrored(ctx: Ctx, x: number, flip: boolean, draw: () => void) {
   if (!flip) { draw(); return; }
@@ -467,20 +511,29 @@ function drawBomb(ctx: Ctx, game: Game, bomb: Bomb, bx: number, by: number) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Minions: valve-imps (warm coral / magenta soot gremlins with a brass valve wheel)
+// Minions: one warm soot-gremlin family in two silhouettes. Valve-imps are squat and wide with a
+// spinning brass valve-wheel crest and stubby horns; piston-imps are tall and narrow with piston
+// rings and twin exhaust pipes that puff smoke.
 // ---------------------------------------------------------------------------------------------
 
 export const MINION_COLORS = ['#ff5470', '#ff4fb4'] as const;
 const MINION_DARK = ['#b02643', '#a3226f'] as const;
+/** Per-variant eye height (body-local, origin at the body's bottom center) and cached sprite box. */
+const MINION_LAYOUT = [
+  { eyeY: -12, eyeR: 7, box: [-24, -36, 48, 40] },
+  { eyeY: -21, eyeR: 6.4, box: [-24, -52, 48, 56] },
+] as const;
 
 function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
-  const body = MINION_COLORS[m.id % 2], dark = MINION_DARK[m.id % 2];
+  const v = m.id % 2;
+  const body = MINION_COLORS[v], dark = MINION_DARK[v], L = MINION_LAYOUT[v];
   if (m.dead) {
     const t = m.deathAge;
     if (t < 0.07) {
       // Squashed flat with a hot rim, then it pops.
       const k = t / 0.07;
-      rr(ctx, mx - 15 - k * 4, my - 6 + k * 8, 30 + k * 8, Math.max(3, 18 * (1 - k)), 6);
+      const w = v === 0 ? 34 : 26;
+      rr(ctx, mx - w / 2 - k * 4, my - 6 + k * 8, w + k * 8, Math.max(3, (v === 0 ? 18 : 24) * (1 - k)), 6);
       inked(ctx, body, 2);
       return;
     }
@@ -498,67 +551,118 @@ function drawMinion(ctx: Ctx, game: Game, m: Minion, mx: number, my: number) {
       inked(ctx, i % 3 === 0 ? dark : body, 1.4);
       ctx.restore();
     }
-    // The valve wheel spins off upward.
+    // Its crest spins off upward: the valve wheel, or an exhaust pipe.
     const wy = my - 20 - u * 46 + u * u * 40;
     ctx.save();
     ctx.translate(mx + u * 18, wy);
     ctx.rotate(u * 14);
-    drawValveWheel(ctx, 0, 0, 5);
+    if (v === 0) drawValveWheel(ctx, 0, 0, 5);
+    else { rr(ctx, -3, -7, 6, 14, 2); inked(ctx, '#4a525c', 1.4); }
     ctx.restore();
     ctx.restore();
     return;
   }
-  const hop = Math.abs(Math.sin(game.time * 9 + m.id * 1.3));
-  const bob = -hop * 4;
-  const sq = 1 + (1 - hop) * 0.1;
+  const hop = Math.abs(Math.sin(game.time * (v === 0 ? 9 : 7) + m.id * 1.3));
+  const bob = -hop * (v === 0 ? 4 : 5);
+  const sq = 1 + (1 - hop) * (v === 0 ? 0.12 : 0.08);
   const step = Math.sin(game.time * 18 + m.id) * 2;
   const scale = deviceScale(ctx, 1.1);
-  oval(ctx, mx, my + 12, 14 - hop * 3, 4.5, P.shadow);
+  oval(ctx, mx, my + 12, (v === 0 ? 16 : 12.5) - hop * 3, 4.5, P.shadow);
   // Feet stay planted while the body hops.
   const feet = sprite('minion-foot', scale, -5, -4, 10, 8, c => { rr(c, -4, -3, 8, 6, [2, 2, 3, 3]); inked(c, '#2a1620', 1.6); });
-  blit(ctx, feet, mx - 6, my + 10 + step * 0.4);
-  blit(ctx, feet, mx + 6, my + 10 - step * 0.4);
+  const fw = v === 0 ? 7 : 5;
+  blit(ctx, feet, mx - fw, my + 10 + step * 0.4);
+  blit(ctx, feet, mx + fw, my + 10 - step * 0.4);
   // Body (cached), squashed around its base.
   ctx.save();
   ctx.translate(mx, my + 10 + bob * 0.6);
   ctx.scale(sq, 1 / Math.sqrt(sq));
-  blit(ctx, sprite(`minion-${m.id % 2}`, scale, -21, -31, 42, 35, c => drawMinionBody(c, body, dark)), 0, 0);
+  const [bx0, by0, bw, bh] = L.box;
+  blit(ctx, sprite(`minion-${v}`, scale, bx0, by0, bw, bh, c => (v === 0 ? drawValveImpBody : drawPistonImpBody)(c, body, dark)), 0, 0);
   // One big eye that tracks the player.
   const dx = game.player.x - mx, dy = game.player.y - my, d = Math.max(1, Math.hypot(dx, dy));
-  const ex = (dx / d) * 2.4, ey = -15 + (dy / d) * 2.4;
-  circ(ctx, ex, ey, 3.4);
+  const ex = (dx / d) * 2.4, ey = L.eyeY + (dy / d) * 2.4;
+  circ(ctx, ex, ey, 3.3);
   ctx.fillStyle = '#1a0a10';
   ctx.fill();
   circ(ctx, ex - 1.2, ey - 1.3, 1.1);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  // Spinning valve-wheel crest.
-  ctx.translate(0, -31);
-  ctx.rotate(game.time * 4 + m.id);
-  blit(ctx, sprite('valve-wheel', scale, -8, -8, 16, 16, c => drawValveWheel(c, 0, 0, 5.4)), 0, 0);
+  if (v === 0) {
+    // Spinning valve-wheel crest.
+    ctx.translate(0, -29);
+    ctx.rotate(game.time * 4 + m.id);
+    blit(ctx, sprite('valve-wheel', scale, -8, -8, 16, 16, c => drawValveWheel(c, 0, 0, 5.4)), 0, 0);
+  } else {
+    // Exhaust puffs from both pipes.
+    const alpha = ctx.globalAlpha;
+    for (const [px, side] of [[-14.5, -1], [14.5, 1]] as const) {
+      for (let k = 0; k < 2; k++) {
+        const u = (game.time * 1.6 + k * 0.5 + m.id * 0.31 + (side > 0 ? 0.25 : 0)) % 1;
+        const r = 2.5 + u * 5;
+        ctx.globalAlpha = alpha * (1 - u) * 0.75;
+        ctx.drawImage(puffSprite('#5e5257'), px + side * u * 5 - r * 1.4, -45 - u * 12 - r * 1.4, r * 2.8, r * 2.8);
+      }
+    }
+    ctx.globalAlpha = alpha;
+  }
   ctx.restore();
 }
 
-/** Valve-imp body with origin at the bottom center of the body; the pupil and wheel are drawn live. */
-function drawMinionBody(c: Ctx, body: string, dark: string) {
-  circ(c, -14, -9, 4); inked(c, dark, 1.6);
-  circ(c, 14, -9, 4); inked(c, dark, 1.6);
-  rr(c, -1.8, -30, 3.6, 8, 1); inked(c, '#3b4148', 1.3);
-  rr(c, -14, -25, 28, 25, [13, 13, 10, 10]);
+/** Squat valve-imp (origin at the body's bottom center): wide body, cheek knobs, stubby horns. */
+function drawValveImpBody(c: Ctx, body: string, dark: string) {
+  pts(c, [-11, -19, -17, -27, -7, -22]); inked(c, '#f3d2a2', 1.4);
+  pts(c, [11, -19, 17, -27, 7, -22]); inked(c, '#f3d2a2', 1.4);
+  circ(c, -17, -7, 4.2); inked(c, dark, 1.6);
+  circ(c, 17, -7, 4.2); inked(c, dark, 1.6);
+  rr(c, -1.8, -29, 3.6, 8, 1); inked(c, '#3b4148', 1.3);
+  rr(c, -17, -22, 34, 22, [13, 13, 9, 9]);
   inked(c, body, 2);
-  rr(c, -12, -7, 24, 6, [2, 2, 8, 8]);
+  rr(c, -15, -6, 30, 5.5, [2, 2, 8, 8]);
   flat(c, dark);
-  rr(c, -8, -23, 7, 3, 1.5);
+  rr(c, -11, -20, 8, 3, 1.5);
   flat(c, 'rgba(255,255,255,0.4)');
-  // Soot mouth with fangs.
-  rr(c, -6, -7, 12, 5, 2.5);
+  // Wide soot grin with fangs.
+  rr(c, -9, -6.5, 18, 5, 2.5);
   flat(c, '#2a0d14');
-  pts(c, [-4.5, -7, -2.5, -4, -0.5, -7]); flat(c, '#ffeccc');
-  pts(c, [0.5, -7, 2.5, -4, 4.5, -7]); flat(c, '#ffeccc');
-  // Eye white and angry brow.
-  circ(c, 0, -15, 7.2);
+  for (const fx of [-7, -2.5, 2.5]) { pts(c, [fx, -6.5, fx + 2, -3.4, fx + 4, -6.5]); flat(c, '#ffeccc'); }
+  circ(c, 0, -12, 7);
   inked(c, '#fff4cf', 1.6);
-  pts(c, [-8, -24, 8, -24, 6, -21, 0, -22.2, -6, -21]);
+  pts(c, [-9, -21, 9, -21, 7, -18, 0, -19.2, -7, -18]);
+  inked(c, dark, 1);
+}
+
+/** Tall piston-imp (origin at the body's bottom center): narrow body, piston rings, twin exhausts. */
+function drawPistonImpBody(c: Ctx, body: string, dark: string) {
+  // Twin exhaust pipes angling up from the shoulders.
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(side * 7, -26);
+    c.lineTo(side * 14.5, -43);
+    strokeInk(c, '#4a525c', 5, 1.6);
+    c.beginPath();
+    c.moveTo(side * 8.3, -29);
+    c.lineTo(side * 13.6, -41);
+    c.strokeStyle = '#8d98a2';
+    c.lineWidth = 1.2;
+    c.stroke();
+    ell(c, side * 14.6, -44, 4.2, 2.4, side * 0.4); inked(c, '#6b7480', 1.2);
+    ell(c, side * 14.6, -44, 2.4, 1.2, side * 0.4); flat(c, '#140c10');
+  }
+  rr(c, -12.5, -33, 25, 33, [12, 12, 8, 8]);
+  inked(c, body, 2);
+  // Piston rings around the belly.
+  for (const ry of [-9, -5]) { rr(c, -12, ry, 24, 2.2, 1); flat(c, dark); }
+  rr(c, -8, -30, 6, 3, 1.5);
+  flat(c, 'rgba(255,255,255,0.4)');
+  // Small round mouth with two fangs.
+  rr(c, -4.5, -13.5, 9, 4.6, 2.3);
+  flat(c, '#2a0d14');
+  pts(c, [-3, -13.5, -1.5, -10.8, 0, -13.5]); flat(c, '#ffeccc');
+  pts(c, [0.5, -13.5, 2, -10.8, 3.5, -13.5]); flat(c, '#ffeccc');
+  circ(c, 0, -21, 6.4);
+  inked(c, '#fff4cf', 1.6);
+  pts(c, [-8, -29.5, 8, -29.5, 6.5, -26.6, 0, -28, -6.5, -26.6]);
   inked(c, dark, 1);
 }
 
@@ -590,7 +694,8 @@ function drawValveWheel(ctx: Ctx, x: number, y: number, r: number) {
 
 const STOKER = {
   copper: '#c9773a', copperDark: '#8e4a24', copperLight: '#f4bf86', brass: '#ffcc66', brassDark: '#c98a2e',
-  teal: '#22aba1', tealDark: '#147570', belt: '#0d3438', boot: '#262b33', bootLight: '#4a525e', glove: '#454f5a',
+  // Overalls: electric azure, a hue no tile, crate, rival or minion uses (the head keeps the HUD palette).
+  teal: '#3d8cff', tealDark: '#2152c4', belt: '#0b1a44', boot: '#262b33', bootLight: '#4a525e', glove: '#eef6f8',
   iron: '#3c434c', ironLight: '#66717c',
   lensRim: '#0a5a73', lens: '#2fd8f5', lensHi: '#aaf8ff',
 } as const;
@@ -775,11 +880,10 @@ function drawStoker(ctx: Ctx, x: number, y: number, facing: Direction, pose: Pos
   }
   if (back) {
     // Pressure tank on the back, strapped over teal overalls.
-    rr(ctx, x - 6.5, hy - 9, 13, 16, 5);
+    rr(ctx, x - 5, hy - 8, 10, 12, 4);
     inked(ctx, S.brassDark, 1.6);
-    rr(ctx, x - 6.5, hy - 4.5, 13, 2.4, 0); flat(ctx, '#7a4c1c');
-    rr(ctx, x - 6.5, hy + 1.5, 13, 2.4, 0); flat(ctx, '#7a4c1c');
-    rr(ctx, x - 4.5, hy - 8, 2.6, 13, 1.3); flat(ctx, '#ffd98a');
+    rr(ctx, x - 5, hy - 3.5, 10, 2.2, 0); flat(ctx, '#7a4c1c');
+    rr(ctx, x - 3.4, hy - 7, 2.2, 9.5, 1.1); flat(ctx, '#ffd98a');
     drawChimney(ctx, x - 7, hy);
     drawPilot(ctx, x - 7, hy - 38, pose.time, 0, 1 + pose.cheer * 0.8);
     drawStokerHeadShell(ctx, x, hy);
@@ -810,17 +914,22 @@ function drawStoker(ctx: Ctx, x: number, y: number, facing: Direction, pose: Pos
 function drawStokerLive(ctx: Ctx, x: number, y: number, facing: Direction, pose: Pose) {
   const hy = y + pose.bob;
   const pulse = 0.9 + 0.1 * Math.sin(pose.time * 3.1);
+  const roar = 1 + pose.cheer * 0.8;
+  const lens = (lx: number, ly: number) => {
+    bloom(ctx, lx, ly, 30, '#38e6ff', 0.62 * pulse);
+    bloom(ctx, lx, ly, 12, '#c8fbff', 0.45 * pulse);
+  };
   if (facing === 'left' || facing === 'right') {
     mirrored(ctx, x, facing === 'left', () => {
       const lean = pose.moving ? 1 : 0;
-      drawPilot(ctx, x - 6 + lean, hy - 38, pose.time, pose.moving ? -2.5 : 0);
-      bloom(ctx, x + 8 + lean, hy - 19, 20, '#38e6ff', 0.42 * pulse);
+      drawPilot(ctx, x - 6 + lean, hy - 38, pose.time, pose.moving ? -2.5 : 0, roar);
+      lens(x + 8 + lean, hy - 19);
     });
     return;
   }
-  if (facing === 'up') { drawPilot(ctx, x - 7, hy - 38, pose.time, 0); return; }
-  drawPilot(ctx, x + 7, hy - 38, pose.time, 0);
-  bloom(ctx, x, hy - 19, 20, '#38e6ff', 0.42 * pulse);
+  if (facing === 'up') { drawPilot(ctx, x - 7, hy - 38, pose.time, 0, roar); return; }
+  drawPilot(ctx, x + 7, hy - 38, pose.time, 0, roar);
+  lens(x, hy - 19);
 }
 
 /**
@@ -842,6 +951,49 @@ export function drawStokerIcon(ctx: Ctx, x: number, y: number, scale: number, t 
   ctx.restore();
 }
 
+let rimMask: HTMLCanvasElement | null = null;
+let rimBand: HTMLCanvasElement | null = null;
+/**
+ * Rim light just inside the dark outline (baked into a sprite): the silhouette's fills, minus a copy
+ * shifted away from the light, leave a thin band on the lit edges. White key light from the upper
+ * left, cyan kicker on the lower right: the Stoker is the only entity lit this way.
+ */
+function addRimLight(c: Ctx, draw: (c: Ctx) => void, scale: number) {
+  const w = c.canvas.width, h = c.canvas.height;
+  if (!rimMask || !rimBand) { rimMask = document.createElement('canvas'); rimBand = document.createElement('canvas'); }
+  for (const cv of [rimMask, rimBand]) { if (cv.width < w) cv.width = w; if (cv.height < h) cv.height = h; }
+  const mask = rimMask, bandCanvas = rimBand;
+  const m = mask.getContext('2d')!;
+  m.setTransform(1, 0, 0, 1, 0, 0);
+  m.clearRect(0, 0, mask.width, mask.height);
+  m.setTransform(c.getTransform());
+  const ink = inkColor, tint = tintColor;
+  inkColor = 'rgba(0,0,0,0)'; tintColor = '#ffffff';
+  draw(m);
+  inkColor = ink; tintColor = tint;
+  const band = bandCanvas.getContext('2d')!;
+  const d = 1.6 * scale;
+  const pass = (color: string, ox: number, oy: number, alpha: number) => {
+    band.setTransform(1, 0, 0, 1, 0, 0);
+    band.globalCompositeOperation = 'source-over';
+    band.clearRect(0, 0, bandCanvas.width, bandCanvas.height);
+    band.drawImage(mask, 0, 0);
+    band.globalCompositeOperation = 'destination-out';
+    band.drawImage(mask, ox, oy);
+    band.globalCompositeOperation = 'source-in';
+    band.fillStyle = color;
+    band.fillRect(0, 0, bandCanvas.width, bandCanvas.height);
+    band.globalCompositeOperation = 'source-over';
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = alpha;
+    c.drawImage(bandCanvas, 0, 0);
+    c.restore();
+  };
+  pass('#ffffff', d, d * 1.2, 1);
+  pass('#8ff8ff', -d * 0.9, -d * 0.35, 0.85);
+}
+
 function drawPlayer(ctx: Ctx, game: Game, x: number, y: number) {
   const p = game.player;
   if (game.dead) {
@@ -859,45 +1011,52 @@ function drawPlayer(ctx: Ctx, game: Game, x: number, y: number) {
   const protectedNow = game.protection > 0;
   const fast = protectedNow && game.protection < 0.45;
   const blink = protectedNow && Math.sin(t * (fast ? 40 : 24)) > 0;
+  // Player locator: a soft cyan pool and a thick saturated cyan ring under the feet.
+  const ring = 0.5 + 0.5 * Math.sin(t * 4.2);
+  ctx.save();
+  ctx.translate(x, y + 12);
+  ctx.scale(1, 0.38);
+  bloom(ctx, 0, 0, 36 + ring * 4, '#2fe6ff', 0.3 + 0.12 * ring);
+  ctx.restore();
   if (protectedNow) drawShield(ctx, game, x, y, true);
   else {
-    // Player locator: a thin cyan ring under the feet so the Stoker is found at a glance.
-    ell(ctx, x, y + 12, 17, 6.5);
-    ctx.strokeStyle = 'rgba(10,13,18,0.55)';
-    ctx.lineWidth = 3.6;
+    ell(ctx, x, y + 12, 19 + ring * 1.2, 7.2 + ring * 0.45);
+    ctx.strokeStyle = 'rgba(6,10,14,0.8)';
+    ctx.lineWidth = 6.6;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(127,246,255,0.75)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#2ff0ff';
+    ctx.lineWidth = 3.3;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(235,255,255,${0.3 + 0.45 * ring})`;
+    ctx.lineWidth = 1.1;
     ctx.stroke();
   }
   ctx.save();
   ctx.translate(x, y + 13);
   // Bomb-placing pose: a quick crouch-and-plant squash.
-  ctx.scale(1.06 * (1 + place * 0.07), 1.06 * (1 - place * 0.1));
+  ctx.scale(1.12 * (1 + place * 0.07), 1.12 * (1 - place * 0.1));
   ctx.translate(-x, -(y + 13));
   const pose = { bob: bob + place * 2.5, stride: p.moving ? Math.sin(p.walk) : 0, reach: place, time: t, moving: p.moving, cheer };
-  if (cheer > 0) {
-    if (blink) {
+  // Body from a per-pose sprite (cheering waves in 8 cached frames); pilot flame and lens light stay live.
+  const wave = cheer > 0 ? Math.floor(((t * 14) % TAU) / TAU * 8) : 0;
+  const still = {
+    ...pose, bob: 0, stride: Math.round(pose.stride * 2) / 2, reach: Math.round(place * 2) / 2,
+    cheer: cheer > 0 ? 1 : 0, time: cheer > 0 ? wave * TAU / 8 / 14 : 0,
+  };
+  const key = `stoker-${p.facing}-${still.stride}-${still.reach}-${p.moving ? 1 : 0}-${cheer > 0 ? `c${wave}` : 'n'}`;
+  const scale = deviceScale(ctx, 1.16);
+  if (blink) {
+    // Solid body with a bright cyan halo around the ink outline (never see-through).
+    blit(ctx, sprite(`${key}-halo`, scale, -32, -58, 64, 80, c => {
       tintColor = '#7ff6ff'; inkColor = '#7ff6ff'; inkBoost = 3.2;
-      drawStoker(ctx, x, y, p.facing, pose);
-      tintColor = null; inkColor = INK; inkBoost = 0;
-    }
-    drawStoker(ctx, x, y, p.facing, pose);
-  } else {
-    // Body from a per-pose sprite; the pilot flame and lens light stay live.
-    const still = { ...pose, bob: 0, stride: Math.round(pose.stride * 2) / 2, reach: Math.round(place * 2) / 2 };
-    const key = `stoker-${p.facing}-${still.stride}-${still.reach}-${p.moving ? 1 : 0}`;
-    const scale = deviceScale(ctx, 1.14);
-    if (blink) {
-      // Solid body with a bright cyan halo around the ink outline (never see-through).
-      blit(ctx, sprite(`${key}-halo`, scale, -32, -54, 64, 76, c => {
-        tintColor = '#7ff6ff'; inkColor = '#7ff6ff'; inkBoost = 3.2;
-        drawStoker(c, 0, 0, p.facing, still);
-      }), x, y + pose.bob);
-    }
-    blit(ctx, sprite(key, scale, -32, -54, 64, 76, c => drawStoker(c, 0, 0, p.facing, still)), x, y + pose.bob);
-    drawStokerLive(ctx, x, y, p.facing, pose);
+      drawStoker(c, 0, 0, p.facing, still);
+    }), x, y + pose.bob);
   }
+  blit(ctx, sprite(key, scale, -32, -58, 64, 80, c => {
+    drawStoker(c, 0, 0, p.facing, still);
+    addRimLight(c, cc => drawStoker(cc, 0, 0, p.facing, still), scale);
+  }), x, y + pose.bob);
+  drawStokerLive(ctx, x, y, p.facing, pose);
   ctx.restore();
   if (protectedNow) drawShield(ctx, game, x, y, false);
 }
@@ -970,8 +1129,8 @@ function drawStokerBreakup(ctx: Ctx, game: Game, x: number, y: number) {
 // ---------------------------------------------------------------------------------------------
 
 const RIVAL_LOOK = {
-  1: { accent: '#ffb547', dark: '#c46f22', flash: '#ff9d1c', suit: '#2e3a4a', suitDark: '#1d2631' },
-  2: { accent: '#ad7bff', dark: '#6b45c8', flash: '#9b5cff', suit: '#4a3383', suitDark: '#2f1f5a' },
+  1: { accent: '#ffb547', dark: '#c46f22', flash: '#ff8a00', suit: '#2e3a4a', suitDark: '#1d2631' },
+  2: { accent: '#ad7bff', dark: '#6b45c8', flash: '#8a3dff', suit: '#4a3383', suitDark: '#2f1f5a' },
 } as const;
 
 function drawWelder(ctx: Ctx, x: number, y: number, facing: Direction, stride: number, bob: number, t: number) {
@@ -1130,17 +1289,34 @@ function drawRival(ctx: Ctx, game: Game, r: Rival, rx: number, ry: number) {
   }
   const x = rx + ox, y = ry + oy;
   oval(ctx, rx, ry + 12, 16, 5.5, P.shadow);
-  if (flash) bloom(ctx, x, y - 12, 46, L.accent, 0.9);
   ctx.save();
   ctx.translate(x, y + 13);
   ctx.scale(1 + squash * 0.16, 1 - squash * 0.14);
   ctx.translate(-x, -(y + 13));
   const rim = !flash && hit && Math.floor(age / 0.07) % 2 === 0;
   const strideQ = Math.round(stride * 2) / 2;
-  const body = sprite(`rival${r.id}-${facing}-${strideQ}-${flash ? 'f' : rim ? 'r' : 'n'}`, deviceScale(ctx, 1.2), -32, -54, 64, 74, c => {
-    if (flash) { tintColor = L.flash; inkBoost = 1.6; } else if (rim) inkColor = L.accent;
+  const scale = deviceScale(ctx, 1.2);
+  const pose = (c: Ctx) => {
     if (r.id === 1) drawWelder(c, 0, 0, facing, strideQ, 0, 0);
     else drawHood(c, 0, 0, facing, strideQ, 0, 0);
+  };
+  if (hit) {
+    // A thick ink halo under the hit body so it reads even over a white-hot blast core (no additive wash).
+    blit(ctx, sprite(`rival${r.id}-${facing}-${strideQ}-halo`, scale, -34, -58, 68, 80, c => {
+      tintColor = INK; inkBoost = 7;
+      pose(c);
+    }), x, y + bob);
+  }
+  const body = sprite(`rival${r.id}-${facing}-${strideQ}-${flash ? 'f' : rim ? 'r' : 'n'}`, scale, -34, -58, 68, 80, c => {
+    if (flash) { tintColor = L.flash; inkBoost = 1.2; } else if (rim) { inkColor = L.accent; inkBoost = 1.2; }
+    pose(c);
+    if (flash) {
+      // Keep the identity read inside the flash: darker lower half, bright accent upper.
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = 'rgba(10,13,18,0.28)';
+      c.fillRect(-34, -6, 68, 40);
+      c.globalCompositeOperation = 'source-over';
+    }
   });
   blit(ctx, body, x, y + bob);
   if (!flash && facing !== 'up') {
@@ -1568,7 +1744,7 @@ const FEET = 36;
 
 function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
   const dying = b.hp <= 0 ? Math.max(0, game.clearAge) : -1;
-  if (dying >= STAGING.bossDeath) return;
+  if (dying >= BODY_BURST) { drawBossWreck(ctx, game, bx, by, dying); return; }
   const t = game.time;
   const look = bossLookFor(game, b, dying);
   // Body offsets: lean into attacks, phase-3 rattle, death jitter and swelling.
@@ -1603,11 +1779,10 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
     // Each burst beat jolts the hull.
     for (const at of BURST_TIMES) if (dying >= at && dying < at + 0.06) { sx *= 1.05; sy *= 0.96; }
   }
-  if (dying >= BODY_BURST) { look.flash = '#ff9a3a'; look.flashAlpha = 0.5; }
   const pressure = dying >= 0 ? 1 : 1 - b.hp / BOSS.hp;
   const armor = bossArmorSprite(look, deviceScale(ctx, BOSS_SCALE));
   const x = bx + ox, y = by + oy;
-  if (dying < BODY_BURST) oval(ctx, bx, by + FEET, 56 * sx, 15, P.shadow);
+  oval(ctx, bx, by + FEET, 56 * sx, 15, P.shadow);
   if (look.dim > 0 || look.flash) {
     // Composite in a layer so dimming and flashes act on the whole silhouette.
     const layer = bossCanvas(deviceScale(ctx, sx));
@@ -1628,10 +1803,6 @@ function drawBoss(ctx: Ctx, game: Game, b: Boss, bx: number, by: number) {
       c.fillRect(-LAYER / 2, -LAYER / 2, LAYER, LAYER);
       c.globalAlpha = 1;
       c.globalCompositeOperation = 'source-over';
-    }
-    if (dying >= BODY_BURST) {
-      drawBossChunks(ctx, layer.canvas, bx, by, dying - BODY_BURST, sx);
-      return;
     }
     ctx.save();
     ctx.translate(x, y + FEET);
@@ -1743,36 +1914,413 @@ function drawBossSteam(
   ctx.globalAlpha = alpha;
 }
 
-/** The final burst: the King's own sprite breaks into big glowing chunks that fly apart. */
-function drawBossChunks(ctx: Ctx, sprite: HTMLCanvasElement, bx: number, by: number, u: number, scale: number) {
-  const life = STAGING.bossDeath - BODY_BURST;
-  const k = clamp01(u / life);
-  const n = 9;
-  bloom(ctx, bx, by - 10, 110 * (1 + k), '#ffb347', 0.9 * (1 - k));
-  for (let i = 0; i < n; i++) {
-    const a0 = i * TAU / n + 0.3, a1 = (i + 1) * TAU / n + 0.3, mid = (a0 + a1) / 2;
-    const speed = 300 + (i % 3) * 70;
-    const dx = Math.cos(mid) * speed * u, dy = Math.sin(mid) * speed * u - 220 * u + 600 * u * u;
-    ctx.save();
-    ctx.globalAlpha = clamp01(1 - k * k);
-    ctx.translate(bx + dx, by - 12 + dy);
-    ctx.rotate((i % 2 ? 1 : -1) * u * (6 + (i % 3) * 2));
-    ctx.scale(scale, scale);
-    ctx.beginPath();
-    const r0 = 6, r1 = 110;
-    ctx.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
-    ctx.lineTo(Math.cos(a0 + 0.05) * r1 * 0.5, Math.sin(a0 + 0.05) * r1 * 0.5);
-    ctx.lineTo(Math.cos(a0) * r1, Math.sin(a0) * r1);
-    ctx.lineTo(Math.cos(a1) * r1, Math.sin(a1) * r1);
-    ctx.lineTo(Math.cos(a1 - 0.08) * r1 * 0.55, Math.sin(a1 - 0.08) * r1 * 0.55);
-    ctx.lineTo(Math.cos(a1) * r0, Math.sin(a1) * r0);
-    ctx.closePath();
-    ctx.save();
-    ctx.clip();
-    ctx.drawImage(sprite, -LAYER / 2, -LAYER / 2 + 12, LAYER, LAYER);
-    ctx.restore();
-    ctx.restore();
+// ---------------------------------------------------------------------------------------------
+// The King's death set piece: after the final burst a scorched wreck stays slumped where he fell,
+// recognizable machine parts fly in deterministic arcs, and the crown tumbles to the floor.
+// ---------------------------------------------------------------------------------------------
+
+/** Scorched, cracked husk: slumped barrel, one snapped smokestack, bent gauge, limp arm, torn stump. */
+function drawWreckArmor(c: Ctx) {
+  // Left smokestack, bent outward but whole.
+  c.save();
+  c.translate(-38, -30);
+  c.rotate(-0.34);
+  rr(c, -6.5, -46, 13, 46, 2); inked(c, K.iron, 2.5);
+  rr(c, -9.5, -51, 19, 7, 2); inked(c, K.ironLight, 2);
+  rr(c, -4.5, -43, 3, 38, 1.5); flat(c, '#6b7680');
+  rr(c, -6.5, -32, 13, 3, 0); flat(c, K.ironDark);
+  c.restore();
+  // Right smokestack snapped off: jagged stump with a dark bore.
+  pts(c, [31, -24, 31, -50, 34, -55, 37, -50, 40, -58, 43, -51, 45, -54, 45, -24]);
+  inked(c, K.iron, 2.5);
+  rr(c, 33, -48, 3, 22, 1.5); flat(c, '#6b7680');
+  ell(c, 38, -51.5, 5.5, 2.2); flat(c, '#0d0a0b');
+  // Splayed, buckled feet.
+  for (const [fx, fy, a] of [[-31, 31, 0.2], [31, 32, -0.12]] as const) {
+    c.save();
+    c.translate(fx, fy);
+    c.rotate(a);
+    rr(c, -17, -6, 34, 13, [7, 7, 4, 4]); inked(c, K.ironDark, 2.5);
+    rr(c, -14, -4, 28, 3, 1.5); flat(c, '#5c656e');
+    c.restore();
   }
+  // Left arm slumped: piston drooping out, clamp fist resting on the floor.
+  c.save();
+  c.translate(-47, -10);
+  c.rotate(0.55);
+  rr(c, -6.5, -4, 13, 30, 3); inked(c, K.iron, 2.5);
+  rr(c, -2.5, -2, 5, 25, 2); flat(c, '#7f8a92');
+  c.restore();
+  rr(c, -79, 17, 27, 18, 7); inked(c, K.copperDark, 2.5);
+  rr(c, -76, 19, 9, 5, 2.5); flat(c, '#8a4a30');
+  pts(c, [-77, 32, -72, 41, -67, 32]); inked(c, K.ironDark, 2);
+  pts(c, [-64, 32, -59, 41, -54, 32]); inked(c, K.ironDark, 2);
+  // Right arm torn away at the shoulder: stump with frayed cables.
+  rr(c, 40, -24, 15, 13, 3); inked(c, K.ironDark, 2.2);
+  for (const [x1, y1, x2, y2, col] of [[54, -20, 63, -12, '#c4322a'], [54, -16, 66, -18, K.copperLight], [52, -13, 59, -4, '#7d8a95']] as const) {
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.quadraticCurveTo((x1 + x2) / 2 + 2, y1 - 2, x2, y2);
+    strokeInk(c, col, 2, 1.2);
+  }
+  // Slumped, scorched boiler barrel (shorter and wider than the living hull).
+  const g = c.createLinearGradient(0, -46, 0, 32);
+  g.addColorStop(0, '#93553a');
+  g.addColorStop(0.35, '#6a3828');
+  g.addColorStop(1, '#2e1714');
+  rr(c, -46, -46, 92, 78, [28, 30, 18, 18]);
+  inked(c, g, 2.5);
+  rr(c, -41, -36, 5, 50, 2.5); flat(c, 'rgba(255,214,180,0.16)');
+  // Dents and soot.
+  for (const [dx, dy, rx, ry] of [[-22, -34, 9, 4], [26, 4, 8, 5], [-30, 8, 7, 4]] as const) {
+    ell(c, dx, dy, rx, ry, -0.3); flat(c, 'rgba(20,8,6,0.35)');
+    c.beginPath(); c.ellipse(dx, dy - 1, rx, ry, -0.3, Math.PI * 1.1, Math.PI * 1.8);
+    c.strokeStyle = 'rgba(255,200,160,0.22)'; c.lineWidth = 1.2; c.stroke();
+  }
+  // Torn hole in the upper hull (glows from inside, live).
+  pts(c, [12, -40, 24, -45, 34, -37, 30, -28, 36, -21, 21, -18, 15, -27]);
+  inked(c, '#120a0b', 1.6);
+  // Riveted skirt band, a few rivets popped.
+  rr(c, -46, 21, 92, 7, 2); inked(c, K.iron, 1.6);
+  for (let i = 0; i < 9; i++) if (i !== 2 && i !== 6) { circ(c, -36 + i * 9, 24.5, 1.4); flat(c, '#6b7680'); }
+  // Brow plate sagging to one side, dead eye sockets.
+  c.save();
+  c.translate(0, -28);
+  c.rotate(-0.1);
+  pts(c, [-32, -10, -7, -10, 0, -16, 7, -10, 32, -10, 32, 8, 7, 14, -7, 14, -32, 8]);
+  inked(c, K.face, 2.2);
+  pts(c, [-28, -6, -8, 2, -8, 9, -28, 3]); flat(c, '#0b0809');
+  pts(c, [28, -6, 8, 2, 8, 9, 28, 3]); flat(c, '#0b0809');
+  c.beginPath(); c.moveTo(-4, -12); c.lineTo(2, -2); c.lineTo(-1, 6); c.lineTo(4, 13);
+  c.strokeStyle = '#05050a'; c.lineWidth = 1.6; c.stroke();
+  c.restore();
+  // Furnace mouth gone cold: bent grate, broken fangs.
+  rr(c, -30, -8, 60, 29, 10);
+  inked(c, '#140c0d', 2.2);
+  for (let i = 0; i < 6; i++) {
+    c.save();
+    c.translate(-22 + i * 9, 6);
+    c.rotate(i === 2 ? 0.35 : i === 4 ? -0.25 : 0);
+    rr(c, -1.6, -14, 3.2, 28, 1.2); flat(c, '#2a1a1a');
+    c.restore();
+  }
+  const fang = '#8a5a40';
+  for (const i of [0, 1, 3, 5]) {
+    pts(c, [-28 + i * 11.2, -9, -22.4 + i * 11.2, i === 3 ? -4 : 1, -16.8 + i * 11.2, -9]);
+    c.fillStyle = fang; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
+  }
+  for (const i of [1, 4]) {
+    pts(c, [-22 + i * 11, 21, -17 + i * 11, 14, -12 + i * 11, 21]);
+    c.fillStyle = fang; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
+  }
+  // Left shoulder: one spike left, and the pressure gauge dented with its needle bent past the stop.
+  pts(c, [-52, -36, -64, -50, -61, -30]); inked(c, K.ironDark, 2);
+  c.save();
+  c.translate(-49, -22);
+  c.rotate(-0.4);
+  ell(c, 0, 0, 15.5, 12.5); inked(c, K.iron, 2.5);
+  ell(c, 0, 0, 11.6, 9.2); flat(c, '#cdbf9f');
+  c.beginPath(); c.ellipse(0, 0, 8, 6.4, 0, -0.25, 0.8);
+  c.strokeStyle = '#9a3a2a'; c.lineWidth = 2.6; c.lineCap = 'butt'; c.stroke();
+  c.beginPath(); c.moveTo(-9, -5); c.lineTo(-2, -1); c.lineTo(-5, 6); c.moveTo(3, -8); c.lineTo(5, -2);
+  c.strokeStyle = 'rgba(30,20,16,0.75)'; c.lineWidth = 1; c.stroke();
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(7, 4); c.lineTo(17, 13);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = INK; c.lineWidth = 4.4; c.stroke();
+  c.strokeStyle = '#d4483a'; c.lineWidth = 2.2; c.stroke();
+  circ(c, 0, 0, 2.4); flat(c, K.face);
+  c.restore();
+  // Scorch: soot wash over the whole husk.
+  c.globalCompositeOperation = 'source-atop';
+  const s = c.createRadialGradient(4, -12, 8, 0, -10, 90);
+  s.addColorStop(0, 'rgba(18,8,6,0.15)');
+  s.addColorStop(1, 'rgba(18,8,6,0.55)');
+  c.fillStyle = s;
+  c.fillRect(-LAYER / 2, -LAYER / 2, LAYER, LAYER);
+  c.globalCompositeOperation = 'source-over';
+}
+
+const WRECK_CRACKS: readonly (readonly number[])[] = [
+  [-36, -20, -30, -14, -33, -8, -27, -2],
+  [20, -12, 27, -6, 24, 0, 31, 6],
+  [-14, 22, -10, 16, -4, 18],
+  [36, -32, 40, -26, 38, -20],
+];
+
+/** Live parts of the wreck in its local space: dim furnace embers, cooling cracks, stump sparks. */
+function drawWreckEmbers(c: Ctx, t: number, d: number) {
+  const cool = 1 - 0.45 * smooth(1.2, 3.2, d);
+  const flick = (0.75 + 0.25 * Math.sin(t * 9.3) * Math.sin(t * 4.1 + 1)) * cool;
+  c.save();
+  rr(c, -27, -4, 54, 22, 8);
+  c.clip();
+  c.fillStyle = `rgba(255,86,24,${0.16 + 0.12 * flick})`;
+  c.fillRect(-28, -6, 56, 26);
+  for (let i = 0; i < 7; i++) {
+    const ex = -20 + i * 6.7, ey = 14 - (i % 3) * 3;
+    const a = 0.55 + 0.45 * Math.sin(t * (3 + i) + i * 2.1);
+    circ(c, ex, ey, 1.4 + (i % 2) * 0.8);
+    c.fillStyle = a > 0.5 ? '#ffb347' : '#ff5a1a';
+    c.globalAlpha = (0.45 + 0.55 * a) * cool;
+    c.fill();
+  }
+  c.restore();
+  // The torn hole smoulders.
+  pts(c, [14, -39, 24, -43, 32, -36, 29, -28, 34, -22, 21, -20, 16, -27]);
+  c.fillStyle = `rgba(255,96,30,${0.22 * flick})`;
+  c.fill();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  for (const p of WRECK_CRACKS) {
+    c.beginPath();
+    c.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+    c.strokeStyle = '#1e0804';
+    c.lineWidth = 3.2;
+    c.stroke();
+    c.strokeStyle = mix('#9a2a10', '#ff7a2a', flick);
+    c.lineWidth = 1.7;
+    c.stroke();
+  }
+  // Firelight catching the top of the hull.
+  c.beginPath();
+  c.moveTo(-42, -20);
+  c.quadraticCurveTo(-42, -43, -18, -43);
+  c.lineTo(10, -43);
+  c.strokeStyle = `rgba(255,170,90,${0.55 * cool + 0.2 * flick})`;
+  c.lineWidth = 2;
+  c.stroke();
+  bloom(c, 0, 8, 30, '#ff6a2a', 0.2 * flick);
+  // Sparks spitting from the torn shoulder.
+  const sp = (t * 2.3) % 1;
+  if (sp < 0.2) {
+    const u = sp / 0.2;
+    c.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = -0.9 + i * 0.45;
+      c.moveTo(58 + Math.cos(a) * (3 + u * 8), -16 + Math.sin(a) * (3 + u * 8));
+      c.lineTo(58 + Math.cos(a) * (7 + u * 14), -16 + Math.sin(a) * (7 + u * 14));
+    }
+    c.strokeStyle = `rgba(255,236,170,${1 - u})`;
+    c.lineWidth = 1.6;
+    c.stroke();
+  }
+}
+
+function drawBossWreck(ctx: Ctx, game: Game, bx: number, by: number, d: number) {
+  const t = game.time;
+  // The swollen hull collapses into the husk, then settles with a small bounce.
+  const k = smooth(BODY_BURST, BODY_BURST + 0.16, d);
+  const s0 = BODY_BURST + 0.16;
+  const settle = d > s0 && d < s0 + 0.18 ? Math.sin((d - s0) / 0.18 * Math.PI) : 0;
+  const sx = BOSS_SCALE * lerp(1.24, 1, k) * (1 + 0.04 * settle);
+  const sy = BOSS_SCALE * lerp(1.2, 1, k) * (1 - 0.06 * settle);
+  const jolt = (1 - k) * 5;
+  const x = bx + Math.sin(d * 97) * jolt, y = by + Math.cos(d * 83) * jolt * 0.6;
+  oval(ctx, bx, by + FEET + 3, 70 * sx / BOSS_SCALE, 16, P.shadow);
+  const scale = deviceScale(ctx, sx);
+  const husk = sprite('boss-wreck', scale, -LAYER / 2, -LAYER / 2, LAYER, LAYER, drawWreckArmor, bossSprites, 24);
+  ctx.save();
+  ctx.translate(x, y + FEET);
+  ctx.rotate(-0.05);
+  ctx.scale(sx, sy);
+  ctx.translate(0, -FEET);
+  blit(ctx, husk, 0, 0);
+  drawWreckEmbers(ctx, t, d);
+  ctx.restore();
+  // Thin dark smoke curling out of the snapped stack.
+  const alpha = ctx.globalAlpha;
+  const sxp = x + 38 * sx, syp = y + FEET + (-56 - FEET) * sy;
+  for (let i = 0; i < 4; i++) {
+    const u = (t * 0.55 + i / 4) % 1;
+    ctx.globalAlpha = alpha * (1 - u) * 0.5 * smooth(BODY_BURST, BODY_BURST + 0.3, d);
+    const r = 5 + u * 12;
+    ctx.drawImage(puffSprite('#3e3638'), sxp + Math.sin(u * 5 + i) * 5 + u * 10 - r * 1.4, syp - u * 46 - r * 1.4, r * 2.8, r * 2.8);
+  }
+  ctx.globalAlpha = alpha;
+  // The final burst's flash over the collapse.
+  const f = (d - BODY_BURST) / 0.3;
+  if (f < 1) bloom(ctx, bx, by - 10, 110 * (1 + f), '#ffb347', 0.85 * (1 - f) * (1 - f));
+}
+
+// Thrown parts: [kind, launch x offset, launch height, ground velocity x/y, upward velocity, spin, scale].
+type PartKind = 'stack' | 'gauge' | 'plate' | 'fist' | 'spike' | 'wheel' | 'pipe' | 'bolt';
+const WRECK_PARTS: readonly (readonly [PartKind, number, number, number, number, number, number, number])[] = [
+  ['stack', 40, 140, 160, -30, 250, 7, 1],
+  ['wheel', 56, 75, 220, 50, 290, 15, 1],
+  ['gauge', -50, 70, -220, 60, 270, -9, 1],
+  ['plate', -24, 60, -150, 120, 240, 7, 1],
+  ['plate', 22, 50, 130, 140, 210, -8, 0.85],
+  ['fist', 58, 40, 250, 100, 190, 11, 1],
+  ['spike', -64, 80, -270, -40, 310, 13, 1],
+  ['pipe', -34, 110, -120, -80, 320, -10, 1],
+  ['plate', 4, 90, 30, -120, 340, 9, 0.8],
+  ['bolt', -10, 60, -60, 160, 250, 20, 1],
+  ['bolt', 14, 70, 90, 170, 230, -20, 1],
+  ['bolt', 30, 80, 200, -90, 270, 20, 1],
+  ['bolt', -30, 50, -190, 140, 220, -20, 1],
+];
+const GRAVITY = 1400;
+type Toss = { at: number; vx: number; vy: number; vz: number; spin: number };
+
+/** Ground position, height and spin at time d of something thrown by `tosses` (each ends with one bounce). */
+function tossState(d: number, x: number, y: number, z: number, rot: number, tosses: readonly Toss[]) {
+  for (const s of tosses) {
+    if (d < s.at) break;
+    let vx = s.vx, vy = s.vy, vz = s.vz, spin = s.spin, t0 = s.at;
+    for (let hop = 0; hop < 2; hop++) {
+      const impact = Math.sqrt(vz * vz + 2 * GRAVITY * z);
+      const dur = (vz + impact) / GRAVITY;
+      const u = Math.min(d - t0, dur);
+      x += vx * u; y += vy * u; rot += spin * u;
+      if (u < dur) return { x, y, z: z + vz * u - 0.5 * GRAVITY * u * u, rot, air: true };
+      z = 0; t0 += dur;
+      vz = impact * 0.22; vx *= 0.35; vy *= 0.35; spin *= 0.3;
+    }
+  }
+  return { x, y, z, rot, air: false };
+}
+
+function drawPart(c: Ctx, kind: PartKind) {
+  if (kind === 'stack') {
+    pts(c, [-7, -15, 7, -15, 7, 11, 4, 15, 1, 9, -2, 16, -5, 10, -7, 13]);
+    inked(c, K.iron, 2.2);
+    rr(c, -10, -21, 20, 7, 2); inked(c, K.ironLight, 2);
+    rr(c, -5, -13, 3, 22, 1.5); flat(c, '#8d9aa4');
+    rr(c, -7, -2, 14, 3, 0); flat(c, K.ironDark);
+    ell(c, 0, -21, 6, 1.6); flat(c, '#0d0a0b');
+  } else if (kind === 'gauge') {
+    circ(c, 0, 0, 12.5); inked(c, K.iron, 2.2);
+    circ(c, 0, 0, 9.4); flat(c, '#f4ead7');
+    c.beginPath(); c.arc(0, 0, 6.8, -0.25, 0.8);
+    c.strokeStyle = '#d4483a'; c.lineWidth = 2.4; c.lineCap = 'butt'; c.stroke();
+    for (let i = 0; i < 5; i++) {
+      const a = lerp(-2.6, 0.6, i / 4);
+      c.beginPath(); c.moveTo(Math.cos(a) * 7.6, Math.sin(a) * 7.6); c.lineTo(Math.cos(a) * 9, Math.sin(a) * 9);
+      c.strokeStyle = '#3a3a3a'; c.lineWidth = 1.1; c.stroke();
+    }
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(0.5) * 8, Math.sin(0.5) * 8);
+    c.strokeStyle = '#c4322a'; c.lineWidth = 2; c.lineCap = 'round'; c.stroke();
+    circ(c, 0, 0, 1.8); flat(c, K.face);
+    c.beginPath(); c.arc(0, 0, 8, Math.PI * 1.05, Math.PI * 1.4);
+    c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1.3; c.stroke();
+  } else if (kind === 'plate') {
+    c.beginPath();
+    c.moveTo(-15, -6); c.quadraticCurveTo(0, -13, 15, -6);
+    c.lineTo(13, 7); c.quadraticCurveTo(0, 1, -13, 7);
+    c.closePath();
+    inked(c, K.copper, 2);
+    c.beginPath(); c.moveTo(-12, -6); c.quadraticCurveTo(0, -11, 12, -6);
+    c.strokeStyle = K.copperLight; c.lineWidth = 1.6; c.stroke();
+    for (const rx of [-9, 0, 9]) { circ(c, rx, -1 - (rx === 0 ? 2.5 : 0), 1.4); flat(c, K.copperLight); }
+    c.beginPath(); c.moveTo(13, 7); c.quadraticCurveTo(0, 1, -13, 7);
+    c.strokeStyle = '#2a1410'; c.lineWidth = 2; c.stroke();
+  } else if (kind === 'fist') {
+    rr(c, -3.5, -18, 7, 10, 2); inked(c, K.iron, 2);
+    rr(c, -11, -9, 22, 15, 6); inked(c, K.copperDark, 2.2);
+    rr(c, -8, -7, 8, 4, 2); flat(c, K.copper);
+    pts(c, [-10, 5, -6, 15, -2, 5]); inked(c, K.ironDark, 1.8);
+    pts(c, [2, 5, 6, 15, 10, 5]); inked(c, K.ironDark, 1.8);
+  } else if (kind === 'spike') {
+    rr(c, -8, 5, 16, 5, 1.5); inked(c, K.iron, 1.8);
+    pts(c, [-6.5, 6, 0, -16, 6.5, 6]); inked(c, K.ironDark, 2);
+    pts(c, [-2.5, 4, 0, -11, 1.5, 4]); flat(c, '#8d9aa4');
+  } else if (kind === 'wheel') {
+    circ(c, 0, 0, 13); inked(c, K.copper, 2.2);
+    for (let i = 0; i < 6; i++) {
+      const a = i * TAU / 6;
+      circ(c, Math.cos(a) * 10, Math.sin(a) * 10, 1.3); flat(c, K.copperLight);
+    }
+    drawValveWheel(c, 0, 0, 6.6);
+  } else if (kind === 'pipe') {
+    rr(c, -13, -4.5, 26, 9, 2); inked(c, K.iron, 2);
+    rr(c, -11, -3, 22, 2.2, 1); flat(c, '#8d9aa4');
+    rr(c, -16, -6.5, 4.5, 13, 1.5); inked(c, K.ironLight, 1.6);
+    rr(c, 11.5, -6.5, 4.5, 13, 1.5); inked(c, K.ironLight, 1.6);
+  } else {
+    pts(c, [4.5, 0, 2.25, 3.9, -2.25, 3.9, -4.5, 0, -2.25, -3.9, 2.25, -3.9]);
+    inked(c, '#9aa6ae', 1.4);
+    circ(c, 0, 0, 1.5); flat(c, '#2c3036');
+  }
+}
+
+/** Crown, parts and glints of the death sequence, drawn above the actors. */
+function drawBossDeathOverlays(ctx: Ctx, game: Game, bx: number, by: number) {
+  const d = Math.max(0, game.clearAge);
+  const t = game.time;
+  const side = bx > ARENA_W / 2 + 1 ? -1 : 1;
+  const ground = by + FEET;
+  const minX = T + 14, maxX = ARENA_W - T - 14, minY = T + 12, maxY = ARENA_H - T - 14;
+  const scale = deviceScale(ctx, 1.1);
+  if (d >= BODY_BURST) {
+    for (let i = 0; i < WRECK_PARTS.length; i++) {
+      const [kind, px, pz, vx, vy, vz, spin, s] = WRECK_PARTS[i];
+      const st = tossState(d, bx + px * side, ground, pz, i * 0.9, [{ at: BODY_BURST, vx: vx * side, vy, vz, spin: spin * side }]);
+      const gx = Math.max(minX, Math.min(maxX, st.x)), gy = Math.max(minY, Math.min(maxY, st.y));
+      const lift = Math.min(st.z, 180) / 180;
+      oval(ctx, gx, gy + 3, (kind === 'bolt' ? 5 : 12) * s * (1 - lift * 0.5), 3.4 * (1 - lift * 0.4), P.shadow);
+      const hot = 1 - clamp01((d - BODY_BURST) / 0.5);
+      if (hot > 0) bloom(ctx, gx, gy - st.z - 4, 16 * s, '#ff8a3a', 0.55 * hot);
+      ctx.save();
+      ctx.translate(gx, gy - st.z - (kind === 'bolt' ? 3 : 7) * s);
+      ctx.rotate(st.rot);
+      ctx.scale(s, s);
+      blit(ctx, sprite(`part-${kind}`, scale, -24, -24, 48, 48, c => drawPart(c, kind)), 0, 0);
+      ctx.restore();
+    }
+  }
+  // The crown: knocked off at the first burst, lands beside the King, hops again at the final blast.
+  if (d >= CROWN_POP) {
+    const head = (FEET + 62) * BOSS_SCALE;
+    const tosses: Toss[] = [
+      { at: CROWN_POP, vx: 120 * side, vy: 45, vz: 240, spin: 9.6 * side },
+      { at: BODY_BURST, vx: 80 * side, vy: 24, vz: 230, spin: -15 * side },
+    ];
+    const rest = tossState(99, 0, 0, head, 0, tosses).rot;
+    const st = tossState(d, bx, ground, head, -0.42 * side - rest, tosses);
+    const gx = Math.max(minX, Math.min(maxX, st.x)), gy = Math.max(minY, Math.min(maxY, st.y));
+    const lying = clamp01(1 - st.z / 40);
+    oval(ctx, gx, gy + 2, 32 * (0.6 + 0.4 * lying), 7 * (0.6 + 0.4 * lying), P.shadow);
+    bloom(ctx, gx, gy - st.z - 12, 44, K.goldLight, 0.3 + 0.15 * Math.sin(t * 5));
+    ctx.save();
+    ctx.translate(gx, gy - st.z - 12);
+    ctx.rotate(st.rot);
+    ctx.scale(1.08, 1.08 * (1 - 0.18 * lying));
+    blit(ctx, sprite('crown', deviceScale(ctx, 1.2), -40, -34, 80, 46, c => drawCrown(c, 0, 0, 0)), 0, 0);
+    ctx.restore();
+    // Glints dancing over the gold.
+    const spots = [[-34, -18], [-10, -26], [10, -26], [34, -18], [0, 1]] as const;
+    for (let i = 0; i < 2; i++) {
+      const g = (t * 1.3 + i * 0.5) % 1;
+      if (g > 0.3) continue;
+      const u = g / 0.3;
+      const [sx0, sy0] = spots[(Math.floor(t * 1.3 + i * 0.5) * 3 + i) % spots.length];
+      const c = Math.cos(st.rot), s = Math.sin(st.rot);
+      const gxp = gx + (sx0 * c - sy0 * s) * 1.08, gyp = gy - st.z - 12 + (sx0 * s + sy0 * c) * 1.08 * (1 - 0.18 * lying);
+      drawGlint(ctx, gxp, gyp, 9 * Math.sin(u * Math.PI), t);
+    }
+  }
+}
+
+/** Four-point star sparkle. */
+function drawGlint(ctx: Ctx, x: number, y: number, r: number, t: number) {
+  if (r < 0.5) return;
+  bloom(ctx, x, y, r * 2.2, '#fff3c0', 0.6);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(t * 0.8);
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a - 0.22) * r * 0.28, Math.sin(a - 0.22) * r * 0.28);
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    ctx.lineTo(Math.cos(a + 0.22) * r * 0.28, Math.sin(a + 0.22) * r * 0.28);
+  }
+  ctx.closePath();
+  ctx.fillStyle = WHITE;
+  ctx.fill();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1814,54 +2362,187 @@ function planCharge(game: Game, b: Boss): ChargePlan {
   return { x, y, travelled: Math.hypot(x - start.x, y - start.y), drops, dx, dy };
 }
 
-/** Diagonal hazard hatching inside the current clip. */
-function hatch(ctx: Ctx, x0: number, y0: number, w: number, h: number, color: string, offset: number, width = 5, gap = 13) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  const span = w + h;
-  for (let s = -h + (offset % gap) - gap; s < span; s += gap) {
-    ctx.moveTo(x0 + s, y0 + h);
-    ctx.lineTo(x0 + s + h, y0);
+/** Cells a live bomb's blast footprint marks on the floor (painted red by the world pass); col*64+row. */
+function blastCells(game: Game): Set<number> {
+  const set = new Set<number>();
+  for (const bomb of game.bombs) {
+    for (const c of footprint(game.board, game.bombs, { col: bomb.col, row: bomb.row }, bomb.range, bomb.id)) set.add(c.col * 64 + c.row);
   }
-  ctx.stroke();
+  return set;
 }
 
-function drawBombGlyph(ctx: Ctx, x: number, y: number, t: number) {
-  const pulse = 0.5 + 0.5 * Math.sin(t * 12);
+type Rect = { x: number; y: number; w: number; h: number };
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Axis-aligned rectangle of a lane from (ox, oy) along (dx, dy) for `len`, `half` each side of the axis. */
+function laneBox(ox: number, oy: number, dx: number, dy: number, len: number, half: number): Rect {
+  const ex = ox + dx * len, ey = oy + dy * len;
+  return dx !== 0
+    ? { x: Math.min(ox, ex), y: oy - half, w: Math.abs(ex - ox), h: half * 2 }
+    : { x: ox - half, y: Math.min(oy, ey), w: half * 2, h: Math.abs(ey - oy) };
+}
+
+/**
+ * A straight boss-movement hazard lane. Dim hazard stripes mark the whole true path, the countdown
+ * sweep fills it with solid tape from the origin toward the stop, hazard tape runs unbroken down both
+ * long edges, black/white chevrons point the way and a striped bar caps the stop. Where a red blast
+ * footprint already marks a cell, the lane's interior steps aside so the red hatch shows between the
+ * yellow tapes: both threats stay legible as distinct shapes.
+ */
+function drawHazardLane(
+  ctx: Ctx, game: Game, ox: number, oy: number, dx: number, dy: number, len: number, half: number, progress: number,
+) {
+  if (len < 4) return;
+  const t = game.time;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 16);
+  const flow = t * 30 * (dx + dy >= 0 ? 1 : -1);
+  const r = laneBox(ox, oy, dx, dy, len, half);
+  const hot = blastCells(game);
+  const crossings: Cell[] = [];
+  for (let k = 1; k * T <= len + 1; k++) {
+    const col = Math.floor((ox + dx * k * T) / T), row = Math.floor((oy + dy * k * T) / T);
+    if (hot.has(col * 64 + row)) crossings.push({ col, row });
+  }
+  const sweep = len * clamp01(progress);
   ctx.save();
-  ctx.setLineDash([4, 3.5]);
-  ctx.lineDashOffset = -t * 18;
-  circ(ctx, x, y, 15);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4.5;
-  ctx.stroke();
-  ctx.strokeStyle = HOT_PALE;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(x + 3, y - 6);
-  ctx.quadraticCurveTo(x + 5, y - 11, x + 9, y - 11);
-  strokeInk(ctx, P.fuseCord, 1.8, 1.2);
-  circ(ctx, x, y + 1, 7.5);
-  inked(ctx, '#2b3d4b', 1.5);
-  rr(ctx, x - 7.5, y + 1.5, 15, 3, 0);
-  ctx.save(); circ(ctx, x, y + 1, 7.5); ctx.clip();
-  ctx.fillStyle = OWNER_COLORS[3];
-  ctx.fillRect(x - 8, y + 1.5, 16, 3);
+  rr(ctx, r.x, r.y, r.w, r.h, 5);
+  ctx.clip();
+  ctx.save();
+  if (crossings.length) {
+    ctx.beginPath();
+    ctx.rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+    for (const c of crossings) ctx.rect(c.col * T + 1, c.row * T + 1, T - 2, T - 2);
+    ctx.clip('evenodd');
+  }
+  ctx.fillStyle = hazardPattern(ctx, flow);
+  ctx.globalAlpha = 0.36 + 0.1 * pulse;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  // Countdown sweep: the path fills with solid tape from the origin as the wind-up runs out.
+  if (sweep > 0) {
+    const s = laneBox(ox, oy, dx, dy, sweep, half);
+    ctx.globalAlpha = 0.95;
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+  }
   ctx.restore();
-  circ(ctx, x + 9, y - 11, 2 + pulse);
-  ctx.fillStyle = '#fff3c2';
+  // Hazard tape down both long edges, unbroken (also across red blast cells).
+  const tw = Math.max(5, half * 0.24);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = hazardPattern(ctx, flow);
+  ctx.beginPath();
+  if (dx !== 0) { ctx.rect(r.x, r.y, r.w, tw); ctx.rect(r.x, r.y + r.h - tw, r.w, tw); }
+  else { ctx.rect(r.x, r.y, tw, r.h); ctx.rect(r.x + r.w - tw, r.y, tw, r.h); }
+  ctx.fill();
+  ctx.beginPath();
+  if (dx !== 0) {
+    ctx.moveTo(r.x, r.y + tw); ctx.lineTo(r.x + r.w, r.y + tw);
+    ctx.moveTo(r.x, r.y + r.h - tw); ctx.lineTo(r.x + r.w, r.y + r.h - tw);
+  } else {
+    ctx.moveTo(r.x + tw, r.y); ctx.lineTo(r.x + tw, r.y + r.h);
+    ctx.moveTo(r.x + r.w - tw, r.y); ctx.lineTo(r.x + r.w - tw, r.y + r.h);
+  }
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  // Leading edge of the sweep.
+  if (sweep > 2 && progress < 1) {
+    const lx = ox + dx * sweep, ly = oy + dy * sweep;
+    ctx.fillStyle = INK;
+    if (dx !== 0) ctx.fillRect(lx - 3.5, r.y, 7, r.h); else ctx.fillRect(r.x, ly - 3.5, r.w, 7);
+    ctx.fillStyle = WHITE;
+    if (dx !== 0) ctx.fillRect(lx - 1.8, r.y, 3.6, r.h); else ctx.fillRect(r.x, ly - 1.8, r.w, 3.6);
+  }
+  ctx.restore();
+  rr(ctx, r.x, r.y, r.w, r.h, 5);
+  hazardOutline(ctx, 2.4);
+  // Black/white chevrons marching toward the stop.
+  const px = -dy, py = dx, cw = half * 0.5, ca = 7;
+  ctx.save();
+  for (let d = 42; d < len - 12; d += 44) {
+    const cx = ox + dx * d, cy = oy + dy * d;
+    if (crossings.some(c => c.col === Math.floor(cx / T) && c.row === Math.floor(cy / T))) continue;
+    const wave = Math.max(0, Math.sin(t * 13 - d * 0.07));
+    ctx.beginPath();
+    ctx.moveTo(cx - dx * ca + px * cw, cy - dy * ca + py * cw);
+    ctx.lineTo(cx + dx * ca, cy + dy * ca);
+    ctx.lineTo(cx - dx * ca - px * cw, cy - dy * ca - py * cw);
+    ctx.globalAlpha = 0.7 + 0.3 * wave;
+    strokeInk(ctx, WHITE, 4.4, 2);
+  }
+  ctx.restore();
+  // Striped stop bar across the far end.
+  const ex = ox + dx * len, ey = oy + dy * len, capW = half * 2 + 16, capT = 11;
+  const cx = ex - dx * capT * 0.5, cy = ey - dy * capT * 0.5;
+  if (dx !== 0) rr(ctx, cx - capT / 2, cy - capW / 2, capT, capW, 3);
+  else rr(ctx, cx - capW / 2, cy - capT / 2, capW, capT, 3);
+  ctx.fillStyle = hazardPattern(ctx, 0);
+  ctx.fill();
+  if (pulse > 0.6) { ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(); }
+  hazardOutline(ctx, 2.2);
+  bloom(ctx, ex, ey, 34, HAZ_GLOW, 0.22 + 0.12 * pulse);
+}
+
+/** Where a charge drops a bomb: a bomb icon on a hazard badge with a DROP label. */
+function drawDropMarker(ctx: Ctx, x: number, y: number, t: number, phase: number) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * 12 + phase);
+  const by = y - 5 + Math.sin(t * 6 + phase) * 1.2;
+  circ(ctx, x, by, 13.5);
+  ctx.fillStyle = HAZ;
+  ctx.fill();
+  hazardOutline(ctx, 2);
+  // Classic bomb: black shell, cap, curling cord and a live spark poking out of the badge.
+  ctx.save();
+  ctx.translate(x - 1.4, by + 1.8);
+  ctx.save();
+  ctx.rotate(0.62);
+  rr(ctx, -3.2, -11.6, 6.4, 5, 1.2);
+  ctx.fillStyle = '#15181d';
   ctx.fill();
   ctx.restore();
-}
-
-/** Lane rectangle (axis-aligned) from boss center to the far edge of the body at its stop point. */
-function laneRect(bx: number, by: number, plan: ChargePlan, half: number) {
-  const ex = plan.x + plan.dx * BOSS.radius, ey = plan.y + plan.dy * BOSS.radius;
-  const x0 = Math.min(bx, ex), x1 = Math.max(bx, ex), y0 = Math.min(by, ey), y1 = Math.max(by, ey);
-  return plan.dx !== 0 ? { x: x0, y: by - half, w: x1 - x0, h: half * 2 } : { x: bx - half, y: y0, w: half * 2, h: y1 - y0 };
+  ctx.beginPath();
+  ctx.moveTo(5, -8);
+  ctx.quadraticCurveTo(7.5, -13.5, 11.5, -13);
+  ctx.strokeStyle = '#15181d';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  circ(ctx, 0, 0, 8.4);
+  ctx.fillStyle = '#15181d';
+  ctx.fill();
+  ell(ctx, -3, -3, 2.5, 1.5, -0.7);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fill();
+  ctx.restore();
+  const sx = x + 10.6, sy = by - 11.8, sr = 3.6 + pulse * 1.8;
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + t * 3;
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(a - 0.35) * sr * 0.35, sy + Math.sin(a - 0.35) * sr * 0.35);
+    ctx.lineTo(sx + Math.cos(a) * sr, sy + Math.sin(a) * sr);
+    ctx.lineTo(sx + Math.cos(a + 0.35) * sr * 0.35, sy + Math.sin(a + 0.35) * sr * 0.35);
+  }
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.fillStyle = WHITE;
+  ctx.fill();
+  // Label plate.
+  const ly = y + 14;
+  rr(ctx, x - 17, ly - 6.5, 34, 13, 3);
+  ctx.fillStyle = INK;
+  ctx.fill();
+  ctx.strokeStyle = HAZ;
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0.5px';
+  ctx.fillStyle = HAZ;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('DROP', x + 0.3, ly + 0.7);
+  (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0px';
 }
 
 function playerInCharge(game: Game, b: Boss, plan: ChargePlan) {
@@ -1872,94 +2553,26 @@ function playerInCharge(game: Game, b: Boss, plan: ChargePlan) {
   return side < BOSS.radius + C.radius && along > 0 && along < plan.travelled + BOSS.radius + C.radius;
 }
 
+function chargeBox(bx: number, by: number, plan: ChargePlan): Rect {
+  return laneBox(bx, by, plan.dx, plan.dy, plan.travelled + BOSS.radius, BOSS.radius);
+}
+
 function drawChargeLane(ctx: Ctx, game: Game, b: Boss, bx: number, by: number, progress: number) {
   const plan = planCharge(game, b);
-  const t = game.time;
-  const half = BOSS.radius;
-  const lane = laneRect(bx, by, plan, half);
-  const len = plan.travelled + BOSS.radius;
-  if (len < 4) return;
-  const pulse = 0.5 + 0.5 * Math.sin(t * 16);
-  ctx.save();
-  // Base fill + scrolling hazard hatching.
-  rr(ctx, lane.x, lane.y, lane.w, lane.h, 6);
-  ctx.globalAlpha = 0.42 + 0.14 * pulse;
-  ctx.fillStyle = HOT;
-  ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.globalAlpha = 0.55;
-  hatch(ctx, lane.x, lane.y, lane.w, lane.h, '#ff8a96', t * 26 * (plan.dx + plan.dy >= 0 ? 1 : -1), 4, 14);
-  // Countdown sweep: the lane fills solid from the King toward the stop as the wind-up runs out.
-  const sweep = len * clamp01(progress);
-  const sx = plan.dx < 0 ? bx - sweep : bx, sy = plan.dy < 0 ? by - sweep : by;
-  const sw = plan.dx !== 0 ? sweep : half * 2, sh = plan.dy !== 0 ? sweep : half * 2;
-  const fx = plan.dx !== 0 ? sx : bx - half, fy = plan.dy !== 0 ? sy : by - half;
-  ctx.globalAlpha = 0.82;
-  ctx.fillStyle = '#ff4d5e';
-  ctx.fillRect(fx, fy, sw, sh);
-  ctx.globalAlpha = 0.5;
-  hatch(ctx, fx, fy, sw, sh, '#ffd0d5', t * 26, 3, 14);
-  // Bright leading edge of the sweep.
-  const lx = bx + plan.dx * sweep, ly = by + plan.dy * sweep;
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#fff1f2';
-  if (plan.dx !== 0) ctx.fillRect(lx - 2, by - half, 4, half * 2);
-  else ctx.fillRect(bx - half, ly - 2, half * 2, 4);
-  ctx.restore();
-  // Outline: ink under a pale rim.
-  rr(ctx, lane.x, lane.y, lane.w, lane.h, 6);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  ctx.strokeStyle = HOT_PALE;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  // Chevrons marching toward the stop.
-  for (let d = 48; d < len - 8; d += 48) {
-    const cx = bx + plan.dx * d, cy = by + plan.dy * d;
-    const wave = 0.55 + 0.45 * Math.max(0, Math.sin(t * 14 - d * 0.06));
-    const px = -plan.dy, py = plan.dx;
-    ctx.beginPath();
-    ctx.moveTo(cx - plan.dx * 7 + px * 13, cy - plan.dy * 7 + py * 13);
-    ctx.lineTo(cx + plan.dx * 6, cy + plan.dy * 6);
-    ctx.lineTo(cx - plan.dx * 7 - px * 13, cy - plan.dy * 7 - py * 13);
-    ctx.globalAlpha = wave;
-    strokeInk(ctx, '#fff1f2', 4, 1.6);
-  }
-  ctx.globalAlpha = 1;
-  // Hard end-cap at the stop point.
-  const ex = plan.x + plan.dx * BOSS.radius, ey = plan.y + plan.dy * BOSS.radius;
-  const capW = half * 2 + 16;
-  if (plan.dx !== 0) rr(ctx, ex - 4 - plan.dx * 2, ey - capW / 2, 8, capW, 3);
-  else rr(ctx, ex - capW / 2, ey - 4 - plan.dy * 2, capW, 8, 3);
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.fillStyle = pulse > 0.5 ? '#fff1f2' : HOT;
-  ctx.fill();
-  ctx.restore();
-  bloom(ctx, ex, ey, 44, HOT, 0.35 + 0.15 * pulse);
-  for (const c of plan.drops) drawBombGlyph(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T, t);
+  drawHazardLane(ctx, game, bx, by, plan.dx, plan.dy, plan.travelled + BOSS.radius, BOSS.radius, progress);
 }
 
 function drawReticle(ctx: Ctx, x: number, y: number, t: number, progress: number, tight: number) {
   const pulse = 0.5 + 0.5 * Math.sin(t * 18);
   ctx.save();
-  // Tile fill + hatching.
-  rr(ctx, x - 23, y - 23, 46, 46, 6);
-  ctx.globalAlpha = 0.4 + 0.15 * pulse;
-  ctx.fillStyle = HOT;
-  ctx.fill();
+  // Tile: dim hazard stripes, a countdown pie of solid tape, white-on-ink outline.
+  rr(ctx, x - 22, y - 22, 44, 44, 6);
   ctx.save();
   ctx.clip();
-  ctx.globalAlpha = 0.5;
-  hatch(ctx, x - 23, y - 23, 46, 46, '#ff8a96', t * 20, 4, 12);
-  // Countdown pie.
-  ctx.globalAlpha = 0.75;
-  ctx.fillStyle = '#ff4d5e';
+  ctx.fillStyle = hazardPattern(ctx, t * 20);
+  ctx.globalAlpha = 0.34 + 0.12 * pulse;
+  ctx.fillRect(x - 22, y - 22, 44, 44);
+  ctx.globalAlpha = 0.95;
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.arc(x, y, 40, -Math.PI / 2, -Math.PI / 2 + TAU * clamp01(progress));
@@ -1967,37 +2580,39 @@ function drawReticle(ctx: Ctx, x: number, y: number, t: number, progress: number
   ctx.fill();
   ctx.restore();
   ctx.globalAlpha = 1;
-  // Corner brackets.
-  const s = 21 - tight * 5;
+  rr(ctx, x - 22, y - 22, 44, 44, 6);
+  hazardOutline(ctx, 2);
+  // Corner brackets closing in as the bombs fall.
+  const s = 26 - tight * 5;
   ctx.beginPath();
   for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     ctx.moveTo(x + cx * s, y + cy * (s - 9));
     ctx.lineTo(x + cx * s, y + cy * s);
     ctx.lineTo(x + cx * (s - 9), y + cy * s);
   }
-  strokeInk(ctx, HOT_PALE, 3, 1.6);
+  strokeInk(ctx, WHITE, 3, 1.6);
   // Rotating ring segments + crosshair ticks.
   const rot = t * 3;
-  const rr0 = 14 - tight * 3;
+  const r0 = 13 - tight * 3;
   for (let i = 0; i < 4; i++) {
     ctx.beginPath();
-    ctx.arc(x, y, rr0, rot + i * Math.PI / 2 + 0.25, rot + (i + 1) * Math.PI / 2 - 0.25);
-    strokeInk(ctx, HOT_PALE, 2.4, 1.4);
+    ctx.arc(x, y, r0, rot + i * Math.PI / 2 + 0.28, rot + (i + 1) * Math.PI / 2 - 0.28);
+    strokeInk(ctx, WHITE, 2.6, 1.5);
   }
   ctx.beginPath();
   for (const [ax, ay] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-    ctx.moveTo(x + ax * (rr0 - 4), y + ay * (rr0 - 4));
-    ctx.lineTo(x + ax * (rr0 + 5), y + ay * (rr0 + 5));
+    ctx.moveTo(x + ax * (r0 - 4), y + ay * (r0 - 4));
+    ctx.lineTo(x + ax * (r0 + 5), y + ay * (r0 + 5));
   }
-  strokeInk(ctx, HOT_PALE, 2.2, 1.4);
-  circ(ctx, x, y, 3.2 + pulse * 1.5);
-  ctx.fillStyle = '#fff1f2';
+  strokeInk(ctx, WHITE, 2.2, 1.4);
+  circ(ctx, x, y, 3.4 + pulse * 1.4);
+  ctx.fillStyle = HAZ;
   ctx.fill();
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.6;
   ctx.stroke();
   ctx.restore();
-  bloom(ctx, x, y, 36, HOT, 0.3 + 0.15 * pulse);
+  bloom(ctx, x, y, 30, HAZ_GLOW, 0.18 + 0.1 * pulse);
 }
 
 /** Where a kicked bomb would slide: from its tile until the next crate, wall or bomb. */
@@ -2013,51 +2628,15 @@ function kickPath(game: Game, b: Boss) {
   }
   return { mark, col, row, n, dx, dy };
 }
+const KICK_HALF = 19;
 
 function drawKickLane(ctx: Ctx, game: Game, b: Boss, progress: number) {
   const path = kickPath(game, b);
   if (!path) return;
-  const { mark, col, row, n, dx, dy } = path;
-  const t = game.time;
-  const pulse = 0.5 + 0.5 * Math.sin(t * 16);
+  const { mark, n, dx, dy } = path;
   const x0 = (mark.col + 0.5) * T, y0 = (mark.row + 0.5) * T;
-  const x1 = (col + 0.5) * T, y1 = (row + 0.5) * T;
-  ctx.save();
-  if (n > 0) {
-    const half = 19;
-    const rx = Math.min(x0, x1) - (dx ? 0 : half), ry = Math.min(y0, y1) - (dy ? 0 : half);
-    const rw = Math.abs(x1 - x0) + (dx ? 0 : half * 2), rh = Math.abs(y1 - y0) + (dy ? 0 : half * 2);
-    rr(ctx, rx, ry, rw, rh, 6);
-    ctx.globalAlpha = 0.42 + 0.14 * pulse;
-    ctx.fillStyle = HOT;
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.globalAlpha = 0.5;
-    hatch(ctx, rx, ry, rw, rh, '#ff8a96', t * 26, 4, 14);
-    ctx.restore();
-    ctx.globalAlpha = 1;
-    rr(ctx, rx, ry, rw, rh, 6);
-    ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
-    ctx.strokeStyle = HOT_PALE; ctx.lineWidth = 2; ctx.stroke();
-    for (let k = 1; k <= n; k++) {
-      const cx = x0 + dx * k * T, cy = y0 + dy * k * T;
-      const lit = progress * n >= k - 1;
-      ctx.globalAlpha = lit ? 1 : 0.45;
-      ctx.beginPath();
-      ctx.moveTo(cx - dx * 7 - dy * 11, cy - dy * 7 + dx * 11);
-      ctx.lineTo(cx + dx * 6, cy + dy * 6);
-      ctx.lineTo(cx - dx * 7 + dy * 11, cy - dy * 7 - dx * 11);
-      strokeInk(ctx, '#fff1f2', 4, 1.6);
-    }
-    ctx.globalAlpha = 1;
-    // Stop cap.
-    if (dx) rr(ctx, x1 + dx * 22 - 4, y1 - 24, 8, 48, 3); else rr(ctx, x1 - 24, y1 + dy * 22 - 4, 48, 8, 3);
-    ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke();
-    ctx.fillStyle = pulse > 0.5 ? '#fff1f2' : HOT; ctx.fill();
-  }
-  ctx.restore();
-  drawReticle(ctx, x0, y0, t, progress, 0.3);
+  if (n > 0) drawHazardLane(ctx, game, x0, y0, dx, dy, n * T + KICK_HALF + 3, KICK_HALF, progress);
+  drawReticle(ctx, x0, y0, game.time, progress, 0.3);
 }
 
 export function drawBossFloorWarnings(ctx: Ctx, game: Game, b: Boss, alpha: number) {
@@ -2078,48 +2657,95 @@ export function drawBossFloorWarnings(ctx: Ctx, game: Game, b: Boss, alpha: numb
 }
 
 const ATTACK_LABELS = { forge: 'FORGE DROP', kick: 'BOILER KICK', charge: 'PRESSURE CHARGE' } as const;
+/** The King's drawn extent around its center (smokestack tops, shoulder spikes, feet), world units. */
+const BOSS_EXTENT = { top: 124, side: 86, bottom: 46 } as const;
+const TAG_FONT = '800 12px ui-monospace, SFMono-Regular, Menlo, monospace';
 
-/** Attack name tag in the shared banner style (dark panel, accent stroke + top bar, uppercase mono). */
-function drawAttackTag(ctx: Ctx, label: string, cx: number, cy: number, accent: string, remaining: number, t: number) {
+/**
+ * Places the attack tag where it never covers the King: above the smokestacks when there is room
+ * below the top wall, else beside the body at crown height, else below; never over the threat
+ * shapes or the player.
+ */
+function placeAttackTag(game: Game, b: Boss, bx: number, by: number, w: number, h: number): Rect {
+  const avoid: Rect[] = [];
+  if (b.attack === 'charge') avoid.push(chargeBox(bx, by, planCharge(game, b)));
+  else if (b.attack === 'kick') {
+    const path = kickPath(game, b);
+    if (path) {
+      const x0 = (path.mark.col + 0.5) * T, y0 = (path.mark.row + 0.5) * T;
+      avoid.push(laneBox(x0, y0, path.dx, path.dy, path.n * T + KICK_HALF + 3, KICK_HALF + 8));
+      avoid.push({ x: x0 - 28, y: y0 - 28, w: 56, h: 56 });
+    }
+  } else for (const m of b.marks) avoid.push({ x: m.col * T - 6, y: m.row * T - 6, w: T + 12, h: T + 12 });
+  if (!game.dead) avoid.push({ x: game.player.x - 24, y: game.player.y - 62, w: 48, h: 80 });
+  const body: Rect = { x: bx - BOSS_EXTENT.side, y: by - BOSS_EXTENT.top, w: BOSS_EXTENT.side * 2, h: BOSS_EXTENT.top + BOSS_EXTENT.bottom };
+  const minX = T + 4, maxX = ARENA_W - T - 4, minY = T + 4, maxY = ARENA_H - T - 4, gap = 10;
+  const clampX = (x: number) => Math.max(minX, Math.min(maxX - w, x));
+  const beside = by - 66 - h / 2;
+  const preferLeft = game.player.x > bx + 24;
+  const right: Rect = { x: bx + BOSS_EXTENT.side + gap, y: beside, w, h };
+  const left: Rect = { x: bx - BOSS_EXTENT.side - gap - w, y: beside, w, h };
+  const candidates: Rect[] = [
+    { x: clampX(bx - w / 2), y: by - BOSS_EXTENT.top - gap - h, w, h },
+    ...(preferLeft ? [left, right] : [right, left]),
+    { x: clampX(bx - w / 2), y: by + BOSS_EXTENT.bottom + gap, w, h },
+  ];
+  const blasts: Rect[] = [];
+  for (const k of blastCells(game)) blasts.push({ x: Math.floor(k / 64) * T + 3, y: (k % 64) * T + 3, w: T - 6, h: T - 6 });
+  for (const strict of [true, false]) {
+    for (const c of candidates) {
+      if (c.x < minX || c.x + c.w > maxX || c.y < minY || c.y + c.h > maxY) continue;
+      if (overlaps(c, body) || avoid.some(a => overlaps(c, a))) continue;
+      if (strict && blasts.some(a => overlaps(c, a))) continue;
+      return c;
+    }
+  }
+  // Nothing clean: beside the body on the roomier side, clamped into the arena.
+  const side = bx < ARENA_W / 2 ? right : left;
+  return { x: clampX(side.x), y: Math.max(minY, Math.min(maxY - h, side.y)), w, h };
+}
+
+/** Attack name tag in the shared banner style (dark plate, hazard-tape top bar, uppercase mono). */
+function drawAttackTag(ctx: Ctx, label: string, box: Rect, remaining: number, t: number) {
+  const { x, y, w, h } = box;
   ctx.save();
-  ctx.font = '800 12px ui-monospace, SFMono-Regular, Menlo, monospace';
-  (ctx as Ctx & { letterSpacing: string }).letterSpacing = '1px';
-  const tw = ctx.measureText(label).width;
-  const w = Math.ceil(tw + 46), h = 26;
-  const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
   rr(ctx, x, y, w, h, 6);
-  ctx.fillStyle = 'rgba(11,20,27,0.94)';
+  ctx.fillStyle = 'rgba(11,14,18,0.95)';
   ctx.fill();
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = accent;
-  ctx.fillRect(x, y, w, 3);
+  ctx.fillStyle = hazardPattern(ctx, t * 30);
+  ctx.fillRect(x, y, w, 4);
   // Remaining wind-up as a thin bar along the bottom.
-  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = HAZ;
+  ctx.globalAlpha = 0.9;
   ctx.fillRect(x, y + h - 3, w * clamp01(remaining), 3);
   ctx.restore();
   rr(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, 5.5);
-  ctx.strokeStyle = accent;
+  ctx.strokeStyle = HAZ;
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  // Warning glyph.
+  // Warning glyph: yellow triangle, black bang.
   const gx = x + 15, gy = y + h / 2 + 1;
   const on = Math.sin(t * 18) > -0.2;
-  pts(ctx, [gx, gy - 7, gx + 7.5, gy + 6, gx - 7.5, gy + 6]);
+  pts(ctx, [gx, gy - 7.5, gx + 8, gy + 6, gx - 8, gy + 6]);
   ctx.lineJoin = 'round';
-  ctx.fillStyle = on ? accent : '#7a1a26';
+  ctx.fillStyle = on ? HAZ : '#8a6d14';
   ctx.fill();
-  ctx.fillStyle = '#0b141b';
-  ctx.fillRect(gx - 1, gy - 3, 2, 5);
-  ctx.fillRect(gx - 1, gy + 3, 2, 1.6);
-  ctx.fillStyle = '#ffeef0';
+  ctx.fillStyle = INK;
+  ctx.fillRect(gx - 1.1, gy - 3.5, 2.2, 5.5);
+  ctx.fillRect(gx - 1.1, gy + 3, 2.2, 1.8);
+  ctx.font = TAG_FONT;
+  (ctx as Ctx & { letterSpacing: string }).letterSpacing = '1px';
+  ctx.fillStyle = WHITE;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, x + 28, y + h / 2 + 1);
+  (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0px';
   ctx.restore();
 }
 
-/** Red "!" badge with a chevron tail hovering over the player when they stand in the danger zone. */
+/** Hazard "!" badge with a chevron tail hovering over the player when they stand in the danger zone. */
 function drawAlertMarker(ctx: Ctx, x: number, y: number, t: number) {
   const bob = Math.sin(t * 14) * 2;
   const s = 1 + 0.08 * Math.abs(Math.sin(t * 9));
@@ -2127,46 +2753,34 @@ function drawAlertMarker(ctx: Ctx, x: number, y: number, t: number) {
   ctx.translate(x, y + bob);
   ctx.scale(s, s);
   ctx.beginPath();
-  ctx.roundRect(-10, -26, 20, 19, 5);
-  ctx.moveTo(-6, -8); ctx.lineTo(0, 0); ctx.lineTo(6, -8);
+  ctx.roundRect(-11, -28, 22, 21, 5);
+  ctx.moveTo(-6.5, -8); ctx.lineTo(0, 0); ctx.lineTo(6.5, -8);
   ctx.closePath();
   ctx.lineJoin = 'round';
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 6.4;
   ctx.stroke();
-  ctx.fillStyle = HOT;
+  ctx.strokeStyle = WHITE;
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  ctx.fillStyle = HAZ;
+  ctx.fill();
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.roundRect(-2, -24, 4, 10.5, 1.5);
   ctx.fill();
   ctx.beginPath();
-  ctx.roundRect(-10, -26, 20, 19, 5);
-  ctx.strokeStyle = HOT_PALE;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
+  ctx.arc(0, -10.5, 2.2, 0, TAU);
+  ctx.fill();
   ctx.restore();
-  ctx.save();
-  ctx.translate(x, y + bob);
-  ctx.scale(s, s);
-  text(ctx, '!', 0, -11.5, 15, '#ffffff', 'center', 800);
-  ctx.restore();
-  bloom(ctx, x, y - 14 + bob, 22, HOT, 0.5);
+  bloom(ctx, x, y - 14 + bob, 24, HAZ_GLOW, 0.35);
 }
 
 export function drawBossOverlays(ctx: Ctx, game: Game, b: Boss, alpha: number) {
   const bx = lerp(b.previousX, b.x, alpha), by = lerp(b.previousY, b.y, alpha);
   const t = game.time;
   if (b.hp <= 0) {
-    // The crown pops off in a tumbling arc.
-    const d = Math.max(0, game.clearAge);
-    const u = d - CROWN_POP;
-    if (u >= 0 && d < STAGING.bossDeath) {
-      const x = bx + 80 * u, y = by - 66 - 300 * u + 380 * u * u;
-      ctx.save();
-      ctx.globalAlpha = clamp01((STAGING.bossDeath - d) / 0.12);
-      bloom(ctx, x, y, 38, K.goldLight, 0.55);
-      ctx.translate(x, y);
-      ctx.scale(1.15, 1.15);
-      drawCrown(ctx, 0, 0, u * 7);
-      ctx.restore();
-    }
+    drawBossDeathOverlays(ctx, game, bx, by);
     return;
   }
   if (b.state === 'flight') {
@@ -2186,9 +2800,19 @@ export function drawBossOverlays(ctx: Ctx, game: Game, b: Boss, alpha: number) {
   if (b.state === 'telegraph' || b.state === 'flight' || (b.state === 'rush' && b.attack === 'charge')) {
     const duration = b.attack === 'forge' ? BOSS.forgeWarning : b.attack === 'kick' ? BOSS.kickWarning : BOSS.chargeWarning;
     const remaining = b.state === 'telegraph' ? clamp01(b.timer / duration) : 0;
-    const above = by - 120;
-    const y = above >= 16 ? above : by + 66;
-    drawAttackTag(ctx, ATTACK_LABELS[b.attack], bx, y, HOT, remaining, t);
+    const label = ATTACK_LABELS[b.attack];
+    ctx.save();
+    ctx.font = TAG_FONT;
+    (ctx as Ctx & { letterSpacing: string }).letterSpacing = '1px';
+    const w = Math.ceil(ctx.measureText(label).width + 44);
+    (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0px';
+    ctx.restore();
+    if (b.attack === 'charge') {
+      // Drop markers ride above the actors: the first drop sits right at the King's feet.
+      planCharge(game, b).drops.forEach((c, i) => drawDropMarker(ctx, (c.col + 0.5) * T, (c.row + 0.5) * T, t, i * 1.7));
+    }
+    const box = placeAttackTag(game, b, bx, by, w, 26);
+    drawAttackTag(ctx, label, { x: Math.round(box.x), y: Math.round(box.y), w, h: 26 }, remaining, t);
     // Warn the player when they stand inside the attack.
     let danger = false;
     if (b.attack === 'charge') danger = playerInCharge(game, b, planCharge(game, b));
