@@ -34,7 +34,7 @@ const PHASE_COLORS = {
 const COPPER = '#c9773a', COPPER_DARK = '#8e4a24', COPPER_LIGHT = '#f4bf86', LENS = '#2fd8f5', LENS_RIM = '#0a5a73';
 const BRASS = '#ffcc66', AZURE = '#3d8cff';
 /** Minion colors by variant, exactly as the arena picks them (minion id % 2): 0 valve-imp (hot magenta), 1 piston-imp (lime). */
-const MINION_ICON = ['#ff4fd0', '#9be34a'], MINION_ICON_DARK = ['#8a1f6e', '#3f7a1c'];
+const MINION_ICON = ['#ff4fd0', '#9be34a'];
 /** Rival A keeps an orange owner accent (HP pips, bomb band); its body is the steel welder. */
 const RIVAL_ICON = {
   1: { accent: '#ffb547', dark: '#4a5560', light: '#c9d3dc' },
@@ -43,6 +43,8 @@ const RIVAL_ICON = {
 /** Rival A, the Welder: steel-silver body, gunmetal shade, ember-orange visor and valve band. */
 const WELDER = { light: '#c9d3dc', mid: '#8e9aa6', dark: '#4a5560', shine: '#f4f8fb', ember: '#ff8a3d', emberHot: '#ffd2a6' } as const;
 const X_RED = '#ff5a4a';
+/** Bomb Up's steel-white (shared with the arena badge and the cabinet legend); never the player's cyan. */
+const BOMB_UP = '#e8eef5';
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeIn = (t: number) => t * t * t;
@@ -231,80 +233,124 @@ function minionIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number
   else valveIcon(ctx, x, y, alive, time, id);
 }
 
-/** Piston-imp head: acid-lime gremlin, narrow body with piston rings, twin exhaust pipes, one eye. */
-function pistonIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
-  const body = alive ? MINION_ICON[1] : '#3a4a53';
-  const dark = alive ? MINION_ICON_DARK[1] : '#2a363d';
-  y += alive ? Math.sin(time * 6 + i * 1.7) * 0.8 : 0;
+/**
+ * Imp icons, drawn from the same part list as the cabinet's #i-valve / #i-piston symbols (index.html)
+ * and matching the arena designs: the valve-imp is a squat round magenta blob with stubby horns, a
+ * valve-wheel crest and a fanged grin; the piston-imp is an upright lime canister bot with steel ring
+ * bands and twin exhaust stacks, standing on a coil spring. Coordinates are the arena's (origin at the
+ * body's bottom center); ink is the outline width under a fill, stroke a line drawn on its own.
+ */
+type ImpPart = { d: string; fill?: string; ink?: number; stroke?: string; sw?: number; alpha?: number; clip?: string; role?: string };
+const VALVE_IMP: ImpPart[] = [
+  {d: 'M -9 -3 H -5 A 2 2 0 0 1 -3 -1 V 0 A 3 3 0 0 1 -6 3 H -8 A 3 3 0 0 1 -11 0 V -1 A 2 2 0 0 1 -9 -3 Z', fill: '#2a1026', ink: 3.2},
+  {d: 'M 5 -3 H 9 A 2 2 0 0 1 11 -1 V 0 A 3 3 0 0 1 8 3 H 6 A 3 3 0 0 1 3 0 V -1 A 2 2 0 0 1 5 -3 Z', fill: '#2a1026', ink: 3.2},
+  {d: 'M -8 -22 L -14 -31 L -3 -25 Z', fill: '#f3d2a2', ink: 2.8},
+  {d: 'M 8 -22 L 14 -31 L 3 -25 Z', fill: '#f3d2a2', ink: 2.8},
+  {d: 'M -0.8 -33 H 0.8 A 1 1 0 0 1 1.8 -32 V -26 A 1 1 0 0 1 0.8 -25 H -0.8 A 1 1 0 0 1 -1.8 -26 V -32 A 1 1 0 0 1 -0.8 -33 Z', fill: '#3b4148', ink: 2.6},
+  {d: 'M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z', fill: '#ff4fd0', ink: 4},
+  {d: 'M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z', fill: '#ffffff', clip: 'M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z'},
+  {d: 'M -16.5 -11 A 18.5 13.5 0 1 0 20.5 -11 A 18.5 13.5 0 1 0 -16.5 -11 Z', fill: '#ff4fd0', clip: 'M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z'},
+  {d: 'M -20 1 A 20 6 0 1 0 20 1 A 20 6 0 1 0 -20 1 Z', fill: '#8a1f6e', clip: 'M -18.5 -12.5 A 18.5 13.5 0 1 0 18.5 -12.5 A 18.5 13.5 0 1 0 -18.5 -12.5 Z'},
+  {d: 'M -13.145 -18.248 A 4.5 2.2 -22.918 1 0 -4.855 -21.752 A 4.5 2.2 -22.918 1 0 -13.145 -18.248 Z', fill: '#ffffff', alpha: 0.5},
+  {d: 'M -7.5 -5.5 H 7.5 A 2.5 2.5 0 0 1 10 -3 V -3 A 2.5 2.5 0 0 1 7.5 -0.5 H -7.5 A 2.5 2.5 0 0 1 -10 -3 V -3 A 2.5 2.5 0 0 1 -7.5 -5.5 Z', fill: '#2a0a22'},
+  {d: 'M -8 -5.5 L -5.8 -2.2 L -3.6 -5.5 Z', fill: '#ffeccc'},
+  {d: 'M -3 -5.5 L -0.8 -2.2 L 1.4 -5.5 Z', fill: '#ffeccc'},
+  {d: 'M 2 -5.5 L 4.2 -2.2 L 6.4 -5.5 Z', fill: '#ffeccc'},
+  {d: 'M -7.4 -14 A 7.4 7.4 0 1 0 7.4 -14 A 7.4 7.4 0 1 0 -7.4 -14 Z', fill: '#fff4cf', ink: 3.2, role: 'eye'},
+  {d: 'M -2.7 -13.2 A 3.3 3.3 0 1 0 3.9 -13.2 A 3.3 3.3 0 1 0 -2.7 -13.2 Z', fill: '#1e0818', role: 'pupil'},
+  {d: 'M -1.7 -14.6 A 1.1 1.1 0 1 0 0.5 -14.6 A 1.1 1.1 0 1 0 -1.7 -14.6 Z', fill: '#ffffff', role: 'pupil'},
+  {d: 'M -9.5 -23.5 L 9.5 -23.5 L 7.5 -20.2 L 0 -21.6 L -7.5 -20.2 Z', fill: '#8a1f6e', ink: 2},
+  {d: 'M -5.4 -33 A 5.4 5.4 0 1 0 5.4 -33 A 5.4 5.4 0 1 0 -5.4 -33 Z', stroke: '#04080b', sw: 4.6},
+  {d: 'M -5.4 -33 A 5.4 5.4 0 1 0 5.4 -33 A 5.4 5.4 0 1 0 -5.4 -33 Z', stroke: '#ffcc66', sw: 2.2},
+  {d: 'M -5.4 -33 L 5.4 -33 M -2.7 -37.677 L 2.7 -28.323 M 2.7 -37.677 L -2.7 -28.323', stroke: '#e0a54f', sw: 1.5},
+  {d: 'M -1.6 -33 A 1.6 1.6 0 1 0 1.6 -33 A 1.6 1.6 0 1 0 -1.6 -33 Z', fill: '#ffe2a0'},
+];
+const PISTON_IMP: ImpPart[] = [
+  {d: 'M -7.5 8 A 7.5 2.8 0 1 0 7.5 8 A 7.5 2.8 0 1 0 -7.5 8 Z', fill: '#16240d', ink: 3.2},
+  {d: 'M 0 7 L -5.5 6.417 L 5.5 5.25 L -5.5 4.083 L 5.5 2.917 L -5.5 1.75 L 5.5 0.583 L 0 0', stroke: '#04080b', sw: 4.8},
+  {d: 'M 0 7 L -5.5 6.417 L 5.5 5.25 L -5.5 4.083 L 5.5 2.917 L -5.5 1.75 L 5.5 0.583 L 0 0', stroke: '#aab6c0', sw: 2},
+  {d: 'M -7.6 -44 H -5.4 A 1.5 1.5 0 0 1 -3.9 -42.5 V -29.5 A 1.5 1.5 0 0 1 -5.4 -28 H -7.6 A 1.5 1.5 0 0 1 -9.1 -29.5 V -42.5 A 1.5 1.5 0 0 1 -7.6 -44 Z', fill: '#4a525c', ink: 3},
+  {d: 'M -7.4 -42 H -7.4 A 0.7 0.7 0 0 1 -6.7 -41.3 V -30.7 A 0.7 0.7 0 0 1 -7.4 -30 H -7.4 A 0.7 0.7 0 0 1 -8.1 -30.7 V -41.3 A 0.7 0.7 0 0 1 -7.4 -42 Z', fill: '#8d98a2'},
+  {d: 'M -10.5 -44.5 A 4 1.8 0 1 0 -2.5 -44.5 A 4 1.8 0 1 0 -10.5 -44.5 Z', fill: '#6b7480', ink: 2.4},
+  {d: 'M -8.7 -44.5 A 2.2 0.9 0 1 0 -4.3 -44.5 A 2.2 0.9 0 1 0 -8.7 -44.5 Z', fill: '#140c10'},
+  {d: 'M 5.4 -44 H 7.6 A 1.5 1.5 0 0 1 9.1 -42.5 V -29.5 A 1.5 1.5 0 0 1 7.6 -28 H 5.4 A 1.5 1.5 0 0 1 3.9 -29.5 V -42.5 A 1.5 1.5 0 0 1 5.4 -44 Z', fill: '#4a525c', ink: 3},
+  {d: 'M 5.6 -42 H 5.6 A 0.7 0.7 0 0 1 6.3 -41.3 V -30.7 A 0.7 0.7 0 0 1 5.6 -30 H 5.6 A 0.7 0.7 0 0 1 4.9 -30.7 V -41.3 A 0.7 0.7 0 0 1 5.6 -42 Z', fill: '#8d98a2'},
+  {d: 'M 2.5 -44.5 A 4 1.8 0 1 0 10.5 -44.5 A 4 1.8 0 1 0 2.5 -44.5 Z', fill: '#6b7480', ink: 2.4},
+  {d: 'M 4.3 -44.5 A 2.2 0.9 0 1 0 8.7 -44.5 A 2.2 0.9 0 1 0 4.3 -44.5 Z', fill: '#140c10'},
+  {d: 'M -12 -32 L -12 0 A 12 3.6 0 0 0 12 0 L 12 -32 A 12 3.6 0 0 0 -12 -32 Z', fill: '#9be34a', ink: 4.4},
+  {d: 'M 5 -31 H 7.5 A 4 4 0 0 1 11.5 -27 V -4 A 4 4 0 0 1 7.5 0 H 5 V -31 Z', fill: '#3f7a1c', alpha: 0.55},
+  {d: 'M -8.5 -30 H -8.5 A 1.5 1.5 0 0 1 -7 -28.5 V -3.5 A 1.5 1.5 0 0 1 -8.5 -2 H -8.5 A 1.5 1.5 0 0 1 -10 -3.5 V -28.5 A 1.5 1.5 0 0 1 -8.5 -30 Z', fill: '#ffffff', alpha: 0.4},
+  {d: 'M 12.6 -26.5 A 12.6 3.6 0 0 1 -12.6 -26.5 L -12.6 -29.1 A 12.6 3.6 0 0 0 12.6 -29.1 Z', fill: '#7d8a95', ink: 2.2},
+  {d: 'M 12.6 -4.5 A 12.6 3.6 0 0 1 -12.6 -4.5 L -12.6 -7.1 A 12.6 3.6 0 0 0 12.6 -7.1 Z', fill: '#7d8a95', ink: 2.2},
+  {d: 'M -12 -32 A 12 3.6 0 1 0 12 -32 A 12 3.6 0 1 0 -12 -32 Z', fill: '#bded89', ink: 2.8},
+  {d: 'M -8.5 -32 A 8.5 2.2 0 1 0 8.5 -32 A 8.5 2.2 0 1 0 -8.5 -32 Z', fill: '#3f7a1c'},
+  {d: 'M -2.5 -11.5 H 2.5 A 2 2 0 0 1 4.5 -9.5 V -9.5 A 2 2 0 0 1 2.5 -7.5 H -2.5 A 2 2 0 0 1 -4.5 -9.5 V -9.5 A 2 2 0 0 1 -2.5 -11.5 Z', fill: '#0f1f08'},
+  {d: 'M -3 -11.5 L -1.5 -8.8 L 0 -11.5 Z', fill: '#ffeccc'},
+  {d: 'M 0.5 -11.5 L 2 -8.8 L 3.5 -11.5 Z', fill: '#ffeccc'},
+  {d: 'M -6.2 -19 A 6.2 6.2 0 1 0 6.2 -19 A 6.2 6.2 0 1 0 -6.2 -19 Z', fill: '#fff4cf', ink: 3.2, role: 'eye'},
+  {d: 'M -2.8 -18.3 A 3.3 3.3 0 1 0 3.8 -18.3 A 3.3 3.3 0 1 0 -2.8 -18.3 Z', fill: '#0c1806', role: 'pupil'},
+  {d: 'M -1.8 -19.6 A 1.1 1.1 0 1 0 0.4 -19.6 A 1.1 1.1 0 1 0 -1.8 -19.6 Z', fill: '#ffffff', role: 'pupil'},
+  {d: 'M -7.5 -26.6 L 7.5 -26.6 L 6 -24 L 0 -25.3 L -6 -24 Z', fill: '#3f7a1c', ink: 2},
+];
+
+const impPaths = new Map<string, Path2D>();
+function impPath(d: string) {
+  let p = impPaths.get(d);
+  if (!p) { p = new Path2D(d); impPaths.set(d, p); }
+  return p;
+}
+
+/** A downed imp keeps its shape in cold blue-grey iron (its eye goes dark). */
+function coldIron(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const g = 30 + 0.3 * (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255));
+  return `rgb(${Math.round(g * 0.8)},${Math.round(g)},${Math.round(g * 1.12)})`;
+}
+
+function drawImp(ctx: Ctx, parts: readonly ImpPart[], alive: boolean) {
+  ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  for (const [w, c, x0, y0, x1, y1] of [[3.8, INK, 3.6, -5, 7.2, -12.6], [1.4, alive ? '#8d98a2' : '#4a5a63', 3.8, -6.2, 6.6, -12]] as const) {
-    ctx.strokeStyle = c;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    ctx.moveTo(x - x0, y + y0); ctx.lineTo(x - x1, y + y1);
-    ctx.moveTo(x + x0, y + y0); ctx.lineTo(x + x1, y + y1);
-    ctx.stroke();
-  }
-  for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(x + s * 7.3, y - 13, 2.6, 1.6, 0, 0, TAU);
-    ctx.fillStyle = alive ? '#6b7480' : '#3c4a52';
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-  box(ctx, x - 7.2, y - 8.4, 14.4, 17.6, INK, 6.4);
-  box(ctx, x - 6, y - 7.2, 12, 15.2, body, 5.4);
-  box(ctx, x - 6, y + 3, 12, 1.6, dark);
-  box(ctx, x - 5.4, y + 5.6, 10.8, 1.6, dark);
-  if (alive) {
-    box(ctx, x - 4, y - 6.2, 3, 1.4, '#ffffff70', 0.7);
-    disc(ctx, x, y - 1.6, 3.4, INK);
-    disc(ctx, x, y - 1.6, 2.7, '#fff4cf');
-    disc(ctx, x + 0.5, y - 1.3, 1.4, '#10180a');
-  } else {
-    disc(ctx, x, y - 1.6, 2.4, '#222e35');
+  const alpha = ctx.globalAlpha;
+  for (const p of parts) {
+    if (!alive && p.role === 'pupil') continue;
+    const path = impPath(p.d);
+    if (p.clip) { ctx.save(); ctx.clip(impPath(p.clip)); }
+    if (p.ink) { ctx.strokeStyle = INK; ctx.lineWidth = p.ink; ctx.stroke(path); }
+    if (p.fill) {
+      ctx.globalAlpha = alpha * (p.alpha ?? 1);
+      ctx.fillStyle = alive ? p.fill : p.role === 'eye' ? '#222e35' : coldIron(p.fill);
+      ctx.fill(path);
+      ctx.globalAlpha = alpha;
+    }
+    if (p.stroke) {
+      ctx.strokeStyle = alive || p.stroke === INK ? p.stroke : coldIron(p.stroke);
+      ctx.lineWidth = p.sw ?? 1;
+      ctx.stroke(path);
+    }
+    if (p.clip) ctx.restore();
   }
 }
 
-/** Valve-imp head: hot-magenta soot gremlin with a brass valve-wheel crest and one big eye. */
+/** Icon scale and vertical offset that center each imp on the old roster head's box. */
+const IMP_FIT = { valve: { s: 0.48, oy: 5.2 }, piston: { s: 0.42, oy: 3.9 } } as const;
+
+function impIcon(ctx: Ctx, kind: 'valve' | 'piston', x: number, y: number, alive: boolean, time: number, i: number) {
+  const fit = IMP_FIT[kind];
+  ctx.save();
+  ctx.translate(x, y + fit.oy + (alive ? Math.sin(time * 6 + i * 1.7) * 0.8 : 0));
+  ctx.scale(fit.s, fit.s);
+  drawImp(ctx, kind === 'valve' ? VALVE_IMP : PISTON_IMP, alive);
+  ctx.restore();
+}
+
+/** Piston-imp head: the lime canister bot on its spring. */
+function pistonIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
+  impIcon(ctx, 'piston', x, y, alive, time, i);
+}
+
+/** Valve-imp head: the magenta blob with horns, valve-wheel crest and fanged grin. */
 function valveIcon(ctx: Ctx, x: number, y: number, alive: boolean, time: number, i: number) {
-  const body = alive ? MINION_ICON[0] : '#3a4a53';
-  const dark = alive ? MINION_ICON_DARK[0] : '#2a363d';
-  const bob = alive ? Math.sin(time * 6 + i * 1.7) * 0.8 : 0;
-  y += bob;
-  // Valve stem + wheel.
-  box(ctx, x - 1.5, y - 9, 3, 4, INK, 1);
-  disc(ctx, x, y - 10, 3.8, INK);
-  ctx.strokeStyle = alive ? BRASS : '#4a5a63';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(x, y - 10, 2.5, 0, TAU);
-  const a = alive ? time * 4 + i : 0;
-  ctx.moveTo(x + Math.cos(a) * 2.5, y - 10 + Math.sin(a) * 2.5);
-  ctx.lineTo(x - Math.cos(a) * 2.5, y - 10 - Math.sin(a) * 2.5);
-  ctx.stroke();
-  // Body, with a thin white highlight edge along its crown.
-  box(ctx, x - 8.5, y - 6.5, 17, 15, INK, [8, 8, 6, 6]);
-  box(ctx, x - 7.2, y - 5.2, 14.4, 12.4, body, [7, 7, 5, 5]);
-  box(ctx, x - 7.2, y + 3, 14.4, 4.2, dark, [0, 0, 5, 5]);
-  if (alive) {
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 0.9;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(x, y + 1.6, 6.1, Math.PI * 1.06, Math.PI * 1.62);
-    ctx.stroke();
-    disc(ctx, x, y - 0.5, 3.6, INK);
-    disc(ctx, x, y - 0.5, 2.9, '#fff4cf');
-    disc(ctx, x + 0.5, y - 0.2, 1.5, '#1a0a10');
-    poly(ctx, [x - 4.5, y - 5, x + 4.5, y - 5, x + 3.5, y - 3.2, x - 3.5, y - 3.2], dark);
-    poly(ctx, [x - 2.5, y + 3.6, x - 1.2, y + 5.6, x, y + 3.6], '#ffeccc');
-    poly(ctx, [x, y + 3.6, x + 1.2, y + 5.6, x + 2.5, y + 3.6], '#ffeccc');
-  } else {
-    disc(ctx, x, y - 0.5, 2.6, '#222e35');
-  }
+  impIcon(ctx, 'valve', x, y, alive, time, i);
 }
 
 const shapes = new Map<string, Path2D>();
@@ -413,12 +459,27 @@ function crossOut(ctx: Ctx, x: number, y: number, r: number) {
   ctx.stroke();
 }
 
+/** Loadout bomb in the Bomb Up look (as #i-bomb): dark iron shell, steel-white rim and sheen, ember spark. */
 function bombGlyph(ctx: Ctx, x: number, y: number, lit: boolean, time: number) {
   disc(ctx, x - 0.5, y + 1.5, 7.3, INK);
-  disc(ctx, x - 0.5, y + 1.5, 6, lit ? '#24394a' : '#1a262e');
-  box(ctx, x - 6.5, y + 0.2, 12, 2.6, lit ? '#27b8b8' : '#24373f', 0.5);
-  disc(ctx, x - 3, y - 1.3, 1.6, lit ? '#d7eef2' : '#3b4e57');
+  disc(ctx, x - 0.5, y + 1.5, 6, lit ? '#26313b' : '#1a262e');
+  if (lit) {
+    ctx.beginPath();
+    ctx.ellipse(x - 1.4, y - 1.6, 4.9, 3.1, 0, 0, TAU);
+    ctx.fillStyle = 'rgba(214,228,238,0.3)';
+    ctx.fill();
+    ctx.strokeStyle = `${BOMB_UP}cc`;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(x - 0.5, y + 1.5, 5.2, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x - 2.9, y - 1, 1.8, 1.2, -0.6, 0, TAU);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  }
   box(ctx, x + 1.5, y - 7, 4, 3.5, INK, 1);
+  box(ctx, x + 2.3, y - 6.3, 2.4, 2.1, lit ? '#9fb0ba' : '#3b4e57', 0.6);
   ctx.strokeStyle = lit ? '#ffbc69' : '#4b5b63';
   ctx.lineWidth = 1.6;
   ctx.lineCap = 'round';
@@ -426,7 +487,11 @@ function bombGlyph(ctx: Ctx, x: number, y: number, lit: boolean, time: number) {
   ctx.moveTo(x + 3.5, y - 6.5);
   ctx.quadraticCurveTo(x + 5.5, y - 10, x + 7.5, y - 9.5);
   ctx.stroke();
-  if (lit) sparkle(ctx, x + 7.8, y - 9.8, 2.6 + Math.sin(time * 24) * 0.6, '#fff3b0');
+  if (lit) {
+    sparkle(ctx, x + 7.8, y - 9.8, 3 + Math.sin(time * 24) * 0.6, '#ff9a3a');
+    disc(ctx, x + 7.8, y - 9.8, 2.1, '#ff8a2a');
+    disc(ctx, x + 7.8, y - 9.8, 1.1, '#fff3c0');
+  }
 }
 
 function flameGlyph(ctx: Ctx, x: number, y: number, time: number) {
@@ -614,7 +679,8 @@ function syncPageFrame(ctx: Ctx, game: Game) {
   pageData(doc, bind('lives'), 'v', `${Math.max(0, game.lives)}/3`);
   pageData(doc, bind('time'), 'v', formatTime(game.finalTime ?? game.time));
   pageData(doc, bind('best'), 'v', game.bestTime === null ? '-:--.-' : formatTime(game.bestTime));
-  pageData(doc, 'body', 'newbest', game.newBest && game.clearAge >= 0 ? '1' : '0');
+  // NEW BEST shows once: as the cabinet's tag until the victory panel arrives with its own sash.
+  pageData(doc, 'body', 'newbest', game.newBest && game.clearAge >= 0 ? (resultPanelUp(game) ? 'panel' : '1') : '0');
   const ready = Math.max(0, game.capacity - game.bombs.filter(o => o.owner === 0).length);
   pageData(doc, bind('bombs'), 'v', `${ready}/${game.capacity}`);
   pageData(doc, bind('bombs'), 'alert', ready > 0 ? null : '1');
@@ -623,6 +689,23 @@ function syncPageFrame(ctx: Ctx, game: Game) {
   pageData(doc, 'body', 'remote', game.remote ? '1' : '0');
   // The loadout row a pickup just raised flares while its notice shows (the HUD's slots did this).
   for (const kind of ['bomb', 'fire', 'speed', 'remote']) pageData(doc, `.kit-row[data-kit="${kind}"]`, 'flare', noticeFlare(game, kind) > 0 ? '1' : null);
+
+  // Contextual legends: the pickup legend lists what is in the arena right now (everything during
+  // the opening), and each threat-key row shows only while its threat is on screen.
+  const opening = isOpening(game);
+  let anyPickup = false;
+  for (const kind of PICKUP_KINDS) {
+    const on = opening || game.pickups.some(p => p.visible && p.kind === kind);
+    anyPickup ||= on;
+    pageData(doc, `.pk[data-pk="${kind}"]`, 'on', on ? '1' : null);
+  }
+  pageData(doc, '.legend', 'on', anyPickup ? '1' : null);
+  const bombsLive = game.bombs.length > 0;
+  const lanes = game.stage === 2 && !!b && b.hp > 0 && !intro && (b.attack === 'charge' || b.attack === 'kick')
+    && (b.state === 'telegraph' || b.state === 'rush');
+  const threats = { blast: bombsLive, fuse: bombsLive && game.stage === 1, path: lanes, you: opening };
+  for (const [key, on] of Object.entries(threats)) pageData(doc, `.key-row[data-key="${key}"]`, 'on', on ? '1' : null);
+  pageData(doc, '.threats', 'on', Object.values(threats).some(Boolean) ? '1' : null);
 
   // Right cabinet: the opposition.
   if (game.stage === 1) {
@@ -647,6 +730,13 @@ function syncPageFrame(ctx: Ctx, game: Game) {
     const acting = b.hp > 0 && !intro && (b.state === 'telegraph' || b.state === 'flight' || b.state === 'rush');
     pageData(doc, 'body', 'move', acting ? b.attack : null);
   }
+}
+
+const PICKUP_KINDS = ['bomb', 'fire', 'speed', 'heart', 'remote'] as const;
+/** The run's opening seconds: the cabinets teach the full pickup legend and point out the Stoker. */
+const OPENING = 10;
+function isOpening(game: Game) {
+  return game.stage === 1 && game.clearAge < 0 && game.time < OPENING;
 }
 
 /** Speed pickups taken, as the 1..4 bar level shown in the HUD and the cabinet. */
@@ -717,13 +807,23 @@ function caption(ctx: Ctx, label: string, x: number) {
 }
 
 /** Small count chip that rides on a caption ("ENEMIES [8 LEFT]"). */
-function chip(ctx: Ctx, label: string, x: number, color: string, fill: string) {
+function chip(ctx: Ctx, label: string, x: number, color: string, fill: string, y = 2, h = 13) {
   const w = measure(ctx, label, 11, 800, 1) + 10;
-  box(ctx, x, 2, w, 13, fill, 3);
-  strokeRound(ctx, x + 0.5, 2.5, w - 1, 12, 3, '#ffffff14', 1);
-  say(ctx, label, x + 5, CAPTION_Y, 11, color, 'left', 800, 1);
+  box(ctx, x, y, w, h, fill, 3);
+  strokeRound(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 3, '#ffffff14', 1);
+  say(ctx, label, x + 5, y + h / 2 + 4, 11, color, 'left', 800, 1);
   return w;
 }
+
+/**
+ * Cabinet-mode band rows. The band's face runs 0..45 above its 3 px edge trim; every group's well
+ * spans ROW_Y..ROW_Y + ROW_H with the same 7 px above and below, and each group's caption sits
+ * beside its well (vertically centered on it) instead of crowding the band's top edge.
+ */
+const BAND_FACE = C.hud - 3;
+const ROW_Y = 7, ROW_H = BAND_FACE - 2 * ROW_Y, ROW_MID = ROW_Y + ROW_H / 2;
+/** Baselines of the two-line caption block (title over a count or status) centered on the row. */
+const CAP_TOP = ROW_MID - 13, CAP_LINE1 = CAP_TOP + 8.5, CAP_LINE2 = CAP_TOP + 25;
 
 const ROSTER_SCALE = 1.12;
 function enemiesGroup(ctx: Ctx, game: Game, x: number, w: number) {
@@ -765,10 +865,14 @@ function enemiesGroup(ctx: Ctx, game: Game, x: number, w: number) {
  * tinted in the kind's color: valve-imps, piston-imps, then the two rivals in wider slots. A downed
  * enemy's slot goes dark and is crossed out.
  */
-function rosterSlots(ctx: Ctx, game: Game, x: number, w: number) {
+function rosterSlots(ctx: Ctx, game: Game, x0: number, w0: number) {
   const alive = game.minions.filter(m => !m.dead).length + game.rivals.filter(r => r.hp > 0).length;
-  const cw = caption(ctx, 'ENEMIES', x);
-  chip(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x + cw + 9, alive === 0 ? '#0c2a22' : '#f4faf7', alive === 0 ? P.notice : '#24414c');
+  // Caption block beside the slots: ENEMIES over its count chip, centered on the row.
+  say(ctx, 'ENEMIES', x0 + 1, CAP_LINE1, 11, '#b3c7cb', 'left', 800, 1.5);
+  const cw = measure(ctx, 'ENEMIES', 11, 800, 1.5);
+  const kw = chip(ctx, alive === 0 ? 'ALL DOWN' : `${alive} LEFT`, x0, alive === 0 ? '#0c2a22' : '#f4faf7', alive === 0 ? P.notice : '#24414c', CAP_LINE1 + 3.5, 14);
+  const lead = Math.max(cw + 1, kw) + 12;
+  const x = x0 + lead, w = w0 - lead;
   type Slot = { group: number; weight: number; tint: string; up: boolean; hurt: boolean; draw: (cx: number, cy: number) => void };
   const slots: Slot[] = [];
   for (const m of [...game.minions].sort((a, b) => (a.id % 2) - (b.id % 2) || a.id - b.id)) {
@@ -792,18 +896,18 @@ function rosterSlots(ctx: Ctx, game: Game, x: number, w: number) {
   slots.forEach((sl, i) => { weights += sl.weight; if (i) gaps += sl.group === slots[i - 1].group ? gap : groupGap; });
   const unit = Math.min(60, (w - gaps) / weights);
   const used = unit * weights + gaps;
-  let sx = x + (w - used) / 2;
-  const cy = WELL_MID + 1;
+  let sx = x + (w - used);
+  const cy = ROW_MID + 0.5;
   slots.forEach((sl, i) => {
     if (i) sx += sl.group === slots[i - 1].group ? gap : groupGap;
     const sw = unit * sl.weight;
-    well(ctx, sx, WELL_Y, sw, WELL_H, 5);
+    well(ctx, sx, ROW_Y, sw, ROW_H, 5);
     if (sl.up) {
-      box(ctx, sx + 1.5, WELL_Y + 1.5, sw - 3, WELL_H - 3, `${sl.tint}1a`, 4);
-      box(ctx, sx + 5, WELL_Y + WELL_H - 3.5, sw - 10, 2, `${sl.tint}cc`, 1);
+      box(ctx, sx + 1.5, ROW_Y + 1.5, sw - 3, ROW_H - 3, `${sl.tint}1a`, 4);
+      box(ctx, sx + 5, ROW_Y + ROW_H - 3.5, sw - 10, 2, `${sl.tint}cc`, 1);
     }
     sl.draw(sx + sw / 2, cy);
-    if (sl.hurt) strokeRound(ctx, sx + 0.75, WELL_Y + 0.75, sw - 1.5, WELL_H - 1.5, 5, sl.tint, 1.5);
+    if (sl.hurt) strokeRound(ctx, sx + 0.75, ROW_Y + 0.75, sw - 1.5, ROW_H - 1.5, 5, sl.tint, 1.5);
     if (!sl.up) crossOut(ctx, sx + sw / 2, cy - 1, sl.group === 2 ? 6.5 : 5.5);
     sx += sw;
   });
@@ -812,27 +916,41 @@ function rosterSlots(ctx: Ctx, game: Game, x: number, w: number) {
 /** Boss-intro power-up of the HUD bar (stage age, seconds): full before the title card settles. */
 const BAR_FILL = [0.12, 0.6] as const;
 
-function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number) {
+/**
+ * The King's plating bar. Inline (cabinets up): the crown, name and phase stand beside a bar that is
+ * centered in the band; stacked (narrow windows): the caption row rides above the bar.
+ */
+function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number, inline = false) {
   const stageAge = game.time - game.stageStartedAt;
   const intro = game.clearAge < 0 && stageAge < STAGING.bossIntro;
   const phase = phaseOf(Math.max(1, b.hp));
   const colors = PHASE_COLORS[phase];
-  crownGlyph(ctx, x + 8, 8, P.bossCrown);
-  say(ctx, 'BOILER KING', x + 21, CAPTION_Y + 0.5, 12, '#ffe2b0', 'left', 800, 1.5);
   let status: string, statusColor: string;
   if (b.hp <= 0) { status = 'DEFEATED'; statusColor = P.gold; }
   else if (intro) { status = 'POWERING UP'; statusColor = '#ffab6b'; }
   else { status = `PHASE ${phase}/3`; statusColor = colors.label; }
-  say(ctx, status, x + w, CAPTION_Y, 11, statusColor, 'right', 800, 1);
+  let wellY = WELL_Y, wellH = WELL_H, mid = WELL_MID;
+  if (inline) {
+    crownGlyph(ctx, x + 8, CAP_LINE1 - 4.5, P.bossCrown);
+    say(ctx, 'BOILER KING', x + 21, CAP_LINE1 + 0.5, 12, '#ffe2b0', 'left', 800, 1.5);
+    say(ctx, status, x + 1, CAP_LINE2, 11, statusColor, 'left', 800, 1);
+    const lead = Math.max(21 + measure(ctx, 'BOILER KING', 12, 800, 1.5), measure(ctx, 'POWERING UP', 11, 800, 1)) + 18;
+    x += lead; w -= lead;
+    wellY = ROW_Y; wellH = ROW_H; mid = ROW_MID;
+  } else {
+    crownGlyph(ctx, x + 8, 8, P.bossCrown);
+    say(ctx, 'BOILER KING', x + 21, CAPTION_Y + 0.5, 12, '#ffe2b0', 'left', 800, 1.5);
+    say(ctx, status, x + w, CAPTION_Y, 11, statusColor, 'right', 800, 1);
+  }
 
   // Segmented bar: 12 slanted cells, thresholds notched between phases.
-  const n = BOSS.hp, gap = 2, h = 16, y = WELL_MID - 8, skew = 3;
+  const n = BOSS.hp, gap = 2, h = inline ? 17 : 16, y = mid - h / 2, skew = 3;
   const cell = (w - skew - gap * (n - 1)) / n;
   const pulse = phase === 3 && b.hp > 0 && !intro ? 0.5 + 0.5 * Math.sin(game.time * 11) : 0;
-  well(ctx, x - 4, WELL_Y, w + 8, WELL_H, 6);
+  well(ctx, x - 4, wellY, w + 8, wellH, 6);
   if (pulse > 0) {
     ctx.globalAlpha = 0.35 + 0.45 * pulse;
-    strokeRound(ctx, x - 4.5, WELL_Y - 0.5, w + 9, WELL_H + 1, 6.5, colors.mid, 1.5);
+    strokeRound(ctx, x - 4.5, wellY - 0.5, w + 9, wellH + 1, 6.5, colors.mid, 1.5);
     ctx.globalAlpha = 1;
   }
   const fill = intro ? clamp01((stageAge - BAR_FILL[0]) / (BAR_FILL[1] - BAR_FILL[0])) * n : b.hp;
@@ -872,7 +990,7 @@ function bossGroup(ctx: Ctx, game: Game, b: Boss, x: number, w: number) {
   // Final blow: the whole frame flashes and the bar cracks.
   if (b.hp <= 0 && game.clearAge >= 0) {
     const k = 1 - span(game.clearAge, 0, 0.6);
-    if (k > 0) { ctx.globalAlpha = k; strokeRound(ctx, x - 4, WELL_Y, w + 8, WELL_H, 6, '#fff2c8', 2); ctx.globalAlpha = 1; }
+    if (k > 0) { ctx.globalAlpha = k; strokeRound(ctx, x - 4, wellY, w + 8, wellH, 6, '#fff2c8', 2); ctx.globalAlpha = 1; }
   }
   // Phase thresholds (between hp 4|5 and 8|9).
   for (const t of [4, 8]) {
@@ -940,7 +1058,10 @@ function paintHud(ctx: Ctx, game: Game, theme: Theme) {
   // Cabinets up: the band keeps to the stage, the objective and the opposition.
   if (cabinets) {
     const groupX = 196, groupW = C.size - 12 - groupX;
-    if (game.boss) bossGroup(ctx, game, game.boss, groupX + 4, groupW - 8);
+    // Engraved divider between the stage's identity and the opposition, centered on the row.
+    box(ctx, groupX - 8, ROW_Y + 3, 1, ROW_H - 6, '#04080b');
+    box(ctx, groupX - 7, ROW_Y + 3, 1, ROW_H - 6, '#ffffff10');
+    if (game.boss) bossGroup(ctx, game, game.boss, groupX + 4, groupW - 8, true);
     else rosterSlots(ctx, game, groupX, groupW);
     return;
   }
@@ -972,7 +1093,7 @@ function paintHud(ctx: Ctx, game: Game, theme: Theme) {
   caption(ctx, 'LOADOUT', kitX);
   const ready = game.capacity - game.bombs.filter(b => b.owner === 0).length;
   const sx = kitX, gy = WELL_MID;
-  loadoutSlot(ctx, sx, slots.bomb, noticeFlare(game, 'bomb'), P.pickupBomb);
+  loadoutSlot(ctx, sx, slots.bomb, noticeFlare(game, 'bomb'), BOMB_UP);
   bombGlyph(ctx, sx + 12, gy, ready > 0, game.time);
   say(ctx, `${Math.max(0, ready)}/${game.capacity}`, sx + 22, gy + 5, 13, ready > 0 ? '#eef6f2' : P.alert, 'left', 800, 0);
 
@@ -1123,23 +1244,29 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
   bandBackground(ctx, y, false, game.stage, furnaceHeat(game));
 
   // Controls: a readable legend. In stage 1 the bubble over the Stoker is the one teacher, so the
-  // footer steps back while it shows; in the furnace (H brings the hint back) the footer teaches.
+  // footer's controls are gone entirely while it shows (they fade back in as it bows out); in the
+  // furnace (H brings the hint back) the footer teaches.
   const age = game.time - game.hintStarted;
   const teach = clamp01((game.moved && game.placed ? 5 : 10) - age);
-  ctx.globalAlpha = game.stage === 1 ? lerp(0.78, 0.38, calloutAlpha(game)) : lerp(0.78, 1, teach);
-  const kx = 12, ky = y + 6;
-  keycap(ctx, kx + 22, ky, 20, 17, input.down('up'), 'up');
-  keycap(ctx, kx, ky + 19, 20, 17, input.down('left'), 'left');
-  keycap(ctx, kx + 22, ky + 19, 20, 17, input.down('down'), 'down');
-  keycap(ctx, kx + 44, ky + 19, 20, 17, input.down('right'), 'right');
-  const legend = '#d6e5e4';
-  say(ctx, 'MOVE', kx + 72, y + 30, 12, legend, 'left', 800, 1);
-  keycap(ctx, kx + 116, y + 10, 28, 26, input.down('bomb'), LABELS.bomb, 15);
-  say(ctx, 'BOMB', kx + 150, y + 30, 12, legend, 'left', 800, 1);
-  ctx.globalAlpha = 1;
-  if (game.remote) {
-    keycap(ctx, kx + 198, y + 10, 28, 26, input.down('detonate'), LABELS.detonate, 15);
-    say(ctx, 'DETONATE', kx + 232, y + 30, 11, P.pickupRemote, 'left', 800, 0.5);
+  const away = game.stage === 1 ? calloutAlpha(game) : 0;
+  const shown = 1 - away;
+  if (shown > 0.01) {
+    ctx.globalAlpha = shown * (game.stage === 1 ? 0.78 : lerp(0.78, 1, teach));
+    const kx = 12, ky = y + 6;
+    keycap(ctx, kx + 22, ky, 20, 17, input.down('up'), 'up');
+    keycap(ctx, kx, ky + 19, 20, 17, input.down('left'), 'left');
+    keycap(ctx, kx + 22, ky + 19, 20, 17, input.down('down'), 'down');
+    keycap(ctx, kx + 44, ky + 19, 20, 17, input.down('right'), 'right');
+    const legend = '#d6e5e4';
+    say(ctx, 'MOVE', kx + 72, y + 30, 12, legend, 'left', 800, 1);
+    keycap(ctx, kx + 116, y + 10, 28, 26, input.down('bomb'), LABELS.bomb, 15);
+    say(ctx, 'BOMB', kx + 150, y + 30, 12, legend, 'left', 800, 1);
+    ctx.globalAlpha = shown;
+    if (game.remote) {
+      keycap(ctx, kx + 198, y + 10, 28, 26, input.down('detonate'), LABELS.detonate, 15);
+      say(ctx, 'DETONATE', kx + 232, y + 30, 11, P.pickupRemote, 'left', 800, 0.5);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Run clock (and best, once there is one). While a result panel shows the times, the footer
@@ -1310,17 +1437,15 @@ function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number, po
   ctx.fillStyle = halo;
   ctx.fillRect(-w * 0.62, -w * 0.62, w * 1.24, w * 1.24);
   ctx.restore();
-  // Wings: short riveted fins on the plate's flanks, chevrons pointing in at the name.
+  // Wings: short pointed stubs on the plate's flanks. They stay inside the plate's own column (the
+  // crates beside it start 10 px out), so the card never sits on the arena's crates.
   for (const s of [-1, 1]) {
-    const root = s < 0 ? x : x + w, tip = root + s * 58;
-    const fin = [root, cy - 9, tip + s * -6, cy - 4, tip, cy + 4, tip + s * -6, cy + 12, root, cy + 17];
-    poly(ctx, fin.map((v, i) => (i % 2 ? v + 1.5 : v + s * 1.5)), '#05080a');
+    const root = s < 0 ? x : x + w, tip = root + s * 8;
+    const fin = [root, cy - 7, tip, cy + 4, root, cy + 15];
+    poly(ctx, fin.map((v, i) => (i % 2 ? v + 1.5 : v)), '#05080a');
     poly(ctx, fin, '#3a2620');
-    poly(ctx, [root, cy - 9, tip + s * -6, cy - 4, tip, cy + 4, root, cy + 4], '#5a3a2c');
-    for (let i = 0; i < 3; i++) {
-      const cx = root + s * (14 + i * 13);
-      poly(ctx, [cx + s * 4, cy - 1, cx - s * 2, cy + 4, cx + s * 4, cy + 9, cx + s * 1, cy + 4], `rgba(255,138,60,${0.95 - i * 0.25})`);
-    }
+    poly(ctx, [root, cy - 7, tip, cy + 4, root, cy + 4], '#5a3a2c');
+    poly(ctx, [tip + s * -0.5, cy + 4, root + s * 2, cy + 1, root + s * 2, cy + 7], 'rgba(255,138,60,0.95)');
   }
   // Plate: drop shadow, hot glowing rim, dark furnace-steel face.
   ctx.save();
@@ -1531,7 +1656,7 @@ function statWell(ctx: Ctx, x: number, y: number, w: number, label: string, valu
 function noticeColor(notice: string) {
   if (notice.startsWith('RIVAL A')) return P.rivalA;
   if (notice.startsWith('RIVAL B')) return P.rivalB;
-  if (notice.startsWith('BOMB CAPACITY')) return P.pickupBomb;
+  if (notice.startsWith('BOMB CAPACITY')) return BOMB_UP;
   if (notice.startsWith('FLAME')) return P.pickupFire;
   if (notice.startsWith('SPEED')) return P.pickupSpeed;
   if (notice.startsWith('LIFE')) return P.pickupHeart;

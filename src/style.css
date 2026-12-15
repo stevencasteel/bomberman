@@ -136,11 +136,12 @@ body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
   --gw: calc(50vw - min(50vw, 50dvh) - 58px);
   --gwu: calc((var(--gw) - 22px) / 160);
   --u: min(0.125vh, var(--gwu));
-  /* Widths never drop below the 1px design width while the gutter has room, so 11px type fits. */
+  /* Widths never drop below the 1px design width while the gutter has room, so 12px type fits. */
   --uw: max(var(--u), min(1px, var(--gwu)));
-  --t11: max(11px, calc(11 * var(--u)));
-  --t12: max(11px, calc(12 * var(--u)));
-  --t13: max(11px, calc(13 * var(--u)));
+  /* Type floor: no cabinet caption, legend or readout drops below 12 CSS px. */
+  --t11: max(12px, calc(12 * var(--u)));
+  --t12: max(12px, calc(12 * var(--u)));
+  --t13: max(12px, calc(13 * var(--u)));
   --ink-muted: #b3c7cb;
   --ink-soft: #9fb5ba;
   --ink-bright: #eef6f3;
@@ -173,7 +174,7 @@ body[data-cabinets="1"] .gutter { display: flex; }
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: calc(12 * var(--u));
+  gap: calc(10 * var(--u));
   width: calc(160 * var(--uw));
   height: calc(776 * var(--u));
   padding: calc(16 * var(--u)) calc(11 * var(--u)) calc(11 * var(--u));
@@ -221,12 +222,12 @@ body[data-cabinets="1"] .gutter { display: flex; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(5 * var(--u));
-  padding: calc(4 * var(--u)) 0 calc(10 * var(--u));
+  gap: calc(4 * var(--u));
+  padding: calc(2 * var(--u)) 0 calc(8 * var(--u));
   border-bottom: 2px solid transparent;
   border-image: linear-gradient(90deg, transparent, rgba(var(--glow), 0.75), transparent) 1;
 }
-.kicker { font-size: var(--t11); letter-spacing: 0.2em; color: #a3b8bc; text-align: center; }
+.kicker { font-size: var(--t11); letter-spacing: 0.16em; color: #a3b8bc; text-align: center; }
 .title {
   font-size: max(18px, calc(28 * var(--u)));
   line-height: 1.02;
@@ -241,7 +242,7 @@ body[data-cabinets="1"] .gutter { display: flex; }
 }
 
 /* Section header: engraved caption with an accent diamond and an optional live count. */
-.sec { display: flex; flex-direction: column; gap: calc(7 * var(--u)); }
+.sec { display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
 .sec-h {
   display: flex;
   align-items: center;
@@ -250,9 +251,9 @@ body[data-cabinets="1"] .gutter { display: flex; }
   margin: 0;
   padding: 0 0 calc(5 * var(--u)) calc(13 * var(--u));
   position: relative;
-  font-size: var(--t11);
+  font-size: var(--t12);
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   color: var(--ink-muted);
   border-bottom: 1px solid #1e2d35;
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035);
@@ -269,7 +270,7 @@ body[data-cabinets="1"] .gutter { display: flex; }
   background: rgb(var(--glow));
   box-shadow: 0 0 6px rgba(var(--glow), 0.6);
 }
-.sec-count { color: var(--ink-bright); letter-spacing: 0.08em; }
+.sec-count { color: var(--ink-bright); letter-spacing: 0.04em; }
 [data-bind][data-v]::after { content: attr(data-v); }
 
 /* Inset gauge well, the same as the HUD's. */
@@ -284,9 +285,9 @@ body[data-cabinets="1"] .gutter { display: flex; }
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: calc(11 * var(--u));
+  gap: calc(7 * var(--u));
   margin: 0;
-  padding: calc(3 * var(--u)) 0 0 calc(2 * var(--u));
+  padding: calc(1 * var(--u)) 0 0 calc(2 * var(--u));
   list-style: none;
 }
 .route::before {
@@ -303,7 +304,7 @@ body[data-cabinets="1"] .gutter { display: flex; }
   display: grid;
   grid-template-columns: calc(14 * var(--u)) 1fr;
   column-gap: calc(9 * var(--u));
-  row-gap: calc(2 * var(--u));
+  row-gap: calc(1 * var(--u));
   align-items: center;
   color: #93a8ad;
 }
@@ -316,7 +317,7 @@ body[data-cabinets="1"] .gutter { display: flex; }
   background: #0a1216;
   box-shadow: inset 0 0 0 2px #263740, 0 0 0 2px #04070a;
 }
-.stop-no { font-size: var(--t11); letter-spacing: 0.18em; }
+.stop-no { font-size: var(--t11); letter-spacing: 0.14em; }
 .stop-name { font-size: var(--t12); letter-spacing: 0.06em; white-space: nowrap; }
 /* Current stage: lamp lit in the stage accent, name bright. */
 body:not([data-stage="2"]) .stop[data-stop="1"],
@@ -354,23 +355,62 @@ body[data-pressure="cooled"] .stop[data-stop="2"] .lamp::after {
 body[data-pressure="cooled"] .stop[data-stop="2"] .lamp::after { border-color: #ffd27d; }
 body[data-pressure="cooled"] .stop[data-stop="2"] .stop-no { color: #ffd27d; }
 
-/* Lives: three Stoker heads; spent lives go dark. */
+/*
+ * Lives: three big Stoker heads, each in its own lit bay standing on the arena's cyan "you" ring.
+ * A spent life's bay goes dark and its head turns to cold iron.
+ */
 .lives {
   display: flex;
-  justify-content: center;
-  gap: calc(8 * var(--u));
-  padding: calc(6 * var(--u)) 0 calc(5 * var(--u));
+  justify-content: space-between;
+  gap: calc(3 * var(--u));
+  padding: calc(3 * var(--u));
 }
 .life {
-  width: calc(36 * var(--u));
-  height: calc(42 * var(--u));
-  filter: drop-shadow(0 0 5px rgba(47, 216, 245, 0.28));
+  position: relative;
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  height: calc(57 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background:
+    radial-gradient(ellipse 70% 46% at 50% 84%, rgba(47, 216, 245, 0.3), transparent 72%),
+    linear-gradient(180deg, #0b1820, #07111a);
+  box-shadow: inset 0 0 0 1px #1b3a46, inset 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+/* The ground ring under each head, as in the arena. */
+.life::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: calc(4 * var(--u));
+  height: calc(9 * var(--u));
+  border-radius: 50%;
+  border: 2px solid rgba(47, 240, 255, 0.85);
+  box-shadow: 0 0 0 1px #04080b, 0 0 8px rgba(47, 240, 255, 0.45);
+}
+.life svg {
+  position: relative;
+  width: calc(40 * var(--u));
+  height: calc(47.5 * var(--u));
+  margin-bottom: calc(5 * var(--u));
+  overflow: visible;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 6px rgba(47, 216, 245, 0.3));
 }
 body[data-lives="2"] .life[data-life="3"],
 body[data-lives="1"] .life:is([data-life="2"], [data-life="3"]),
 body[data-lives="0"] .life {
-  filter: grayscale(1) brightness(0.32) contrast(1.2);
-  opacity: 0.7;
+  background: linear-gradient(180deg, #0a0f13, #070b0e);
+  box-shadow: inset 0 0 0 1px #1d2a31, inset 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+body[data-lives="2"] .life[data-life="3"]::before,
+body[data-lives="1"] .life:is([data-life="2"], [data-life="3"])::before,
+body[data-lives="0"] .life::before { border-color: #26343c; box-shadow: 0 0 0 1px #04080b; }
+body[data-lives="2"] .life[data-life="3"] svg,
+body[data-lives="1"] .life:is([data-life="2"], [data-life="3"]) svg,
+body[data-lives="0"] .life svg {
+  filter: grayscale(1) brightness(0.34) contrast(1.2);
+  opacity: 0.75;
 }
 
 /* Run clock with the best time underneath, in one well. */
@@ -378,7 +418,7 @@ body[data-lives="0"] .life {
   display: grid;
   grid-template-columns: 1fr;
   row-gap: calc(3 * var(--u));
-  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(7 * var(--u));
+  padding: calc(7 * var(--u)) calc(10 * var(--u)) calc(7 * var(--u));
 }
 .rd-label { font-size: var(--t11); letter-spacing: 0.16em; color: var(--ink-muted); }
 .rd-value {
@@ -400,9 +440,14 @@ body[data-lives="0"] .life {
 .rd-best .rd-label { color: #d9bd84; }
 .rd-best b { font-size: max(12px, calc(15 * var(--u))); letter-spacing: 0.04em; color: #ffd27d; text-shadow: 0 0 8px rgba(255, 210, 125, 0.25); }
 .rd-best b[data-v="-:--.-"] { color: #93a5aa; text-shadow: none; }
-/* A fresh record: gold rim and a NEW BEST tag in the well's top corner. */
+/* No record yet: the clock stands alone (the BEST row appears with the first finished run). */
+.rd-best:has(b[data-v="-:--.-"]) { display: none; }
+/*
+ * A fresh record: gold rim and a NEW BEST tag in the well's top corner. Once the victory panel is up
+ * it carries the one NEW BEST (body[data-newbest="panel"]), so the cabinet keeps only the gold rim.
+ */
 .readout { position: relative; }
-body[data-newbest="1"] .readout { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #ffd27d, 0 0 12px rgba(255, 210, 125, 0.25); }
+body:is([data-newbest="1"], [data-newbest="panel"]) .readout { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #ffd27d, 0 0 12px rgba(255, 210, 125, 0.25); }
 body[data-newbest="1"] .readout::after {
   content: 'NEW BEST';
   position: absolute;
@@ -417,39 +462,68 @@ body[data-newbest="1"] .readout::after {
   box-shadow: 0 0 8px rgba(255, 210, 125, 0.35);
 }
 
-/* Loadout rows: icon, name, value. */
+/*
+ * Loadout: a 2x2 rack of cards (name, big icon, big value). The rack takes whatever height the
+ * contextual pickup legend leaves, and each card scales its icon and value with its own height.
+ */
+.loadout { flex: 1 1 auto; min-height: 0; max-height: calc(290 * var(--u)); }
 .kit {
-  display: flex;
-  flex-direction: column;
-  gap: calc(4 * var(--u));
+  flex: 1 1 auto;
+  min-height: calc(136 * var(--u));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: calc(6 * var(--u));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .kit-row {
-  display: grid;
-  grid-template-columns: calc(22 * var(--u)) 1fr auto;
+  --flare: #e8eef5;
+  container-type: size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  column-gap: calc(7 * var(--u));
-  height: calc(29 * var(--u));
-  padding: 0 calc(9 * var(--u)) 0 calc(7 * var(--u));
+  justify-content: space-evenly;
+  min-width: 0;
+  padding: calc(4 * var(--u)) calc(3 * var(--u)) calc(6 * var(--u));
   border-radius: calc(5 * var(--u));
-  background: #050a0e;
+  background:
+    radial-gradient(ellipse 62% 38% at 50% 54%, color-mix(in srgb, var(--flare) 16%, transparent), transparent 75%),
+    #050a0e;
   box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35;
   color: #c3d3d6;
-  font-size: var(--t11);
-  letter-spacing: 0.12em;
+}
+/* Accent foot in the pickup's color, so each card reads as its pickup at a glance. */
+.kit-row::after {
+  content: '';
+  position: absolute;
+  left: calc(8 * var(--u));
+  right: calc(8 * var(--u));
+  bottom: calc(3 * var(--u));
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--flare) 70%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--flare) 45%, transparent);
 }
 .kit-row[data-flare] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1.5px var(--flare), 0 0 12px color-mix(in srgb, var(--flare) 40%, transparent); background: color-mix(in srgb, var(--flare) 14%, #050a0e); }
-.kit-row[data-kit="bomb"] { --flare: #91d6ff; }
+.kit-row[data-kit="bomb"] { --flare: #e8eef5; }
 .kit-row[data-kit="fire"] { --flare: #ffab69; }
 .kit-row[data-kit="speed"] { --flare: #e7e684; }
 .kit-row[data-kit="remote"] { --flare: #9ef0c4; }
-.kit-row svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); overflow: visible; }
-.kit-row b { font-size: max(12px, calc(15 * var(--u))); letter-spacing: 0.04em; color: #eef6f2; }
+.kit-name { font-size: var(--t11); line-height: 1; letter-spacing: 0.08em; color: #b9cacd; white-space: nowrap; }
+.kit-row svg {
+  flex: none;
+  width: clamp(26px, calc(100cqh - 42px), 54px);
+  height: clamp(26px, calc(100cqh - 42px), 54px);
+  overflow: visible;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6));
+}
+.kit-val { font-size: clamp(17px, calc(100cqh * 0.22), 26px); line-height: 1; letter-spacing: 0.02em; color: #eef6f2; white-space: nowrap; }
 .kit-row b[data-alert] { color: #ffb347; }
-.bars { display: flex; align-items: flex-end; gap: calc(3 * var(--u)); height: calc(15 * var(--u)); }
-.bars i { width: calc(4 * var(--u)); border-radius: 1px; background: #1f2c33; }
+.bars { display: flex; align-items: flex-end; gap: calc(3 * var(--u)); height: clamp(13px, calc(100cqh * 0.17), 19px); }
+.bars i { width: calc(5 * var(--u)); height: 100%; border-radius: 1px; background: #1f2c33; box-shadow: inset 0 0 0 1px #2a3a43; }
 .bars i:nth-child(1) { height: 34%; }
 .bars i:nth-child(2) { height: 56%; }
 .bars i:nth-child(3) { height: 78%; }
@@ -458,25 +532,32 @@ body[data-newbest="1"] .readout::after {
 body:is([data-speed="2"], [data-speed="3"], [data-speed="4"]) .bars i:nth-child(2),
 body:is([data-speed="3"], [data-speed="4"]) .bars i:nth-child(3),
 body[data-speed="4"] .bars i:nth-child(4) { background: #f2ef7a; box-shadow: 0 0 5px rgba(242, 239, 122, 0.45); }
-.remote-state { white-space: nowrap; }
 .remote-state::after { content: 'LOCKED'; }
-.kit-row[data-kit="remote"] .remote-state { font-size: var(--t11); color: #a3b3b8; letter-spacing: 0.02em; }
-body:not([data-remote="1"]) .kit-row[data-kit="remote"] { color: #a3b3b8; }
-body:not([data-remote="1"]) .kit-row[data-kit="remote"] svg { filter: grayscale(1) brightness(0.8); }
+.kit-row[data-kit="remote"] .remote-state { font-size: clamp(12px, calc(100cqh * 0.13), 14px); color: #a3b3b8; letter-spacing: 0.04em; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] { --flare: #5f7a70; color: #a3b3b8; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] svg { filter: grayscale(1) brightness(0.8) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
 body[data-remote="1"] .kit-row[data-kit="remote"] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #2b6a55; }
 body[data-remote="1"] .remote-state::after { content: 'READY'; }
 body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4; }
 
-/* Pickup legend (left cabinet's foot): the arena's badges with their names. */
+/*
+ * Pickup legend (left cabinet's foot): the arena's badges with their names. Contextual: hud.ts marks
+ * [data-on] on the legend and on each row whose pickup is in the arena now (every row during the
+ * opening ten seconds); the rest stay hidden and the loadout grows into the room.
+ */
 .legend { margin-top: auto; }
+/* Without the legend, whatever room the loadout does not take is spread evenly down the plate. */
+.gutter-left .cab { justify-content: space-between; }
+.legend:not([data-on]),
+.pk:not([data-on]) { display: none; }
 /* The right cabinet has room to spare: spread its sections evenly down the plate. */
 .gutter-right .cab { justify-content: space-between; }
 .pk-list {
   display: flex;
   flex-direction: column;
-  gap: calc(2 * var(--u));
+  gap: calc(1 * var(--u));
   margin: 0;
-  padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u));
+  padding: calc(4 * var(--u)) calc(8 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u));
   list-style: none;
 }
 .pk {
@@ -484,9 +565,9 @@ body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4
   grid-template-columns: calc(21 * var(--u)) 1fr auto;
   align-items: center;
   column-gap: calc(7 * var(--u));
-  height: calc(20 * var(--u));
+  height: calc(19 * var(--u));
   font-size: var(--t11);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   white-space: nowrap;
   color: var(--pk);
 }
@@ -505,7 +586,7 @@ body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4
   background: linear-gradient(180deg, #3c5560, #30454f 60%, #22343d);
   box-shadow: 0 2px 0 #020507, inset 0 1px 0 #5b7680;
 }
-.pk[data-pk="bomb"] { --pk: #91d6ff; }
+.pk[data-pk="bomb"] { --pk: #e8eef5; }
 .pk[data-pk="fire"] { --pk: #ffab69; }
 .pk[data-pk="speed"] { --pk: #e7e684; }
 .pk[data-pk="heart"] { --pk: #ff8b9d; }
@@ -533,8 +614,8 @@ body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4
   align-items: center;
   white-space: nowrap;
 }
-.key-name { font-size: var(--t11); letter-spacing: 0.1em; color: var(--ink-bright); }
-.key-note { grid-column: 1 / -1; font-size: var(--t11); letter-spacing: 0.04em; color: var(--ink-soft); }
+.key-name { font-size: var(--t11); letter-spacing: 0.06em; color: var(--ink-bright); }
+.key-note { grid-column: 1 / -1; font-size: var(--t11); letter-spacing: 0.02em; color: var(--ink-soft); }
 .sw {
   position: relative;
   display: flex;
@@ -542,15 +623,15 @@ body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4
   width: calc(32 * var(--u));
   height: calc(18 * var(--u));
 }
-/* Blast zone: calm (dots + thin rim), armed (hatch), imminent (solid hot fill, white rim). */
+/* Blast zone: calm (dots on a red wash, 2px rim), armed (hatch), imminent (solid hot fill, white rim). */
 .sw-blast i {
   flex: 1;
   border-radius: 2px;
-  box-shadow: inset 0 0 0 1px #ff6683;
-  background: radial-gradient(circle, #ff6683 0 1px, transparent 1.4px) 0 0 / 5px 5px, #1a080d;
+  box-shadow: inset 0 0 0 2px #ff6683;
+  background: radial-gradient(circle, #ff8fa3 0 1px, transparent 1.4px) 0 0 / 5px 5px, rgba(255, 58, 92, 0.22), #1a080d;
 }
 .sw-blast i:nth-child(2) {
-  box-shadow: inset 0 0 0 1.5px #ff8fa3;
+  box-shadow: inset 0 0 0 2px #ff8fa3;
   background: repeating-linear-gradient(-45deg, #ff3a5c 0 2px, transparent 2px 4.5px), rgba(255, 58, 92, 0.22);
 }
 .sw-blast i:nth-child(3) {
@@ -589,8 +670,13 @@ body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4
   box-shadow: 0 0 0 1.5px #04080b, inset 0 0 0 1px #04080b, 0 0 10px rgba(47, 240, 255, 0.6);
   background: radial-gradient(ellipse, rgba(47, 230, 255, 0.35), transparent 70%);
 }
-body[data-stage="2"] .key-floor,
-body:not([data-stage="2"]) .key-boss { display: none; }
+/*
+ * Contextual rows: hud.ts marks [data-on] on each threat that is on screen now (blast zones and fuse
+ * rings while a bomb is live, the boss path while the King lines up a charge or kick, "you" during
+ * the opening) and on the key itself while any row shows.
+ */
+.threats:not([data-on]),
+.key-row:not([data-on]) { display: none; }
 /* Short windows: 11px type cannot shrink with the cabinet, so the legend and the key bow out. */
 @media (max-height: 709px) {
   .legend, .threats { display: none; }
@@ -761,18 +847,38 @@ body:not([data-stage="2"]) .foes-boss { display: none; }
 .imp[data-down] svg { filter: grayscale(1) brightness(0.32); }
 .imp[data-down]::after { inset: 22% 12% 8%; }
 
-/* The King's card: portrait, plating bar in the phase colors, notches at the phase thresholds. */
-.king { display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(9 * var(--u)); }
+/*
+ * The King's card: portrait, plating bar in the phase colors, notches at the phase thresholds. The
+ * card grows into whatever room the contextual threat key leaves: the portrait gets taller and the
+ * King in it bigger (his shoulder spikes may run off the frame's edges, like a close-up).
+ */
+/* The card prefers a tall portrait and gives it back (down to 120) when the threat key needs room. */
+.boss-card { flex: 0 1 auto; min-height: 0; }
+.king { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(6 * var(--u)) calc(9 * var(--u)); }
 .king-portrait {
-  display: grid;
-  place-items: center;
+  position: relative;
+  flex: 0 1 calc(190 * var(--u));
   align-self: stretch;
-  height: calc(120 * var(--u));
+  min-height: calc(120 * var(--u));
+  container-type: size;
+  overflow: hidden;
   border-radius: calc(6 * var(--u));
-  background: radial-gradient(ellipse at 50% 62%, rgba(var(--gauge-ink), 0.32), #0c0809 72%);
+  background:
+    radial-gradient(ellipse 80% 22% at 50% 92%, rgba(0, 0, 0, 0.55), transparent 70%),
+    radial-gradient(ellipse at 50% 62%, rgba(var(--gauge-ink), 0.32), #0c0809 72%);
   box-shadow: inset 0 0 0 1px #04070a, inset 0 0 0 2px #3a2a26, inset 0 -10px 16px rgba(0, 0, 0, 0.5);
 }
-.king-portrait svg { width: calc(118 * var(--u)); height: calc(104 * var(--u)); overflow: visible; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
+.king-portrait svg {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  height: clamp(calc(104 * var(--u)), calc(100cqh - 14px), calc(140 * var(--u)));
+  width: auto;
+  aspect-ratio: 168 / 146;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6));
+}
 body[data-pressure="cooled"] .king-portrait svg { filter: grayscale(0.85) brightness(0.45); }
 body[data-pressure="rising"] .king-portrait svg { filter: brightness(0.78); }
 .king .foe-name { color: #ffe2b0; font-size: var(--t13); }
@@ -820,11 +926,11 @@ body[data-pressure="rising"] .king-portrait svg { filter: brightness(0.78); }
 .move {
   display: flex;
   align-items: center;
-  height: calc(25 * var(--u));
+  height: calc(27 * var(--u));
   padding: 0 calc(7 * var(--u)) 0 calc(8 * var(--u));
   border-radius: 3px;
   font-size: var(--t11);
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
   white-space: nowrap;
   color: #f0dfc6;
   background: #1a1210;
