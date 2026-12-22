@@ -2,7 +2,7 @@
 import { Audio } from './audio.ts';
 import { Controls } from './input.ts';
 import { LEVELS, type Level } from './levels.ts';
-import { HZ, IDLE, LINGER, LOOP, Sim, WAVE, boardOf, reachOf, type Track } from './sim.ts';
+import { HZ, IDLE, LINGER, LOOP, Sim, WAVE, boardOf, forecast, reachOf, type Forecast, type Track } from './sim.ts';
 import { clamp, smooth } from './art/ink.ts';
 
 export type Phase = 'ready' | 'run' | 'rewind' | 'replay' | 'ending';
@@ -19,6 +19,8 @@ export class Game {
   index = 0;
   echoes: Track[] = [];
   sim!: Sim;
+  /** What the past selves will do this time if nobody interferes. */
+  coming: Forecast[] = [];
   /** Loop time being shown, in ticks. Fractional, and not always going forwards. */
   t = 0;
   save = load();
@@ -32,8 +34,10 @@ export class Game {
   picking = false; pick = 0;
   endingAge = 0;
   trauma = 0; punch = 0; flash = 0;
-  /** Seconds the live self has been shown the room without moving. */
+  /** Seconds the clock has been stopped, waiting for you. */
   wait = 0;
+  /** Seconds you've been standing about while it runs. */
+  idle = 0;
   rate = 1;
 
   private acc = 0; private freeze = 0; private slow = 0; private hold = 0;
@@ -60,7 +64,8 @@ export class Game {
   }
   private begin() {
     this.sim = new Sim(this.level, this.echoes);
-    this.t = 0; this.acc = 0; this.freeze = this.slow = this.hold = 0; this.wait = 0; this.rate = 1;
+    this.coming = forecast(this.level, this.echoes);
+    this.t = 0; this.acc = 0; this.freeze = this.slow = this.hold = 0; this.wait = this.idle = 0; this.rate = 1;
     this.phase = 'ready';
     this.audio.rewindBand(); this.audio.whistle(0);
   }
@@ -100,7 +105,9 @@ export class Game {
     if (this.phase === 'ready') {
       this.wait += dt;
       this.audio.duck(0, 0.02);
-      if (this.slide > 0.35 || !c.wantsToMove && !c.peek('pop')) return;
+      // The button that skipped the encore shouldn't also be the first thing you do in the next room.
+      if (this.slide > 0.3 || (this.wait < 1.1 && !this.echoes.length && !this.tries)) c.took('pop');
+      if (this.slide > 0.3 || !(c.wantsToMove || c.peek('pop') || c.hurry)) return;
       this.phase = 'run'; this.audio.rewindBand(); this.audio.duck(1, 0.005);
     }
     this.running(dt);
@@ -121,6 +128,7 @@ export class Game {
       if (this.freeze > 0) { this.acc = 0; break; }
     }
     this.t = Math.max(0, s.t - 1 + this.acc);
+    this.idle = c.wantsToMove || c.hurry || s.liveDone ? 0 : this.idle + dt;
     this.audio.duck(s.won ? 0.35 : 1);
     this.audio.play(this.t, this.rate, this.echoes.length + (s.live.popAt <= s.t ? 0 : 1));
     this.audio.whistle(s.liveDone ? 0 : (this.t - LOOP * 0.68) / (LOOP * 0.32));
@@ -131,7 +139,7 @@ export class Game {
       return;
     }
     if (!s.settled) return;
-    if (s.snuffedAt <= s.t) { this.hold += dt; if (this.hold > 0.55) { this.tries++; this.rewind(false); } return; }
+    if (s.snuffedAt <= s.t) { this.hold += dt; if (this.hold > 0.55) { this.tries++; this.say("snuffed. that take doesn't count."); this.rewind(false); } return; }
     this.tries++;
     const room = this.echoes.length < this.level.selves - 1;
     if (!room && this.level.selves > 1) this.say('no more of you left. try that again, or take one back');
@@ -167,6 +175,7 @@ export class Game {
 
   private rewind(keep: boolean, speed = 1) {
     this.phase = 'rewind'; this.keep = keep;
+    this.controls.letGo();
     this.from = Math.max(this.t, 1); this.age = 0;
     this.over = (0.34 + 0.5 * Math.min(1, this.from / LOOP)) * speed;
     this.audio.duck(0, 0.015); this.audio.whistle(0); this.audio.rewind(this.over);
@@ -186,8 +195,7 @@ export class Game {
     this.save.reached = Math.max(this.save.reached, Math.min(LEVELS.length - 1, this.index + 1));
     this.persist();
     const king = this.level.king;
-    if (this.level.selves === 1 || (king && king.armor < 6)) { this.audio.fanfare(); return this.advance(); }
-    this.phase = 'replay'; this.from = king ? this.sim.t : Math.min(this.sim.t, this.sim.wonAt + 50); this.t = 0; this.age = -0.45; this.controls.flush();
+    this.phase = 'replay'; this.from = king?.armor === 6 ? this.sim.t : Math.min(this.sim.t, this.sim.wonAt + 50); this.t = 0; this.age = -0.45; this.controls.flush();
     this.audio.rewind(0.4); this.audio.rewindBand(); this.audio.duck(0, 0.02);
   }
   /** Everyone at once, with the whole band. */
@@ -218,7 +226,7 @@ export class Game {
     this.leaving = { sim: this.sim, t: this.t }; this.slide = 1;
     this.save.reached = Math.max(this.save.reached, this.index + 1); this.persist();
     this.enter(this.index + 1);
-    this.controls.flush();
+    this.controls.letGo();
   }
 
   // --- Room list --------------------------------------------------------------------------------

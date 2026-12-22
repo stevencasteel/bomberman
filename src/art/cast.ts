@@ -117,7 +117,7 @@ export type ImpPose = { time: number; id: number; asleep: boolean; dir: number; 
 
 export function drawImp(ctx: Ctx, p: ImpPose) {
   const t = p.time + p.id * 1.7, breath = Math.sin(t * (p.asleep ? 1.9 : 9)) * (p.asleep ? 1.2 : 1.1);
-  const side = p.dir === 3 ? -1 : 1;
+  const side = p.dir === 3 ? -1 : p.dir === 1 ? 1 : 0, away = p.dir === 0;
   ctx.save();
   if (p.flinch > 0) { ctx.translate(Math.sin(p.flinch * 40) * p.flinch * 5, 0); }
   if (!p.asleep) for (const k of [-1, 1]) {
@@ -140,8 +140,10 @@ export function drawImp(ctx: Ctx, p: ImpPose) {
   if (p.asleep) {
     for (const k of [-1, 1]) { ctx.strokeStyle = C.ink; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(k * 6.5, ey - 1, 3.4, 0.25, Math.PI - 0.25); ctx.stroke(); }
     oval(ctx, 0, ey + 6.5, 2.2, 1.6 + Math.max(0, breath), C.ink);
+  } else if (away) {
+    for (const k of [-1, 1]) line(ctx, [k * 3, ey + 2, k * 8, ey + 4], C.roseDark, 2.4);
   } else {
-    for (const k of [-1, 1]) { oval(ctx, k * 6 + side * 2, ey, 4.4, 5, C.cream); disc(ctx, k * 6 + side * 3.6, ey + 0.6, 2.2, C.ink); line(ctx, [k * 11 + side * 2, ey - 7.5, k * 3 + side * 2, ey - 4], C.ink, 2.4); }
+    for (const k of [-1, 1]) { oval(ctx, k * 6 + side * 2, ey, 4.4, 5, C.cream); disc(ctx, k * 6 + side * 3.6, ey + (side ? 0.6 : 2), 2.2, C.ink); line(ctx, [k * 11 + side * 2, ey - 7.5, k * 3 + side * 2, ey - 4], C.ink, 2.4); }
     line(ctx, [-4 + side * 2, ey + 8.5, -1 + side * 2, ey + 6.8, 2 + side * 2, ey + 8.5, 5 + side * 2, ey + 6.8], C.ink, 2);
   }
   if (p.armor > 1) drawHat(ctx, 0, by - h * 0.56, w + 2, p.armor);
@@ -216,7 +218,7 @@ export function drawGate(ctx: Ctx, x: number, y: number, id: number, shut: numbe
   if (shut > 0.5) { rect(ctx, x + 1, y + 6, 46, 9, C.ink, 4.5); rect(ctx, x + 3.4, y + 8, 41.2, 4.6, tint, 2.3); }
 }
 
-export type KingPose = { time: number; armor: number; stage: number; flinch: number; /** 0 on the floor, 1 top of the jump. */ jump: number; lookX: number; lookY: number; dying: number; rage: number };
+export type KingPose = { time: number; armor: number; stage: number; flinch: number; /** 0 on the floor, 1 top of the jump. */ jump: number; /** 0 teeth clenched, 1 wide open. */ gape: number; lookX: number; lookY: number; dying: number; rage: number };
 
 /** His Majesty. Three cells wide, drawn from the middle of his feet. */
 export function drawKing(ctx: Ctx, p: KingPose) {
@@ -225,7 +227,7 @@ export function drawKing(ctx: Ctx, p: KingPose) {
   if (p.flinch > 0) ctx.translate(Math.sin(p.flinch * 44) * p.flinch * 7, 0);
   if (p.dying > 0) ctx.translate(Math.sin(t * 90) * 4 * p.dying, Math.sin(t * 77) * 3 * p.dying);
   const breathe = Math.sin(t * 2.2) * 1.5, land = 1 - p.jump;
-  ctx.translate(0, -p.jump * 46);
+  ctx.translate(0, -p.jump * 32);
   // Legs.
   for (const k of [-1, 1]) { rect(ctx, k * 34 - 17, -20, 34, 26, C.ink, 9); rect(ctx, k * 34 - 13, -16, 26, 18, '#4a4460', 6); rect(ctx, k * 34 - 13, -4, 26, 6, '#322d47', [0, 0, 6, 6]); }
   // Stacks.
@@ -263,11 +265,19 @@ export function drawKing(ctx: Ctx, p: KingPose) {
     ctx.restore();
     disc(ctx, k * 22 + p.lookX * 4, -84 + breathe + p.lookY * 3 + 1, 3.6, C.ink);
   }
-  // Grille.
-  rect(ctx, -41, -65 + breathe, 82, 36, C.ink, 14);
-  const lit = mix('#ff7a2a', '#fff3b8', 0.35 + 0.25 * Math.sin(t * 6) + rage * 0.3);
-  rect(ctx, -37, -61 + breathe, 74, 28, lit, 10);
-  for (let i = 0; i < 6; i++) { const gx = -31 + i * 12.4; ctx.fillStyle = C.ink; ctx.beginPath(); ctx.moveTo(gx - 6.6, -63 + breathe); ctx.lineTo(gx + 6.6, -63 + breathe); ctx.lineTo(gx, -47.5 + breathe); ctx.fill(); ctx.beginPath(); ctx.moveTo(gx - 0.4, -31 + breathe); ctx.lineTo(gx + 12.8, -31 + breathe); ctx.lineTo(gx + 6.2, -45 + breathe); ctx.fill(); }
+  // Mouth: a clenched grille until he's winded, then a furnace door hanging open.
+  const mh = 24 + p.gape * 22, my = -63 + breathe - p.gape * 3, bite = (1 - p.gape * 0.62) * mh * 0.62;
+  rect(ctx, -42, my - 4, 84, mh + 8, C.ink, 14);
+  rect(ctx, -38, my, 76, mh, p.gape > 0.05 ? mix('#ff7a2a', '#fff3b8', 0.45 + 0.35 * Math.sin(t * 8)) : '#7a3d3a', 10);
+  if (p.gape > 0.05) { oval(ctx, 0, my + mh - 6, 22 * p.gape, 9 * p.gape, '#f0407f'); }
+  for (let i = 0; i < 6; i++) {
+    const gx = -31 + i * 12.4;
+    for (const [x0, y0, dir] of [[gx, my - 1, 1], [gx + 6.2, my + mh + 1, -1]] as const) {
+      if (dir < 0 && i === 5) continue;
+      ctx.fillStyle = C.ink; ctx.beginPath(); ctx.moveTo(x0 - 6.4, y0); ctx.lineTo(x0 + 6.4, y0); ctx.lineTo(x0, y0 + dir * bite); ctx.fill();
+      ctx.fillStyle = C.cream; ctx.beginPath(); ctx.moveTo(x0 - 4, y0 + dir); ctx.lineTo(x0 + 4, y0 + dir); ctx.lineTo(x0, y0 + dir * (bite - 4.5)); ctx.fill();
+    }
+  }
   // Crown, slipping a little further each round.
   ctx.save(); ctx.translate(-4 + p.stage * 5, -122 + breathe - p.jump * 7); ctx.rotate(-0.05 + p.stage * 0.09);
   const crown = [-33, 4, -38, -30, -20, -14, 0, -38, 20, -14, 38, -30, 33, 4];
@@ -278,8 +288,9 @@ export function drawKing(ctx: Ctx, p: KingPose) {
   disc(ctx, 0, -10, 6, C.ink); disc(ctx, 0, -10, 3.8, C.rose);
   ctx.restore();
   // The number to beat, riveted to his belly.
-  disc(ctx, 0, -14, 19, C.ink); disc(ctx, 0, -14, 15.4, C.cream);
-  letter(ctx, String(p.armor), 0, -23, { size: 18, weight: 4.4, align: 'center', color: C.ink });
+  const lit2 = p.gape > 0.4;
+  disc(ctx, 0, -9, 19, C.ink); disc(ctx, 0, -9, 15.4, lit2 ? C.gold : '#8f87a8');
+  letter(ctx, String(p.armor), 0, -18, { size: 18, weight: 4.4, align: 'center', color: C.ink });
   ctx.restore();
 }
 

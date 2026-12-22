@@ -6,7 +6,7 @@ import { C, T, TAU, backOut, clamp, disc, ease, fade, glow, hash, heat, lerp, li
 import { letter } from './letters.ts';
 import { layersOf } from './room.ts';
 import { drawCrate, drawGate, drawImp, drawKeg, drawKettle, drawKing, drawLid, drawPlate } from './cast.ts';
-import { HZ, LOOP, STEP, TILE, WAVE, impAt, reachOf, type Blast, type Self, type Sim } from '../sim.ts';
+import { GAPE, HZ, LINGER, LOOP, STEP, TILE, WAVE, impAt, reachOf, type Forecast, type Self, type Sim } from '../sim.ts';
 
 export type SceneMode = 'ready' | 'run' | 'rewind' | 'replay';
 export type SceneOpts = {
@@ -16,6 +16,8 @@ export type SceneOpts = {
   /** Device pixels per world unit, for picking a crisp room layer. */
   scale: number;
   hints?: { cell: number; label: string }[];
+  /** What the past selves will do if left alone. */
+  forecast?: Forecast[];
 };
 
 const centre = (sim: Sim, cell: number) => ({ x: ((cell % sim.board.w) + 0.5) * T, y: (Math.floor(cell / sim.board.w) + 0.5) * T });
@@ -50,12 +52,15 @@ export function drawScene(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
     drawPlate(ctx, (p.cell % w) * T, Math.floor(p.cell / w) * T, p.id, down);
   }
   const king = sim.imps.find(i => i.king);
+  drawBeats(ctx, sim, t);
   if (king) drawSlams(ctx, sim, t);
 
   if (o.mode !== 'replay') drawFutures(ctx, sim, t, o);
+  let lift = 1;
   if (o.mode === 'ready' || o.mode === 'run') if (!gone(live.popAt) && !gone(sim.snuffedAt)) {
-    const reach = sim.flood(sim.liveCell, 1);
-    region(ctx, reach.cells, w, C.cream, 0.05, 0.3);
+    // The outline is a promise: this is what you'd fill, counting whoever is about to set you off.
+    lift = liftAt(sim, t, o.forecast ?? []);
+    region(ctx, sim.flood(sim.liveCell, lift).cells, w, lift > 1 ? heat(lift)[1] : C.cream, lift > 1 ? 0.09 : 0.05, lift > 1 ? 0.75 : 0.3);
   }
   for (const h of o.hints ?? []) {
     const p = centre(sim, h.cell), r = 17 + Math.sin(o.time * 4) * 1.5;
@@ -104,12 +109,21 @@ export function drawScene(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
         face: s.track.face[p.i], side: sideOf(s, p.i), walk: (s.track.x[p.i] + s.track.y[p.i]) / 20, moving: p.moving && t > 0,
         pressure: primed ? 1 : clamp(t / LOOP) ** 1.3, time: idle, echo, snuffed, blink: hash(Math.floor(idle * 2.6), n) < 0.07,
       });
-      if (echo) letter(ctx, String(n + 1), 0, -59, { size: 9, align: 'center', color: C.mint, casing: 0.7 });
+      if (echo) { if (o.mode !== 'ready') letter(ctx, String(n + 1), 0, -59, { size: 9, align: 'center', color: C.mint, casing: 0.7 }); }
+      else if (s.live && lift > 1 && !primed) letter(ctx, `×${lift}`, 0, -66 - Math.abs(Math.sin(o.time * 4)) * 3, { size: 13, weight: 3, align: 'center', color: heat(lift)[1], casing: 0.6 });
     }));
   });
   cast.sort((a, b) => a.y - b.y).forEach(c => c.draw());
 
   drawAfter(ctx, sim, t, o);
+}
+
+/** 0 shut, 1 wide open; eased so the jaw drops on the stomp and creaks closed. */
+function gapeAt(sim: Sim, t: number): number {
+  if (!sim.level.slams) return 1;
+  let g = 0;
+  for (const s of sim.level.slams) g = Math.max(g, Math.min(clamp((t - s.at) / 6), clamp((s.at + GAPE - t) / 14)));
+  return g;
 }
 
 function putKing(sim: Sim, cell: number, t: number, o: SceneOpts, put: (y: number, d: () => void) => void, stand: (x: number, y: number, d: () => void) => void, ctx: Ctx) {
@@ -123,9 +137,21 @@ function putKing(sim: Sim, cell: number, t: number, o: SceneOpts, put: (y: numbe
   oval(ctx, x, y - 2, 78 - jump * 16, 20 - jump * 5, fade(C.ink, 0.5));
   put(y - 12, () => stand(x, y, () => drawKing(ctx, {
     time: o.mode === 'ready' ? o.time : t / HZ, armor: king.armor, stage: king.armor >= 6 ? 2 : king.armor - 3,
-    flinch: hit ? clamp(1 - (t - hit.t) / 30) : dead ? clamp(1 - since / 50) : 0, jump, lookX: (me.x - x) / d, lookY: (me.y - y) / d,
+    flinch: hit ? clamp(1 - (t - hit.t) / 30) : dead ? clamp(1 - since / 50) : 0, jump, gape: dead ? 1 : clamp(gapeAt(sim, t)), lookX: (me.x - x) / d, lookY: (me.y - y) / d,
     dying: dead ? (last ? clamp(since / 34) : clamp(1 - since / 60)) : 0, rage: 0,
   })));
+}
+
+/** How strong the live self would be if it stayed put: one more than the best blast still due to cross its cell. */
+function liftAt(sim: Sim, t: number, forecast: Forecast[]): number {
+  const cell = sim.liveCell;
+  let best = 0;
+  forecast.forEach((f, n) => {
+    const i = f.cells.indexOf(cell), s = sim.selves[n];
+    if (i >= 0 && s.primedAt === Infinity && f.at + f.dist[i] * WAVE + LINGER >= t) best = Math.max(best, f.power);
+  });
+  for (const b of sim.blasts) { const i = b.cells.indexOf(cell); if (i >= 0 && b.t + b.dist[i] * WAVE + LINGER >= t) best = Math.max(best, b.power); }
+  return best + 1;
 }
 
 /** Outline of a set of cells. */
@@ -149,34 +175,45 @@ export function region(ctx: Ctx, cells: number[], w: number, color: string, fill
   ctx.stroke(); ctx.setLineDash([]);
 }
 
-/** Where every past self is about to walk, and where and when they go off. */
+/** Where every past self is about to walk, and where, when and how hard they go off. */
 function drawFutures(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
   const { w } = sim.board;
   sim.selves.forEach((s, n) => {
-    if (s.live || s.popAt <= t) return;
-    const end = s.track.end, left = end - t;
-    ctx.fillStyle = fade(C.mint, o.mode === 'ready' ? 0.5 : 0.28);
+    const f = o.forecast?.[n];
+    if (s.live || !f || s.popAt <= t) return;
+    const left = f.at - t, ready = o.mode === 'ready';
+    ctx.fillStyle = fade(C.mint, ready ? 0.5 : 0.28);
     let lx = NaN, ly = NaN;
     ctx.beginPath();
-    for (let k = Math.ceil(t / 5) * 5; k < end; k += 5) {
+    for (let k = Math.ceil(t / 5) * 5; k < Math.min(f.at, s.track.end); k += 5) {
       const x = (s.track.x[k] / STEP + 0.5) * T, y = (s.track.y[k] / STEP + 0.5) * T;
       if (x === lx && y === ly) continue;
       ctx.moveTo(x + 2, y + 6); ctx.arc(x, y + 6, 2, 0, TAU); lx = x; ly = y;
     }
     ctx.fill();
-    const p = centre(sim, s.track.cell), soon = clamp(1 - left / 100), r = 15;
-    if (o.mode === 'ready' || soon > 0) {
-      const a = o.mode === 'ready' ? 0.1 : soon * (0.22 + 0.1 * Math.sin(t * 0.6)), k = 3.5;
-      ctx.fillStyle = fade(C.mint, a); ctx.beginPath();
-      for (const c of sim.flood(s.track.cell, 1).cells) ctx.roundRect((c % w) * T + k, Math.floor(c / w) * T + k, T - k * 2, T - k * 2, 9);
-      ctx.fill();
-    }
+    const p = centre(sim, f.cell), soon = clamp(1 - left / 100), r = 15, tint = f.power > 1 ? heat(f.power)[1] : C.mint;
+    const k = 3.5;
+    ctx.fillStyle = fade(tint, ready ? (f.power > 1 ? 0.13 : 0.1) : 0.045 + soon * (0.2 + 0.1 * Math.sin(t * 0.6))); ctx.beginPath();
+    for (const c of f.cells) ctx.roundRect((c % w) * T + k, Math.floor(c / w) * T + k, T - k * 2, T - k * 2, 9);
+    ctx.fill();
     disc(ctx, p.x, p.y, r + 4, fade(C.ink, 0.5));
     ctx.lineCap = 'butt';
-    ctx.strokeStyle = fade(C.mint, 0.22); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = C.mint; ctx.beginPath(); ctx.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(left / LOOP)); ctx.stroke();
+    ctx.strokeStyle = fade(tint, 0.22); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = tint; ctx.beginPath(); ctx.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(left / LOOP)); ctx.stroke();
     letter(ctx, String(n + 1), p.x, p.y - 5, { size: 10, align: 'center', color: C.mint });
+    if (f.power > 1) letter(ctx, `×${f.power}`, p.x + 14, p.y + 11, { size: 9, align: 'center', color: tint, casing: 0.8 });
   });
+}
+
+/** Pacing imps never leave their beat, so draw it. */
+function drawBeats(ctx: Ctx, sim: Sim, t: number) {
+  const { w } = sim.board;
+  for (const i of sim.imps) if (i.path.length > 1 && i.diedAt > t) {
+    const a = centre(sim, i.path[0]), b = centre(sim, i.path[i.path.length - 1]);
+    ctx.setLineDash([1, 9]); line(ctx, [a.x, a.y + 12, b.x, b.y + 12], fade(C.rose, 0.55), 3.5); ctx.setLineDash([]);
+    for (const [p, q] of [[a, b], [b, a]]) { const dx = Math.sign(p.x - q.x), dy = Math.sign(p.y - q.y); line(ctx, [p.x + dx * 9 - dy * 5 - dx * 5, p.y + 12 + dy * 9 - dx * 5 - dy * 5, p.x + dx * 9, p.y + 12 + dy * 9, p.x + dx * 9 + dy * 5 - dx * 5, p.y + 12 + dy * 9 + dx * 5 - dy * 5], fade(C.rose, 0.6), 3); }
+  }
+  void w;
 }
 
 function drawSoot(ctx: Ctx, sim: Sim, t: number) {
@@ -316,10 +353,12 @@ function drawAfter(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
     letter(ctx, `×${b.power}`, p.x, p.y - size / 2 - 18 - ease(a / 60) * 24, { size, weight: size / 4.6, align: 'center', color: a % 8 < 3 && a < 16 ? '#ffffff' : heat(b.power)[1], casing: 0.55, alpha: clamp((60 - a) / 14) });
   }
   for (const c of sim.clanks) {
-    const a = t - c.t; if (a < 0 || a > 56) continue;
-    const imp = sim.imps[c.imp], p = centre(sim, imp.cell), x = imp.king ? p.x + T : p.x, y = imp.king ? p.y + T : p.y;
+    const a = t - c.t, imp = sim.imps[c.imp]; if (a < 0 || a > 74 || imp.diedAt <= t) continue;
+    const p = centre(sim, imp.cell), x = imp.king ? p.x + T : p.x, y = imp.king ? p.y + T : p.y;
     for (let i = 0; i < 7; i++) { const an = -Math.PI * hash(c.t, i), d = ease(a / 16) * (30 + hash(i, 3) * 24); if (a < 16) line(ctx, [x + Math.cos(an) * d, y - 14 + Math.sin(an) * d, x + Math.cos(an) * (d + 9 * (1 - a / 16)), y - 14 + Math.sin(an) * (d + 9 * (1 - a / 16))], C.ironLight, 3); }
-    letter(ctx, `needs ×${c.need}`, x, y - 52 - ease(a / 56) * 12, { size: 11, align: 'center', color: C.ironLight, casing: 0.7, alpha: clamp((56 - a) / 12) });
+    // Hold the verdict until the chain has had its say.
+    if (a < 18 || sim.blasts.some(b => b.t > c.t && b.t <= t) || sim.clanks.some(o => o !== c && o.imp === c.imp && o.t > c.t && o.t <= t)) continue;
+    letter(ctx, c.need ? `needs ×${c.need}` : 'mouth shut', x, y - (imp.king ? 104 : 52) - ease((a - 18) / 56) * 12, { size: imp.king ? 15 : 11, align: 'center', color: C.ironLight, casing: 0.7, alpha: clamp((74 - a) / 12) });
   }
   if (sim.snuffedAt <= t) {
     const a = t - sim.snuffedAt, p = posOf(sim.live, sim.snuffedAt);
@@ -359,4 +398,3 @@ function finale(ctx: Ctx, sim: Sim, t: number) {
   ctx.restore();
 }
 
-export const lifeOf = (b: Blast) => b.t + reachOf(b.power) * WAVE;

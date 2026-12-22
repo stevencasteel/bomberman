@@ -16,18 +16,19 @@ const SCENES = {
   '02-first-pop': { room: 0, title: true, takes: 0, after: 7 },
   '03-two-cups': { room: 1, takes: 1, wait: 0.8 },
   '04-rewind': { room: 2, takes: 0, rewind: 0.45 },
-  '05-run-into-it': { room: 3, takes: 1, after: 12 },
-  '06-dominoes': { room: 6, takes: 2, wait: 0.8 },
+  '05-run-into-it': { room: 3, takes: 1, ticks: 45 },
+  '06-dominoes': { room: 6, takes: 2, ticks: 40 },
   '07-dominoes-go': { room: 6, takes: 2, after: 9 },
-  '08-relay': { room: 11, takes: 2, ticks: 150 },
-  '09-plumbing': { room: 12, takes: 1, after: 8 },
-  '10-everybody': { room: 13, takes: 3, after: 12 },
-  '11-king': { room: 14, takes: 0, wait: 1 },
-  '12-king-slam': { room: 15, takes: 1, ticks: 62 },
-  '13-king-finale': { room: 16, takes: 4, after: 5 },
-  '14-king-falls': { room: 16, takes: 4, after: 62 },
-  '15-rooms': { room: 5, rooms: true },
-  '16-ending': { ending: 7 },
+  '08-plumbing': { room: 11, takes: 1, after: 8 },
+  '09-relay': { room: 12, takes: 2, ticks: 150 },
+  '10-party-line': { room: 14, takes: 2, wait: 0.8 },
+  '11-everybody': { room: 15, takes: 3, after: 12 },
+  '12-king': { room: 16, takes: 1, ticks: 104 },
+  '13-king-gapes': { room: 17, takes: 3, ticks: 129 },
+  '14-king-finale': { room: 18, takes: 4, after: 5 },
+  '15-king-falls': { room: 18, takes: 4, after: 62 },
+  '16-rooms': { room: 5, rooms: true },
+  '17-ending': { ending: 7 },
 };
 
 (async () => {
@@ -58,8 +59,8 @@ const SCENES = {
 
 function run(o) {
   const { game: g, controls: c, advance } = window.bench, F = 1 / 60;
-  g.save.reached = 16;
-  if (o.ending) { g.save.pops = 57; g.save.chain = 6; g.save.seconds = 1112; g.index = 16; g.phase = 'ending'; g.titleUp = false; advance(o.ending); return 'ending'; }
+  g.save.reached = 18;
+  if (o.ending) { g.save.pops = 57; g.save.chain = 6; g.save.seconds = 1112; g.index = 18; g.phase = 'ending'; g.titleUp = false; advance(o.ending); return 'ending'; }
   if (o.room || o.title) g.go(o.room);
   if (o.title) { g.titleUp = true; }
   if (o.rooms) { g.save.done = [0, 1, 2, 3, 4]; g.save.reached = 6; g.picking = true; g.pick = 5; advance(0.1); return 'rooms'; }

@@ -34,21 +34,23 @@ export function drawFrame(ctx: Ctx, g: Game, v: View) {
   drawHeader(ctx, g, v, u, titleK);
   const tapeW = 460 * u, rows = g.level.selves;
   ctx.save(); ctx.translate((w - tapeW) / 2, h - (22 + rows * 13) * u); ctx.scale(u, u); ctx.globalAlpha = 1 - titleK * 0.5;
-  drawTape(ctx, g.sim, g.t, 0, 0, 460, { mode: g.phase, time }); ctx.restore();
+  drawTape(ctx, g.sim, g.t, 0, 0, 460, { mode: g.phase, time, forecast: g.coming });
+  if (g.phase === 'ready' && g.index < 5 && g.wait > 2.4) letter(ctx, 'the clock starts when you do', 14, -26, { size: 8.5, color: C.gold, alpha: clamp((g.wait - 2.4) * 2) });
+  ctx.restore();
   drawKeys(ctx, g, v, u);
   overlay(ctx, g, v, u);
 }
 
 function place(ctx: Ctx, sim: Sim, t: number, mode: SceneMode, g: Game, { w, h, dpr, time }: View, u: number, titleK: number, dx: number) {
   const b = sim.board, bw = b.w * T, bh = b.h * T;
-  const top = lerp(74, 190, titleK) * u, bottom = (54 + sim.level.selves * 13) * u;
+  const head = sim.level.king ? 98 : 74, top = lerp(head, 190, titleK) * u, bottom = (54 + sim.level.selves * 13) * u;
   const zoom = Math.min((w - 40 * u) / (bw + 20), (h - top - bottom) / (bh + 24), 1.75 * u) * (1 + g.punch);
   const q = g.trauma ** 2 * 13 * u, sx = q * Math.sin(time * 87.3), sy = q * Math.cos(time * 71.9);
   ctx.save();
   ctx.translate(w / 2 + dx + sx, top + (h - top - bottom) / 2 + sy); ctx.rotate(g.trauma ** 2 * 0.012 * Math.sin(time * 63)); ctx.scale(zoom, zoom); ctx.translate(-bw / 2, -bh / 2 - 4);
   // Layer caches are keyed by a steady zoom, so a punch-in doesn't repaint the room.
-  const steady = Math.min((w - 40 * u) / (bw + 20), (h - (sim === g.sim && titleK > 0.5 ? 190 : 74) * u - bottom) / (bh + 24), 1.75 * u) * dpr;
-  drawScene(ctx, sim, t, { mode, time, scale: Math.min(4, Math.round(steady * 20) / 20), hints: sim === g.sim && g.phase !== 'replay' ? g.hints() : [] });
+  const steady = Math.min((w - 40 * u) / (bw + 20), (h - (sim === g.sim && titleK > 0.5 ? 190 : head) * u - bottom) / (bh + 24), 1.75 * u) * dpr;
+  drawScene(ctx, sim, t, { mode, time, scale: Math.min(4, Math.round(steady * 20) / 20), hints: sim === g.sim && g.phase !== 'replay' ? g.hints() : [], forecast: sim === g.sim ? g.coming : [] });
   ctx.restore();
 }
 
@@ -134,8 +136,9 @@ function drawKeys(ctx: Ctx, g: Game, { w, h }: View, u: number) {
   if (g.phase === 'replay') return row([['X', 'next']], w - 22 * u, true);
   const left: [string, string, boolean?][] = [], right: [string, string, boolean?][] = [];
   if (g.index >= 1) left.push(['X', 'blow']);
-  if (g.index >= 3) left.push(['shift', 'hurry', g.controls.hurry]);
+  if (g.index >= 3) left.push(['shift', 'hurry', g.controls.hurry || (g.phase === 'run' && g.idle > 0.9)]);
   right.push(['esc', 'rooms']);
+  if (g.echoes.length > 1) right.push(['R', 'start over']);
   if (g.tries >= 2) right.push(['H', g.hinting ? 'hide hint' : 'hint', g.tries >= 3 && !g.hinting]);
   if (g.tries >= 4 && g.index < LEVELS.length - 1) right.push(['N', 'skip room']);
   if (!g.sim.won && (g.echoes.length || g.phase === 'run')) right.push(['Z', g.phase === 'run' ? 'scrap this take' : 'take one back', g.toastAge < 4 && g.toast.startsWith('no more')]);

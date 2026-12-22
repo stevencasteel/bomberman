@@ -11,17 +11,22 @@ export type Layers = { floor: HTMLCanvasElement; walls: HTMLCanvasElement; pad: 
 
 /** Walls that touch the room. Solid rock further out is left as darkness, so every room has its own silhouette. */
 export function shellOf(b: Board): boolean[] {
-  return Array.from({ length: b.w * b.h }, (_, c) => {
+  const { w, h } = b, shell = Array.from({ length: w * h }, (_, c) => {
     if (b.tiles[c] !== TILE.wall) return false;
-    const x = c % b.w, y = Math.floor(c / b.w);
+    const x = c % w, y = Math.floor(c / w);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= b.w || ny >= b.h) continue;
-      const t = b.tiles[ny * b.w + nx];
+      const t = at(b, x + dx, y + dy);
       if (t !== TILE.wall && t !== TILE.void) return true;
     }
     return false;
   });
+  // Rock walled in on every side is part of the building; only what can be reached from outside is darkness.
+  const outside = new Set<number>(), queue: number[] = [];
+  const visit = (x: number, y: number) => { const c = y * w + x; if (x < 0 || y < 0 || x >= w || y >= h || shell[c] || b.tiles[c] === TILE.floor || b.tiles[c] === TILE.grate || b.tiles[c] === TILE.pipe || outside.has(c)) return; outside.add(c); queue.push(c); };
+  for (let x = 0; x < w; x++) { visit(x, 0); visit(x, h - 1); }
+  for (let y = 0; y < h; y++) { visit(0, y); visit(w - 1, y); }
+  for (let i = 0; i < queue.length; i++) { const x = queue[i] % w, y = Math.floor(queue[i] / w); visit(x + 1, y); visit(x - 1, y); visit(x, y + 1); visit(x, y - 1); }
+  return shell.map((s, c) => s || (b.tiles[c] === TILE.wall && !outside.has(c)));
 }
 
 const cache = new Map<string, Layers>();

@@ -28,10 +28,19 @@ If a wave is already on its way when you press the button, or when your eight se
 
 Past selves are recordings of *positions*. They walk through crates and gates that aren't open this time round, and imps can't touch them. A chain can set one off early, which cuts its take short for this loop only.
 
+## Showing the rule
+
+Before each take the game runs the past selves on their own (`forecast` in `src/sim.ts`) and draws what they will really do: when, where, and at what strength. The live outline uses the same forecast, so stepping into a past self's blast visibly grows your reach. The puzzle is meant to be *what should I do*, never *what will happen*.
+
+## The King
+
+He keeps his mouth shut until he has stomped, then gapes for exactly one bar (`GAPE`). Stomps are marked on the tape. So a boss room asks for three things at once: somewhere safe to be at the stomp, a chain long enough for his number, and the last link landing while he's winded.
+
 ## Being kind
 
 - The clock is stopped until you move, so planning is free.
 - Being snuffed costs the take, never a past self.
+- Keys held through a rewind are ignored until pressed again, so one mistake can't repeat itself.
 - Running out of selves keeps the others: redo the last take or peel one back.
 - Hints mark where the authored solution blows each self, not when.
 
@@ -45,6 +54,10 @@ x    blow now                    ~    stand until time runs out
 ```
 
 `npm test` plays it and insists it is cleared by the last self and not before. `node tests/solve.ts <index> <selves>` looks for shortcuts; run it with one self fewer than the room allows and hope for *impossible*. A room with a ×*n* hat always needs *n* links, counting kegs.
+
+## What playtesting changed
+
+A blind first run (an AI player working from screenshots alone, so good at arithmetic and no judge of feel) cleared everything without hints and complained about the right things. Since then: the chained outline and forecasts, the King's gape (he used to be beatable before his first stomp), the stale-key rule, encores after every room so the skip button always means the same thing, pacing imps' beats drawn on the floor, gentler timing in Rush Hour, a new order, and two more rooms (Draught, Party Line). Still open: difficulty and pacing for human hands, and how the band sounds.
 
 ## Art direction
 

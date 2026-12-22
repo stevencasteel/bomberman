@@ -87,4 +87,6 @@ export class Controls {
   isDown(d: Dir) { return this.dirs.includes(d); }
   next(): Input { const i: Input = { held: this.dirs, tap: this.tap, pop: this.fired.delete('pop') }; this.tap = null; return i; }
   flush() { this.fired.clear(); this.tap = null; }
+  /** Forget what's held. Keys count again once they're pressed again, so a mistake can't repeat itself. */
+  letGo() { this.dirs = []; this.tap = null; this.fired.clear(); this.padDir = null; }
 }

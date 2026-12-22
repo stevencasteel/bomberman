@@ -12,6 +12,6 @@ You are a kettle. Every eight seconds you blow your top. Then time rewinds, and 
 
 ARROWS walk · X blow · SHIFT hurry · Z take one back · H hint · ESC rooms · M mute. Gamepad and touch work too.
 
-Seventeen short rooms and a very cross king. Every past self joins the band.
+Nineteen short rooms and a very cross king. Every past self joins the band.
 
 Everything on screen and in your ears is made in code: no images, fonts or sound files.

@@ -22,6 +22,8 @@ export const LINK = 5;
 const GRACE = 12;
 /** Ticks for a walking imp to cross one cell. */
 export const PACE = 24;
+/** The King keeps his mouth shut until he has stomped, then gapes for a bar. */
+export const GAPE = 120;
 /** Chains can outlive the loop by a moment. */
 export const LOG_TICKS = LOOP + 240;
 const NEVER = Infinity;
@@ -58,6 +60,7 @@ export type Imp = {
 };
 export type Keg = { cell: number; primedAt: number; primedPower: number; popAt: number; chain: number };
 export type Blast = { t: number; cell: number; power: number; cells: number[]; dist: number[]; chain: number; link: number; self: number };
+/** A blast that wasn't enough. `need` 0 means strength wasn't the problem. */
 export type Clank = { t: number; imp: number; need: number };
 export type Note =
   | { kind: 'pop'; power: number; cell: number } | { kind: 'crate'; cell: number } | { kind: 'kill'; imp: number }
@@ -165,7 +168,8 @@ export class Sim {
   private mask = 0;
   private readonly solid: Set<number>;
 
-  constructor(level: Level, echoes: readonly Track[]) {
+  /** `alone` runs the past selves with nobody live, which is how the game knows what is about to happen. */
+  constructor(level: Level, echoes: readonly Track[], alone = false) {
     this.level = level;
     const b = this.board = boardOf(level), n = b.w * b.h;
     this.imps = b.imps.map(i => ({ ...i, diedAt: NEVER, killPower: 0 }));
@@ -184,6 +188,7 @@ export class Sim {
     };
     this.selves.push(self(track, true));
     this.from = this.to = b.start;
+    if (alone) this.live.popAt = -1;
     this.record();
     this.gateLog[0] = this.mask = this.gateMask();
   }
@@ -192,6 +197,7 @@ export class Sim {
   get liveCell() { return this.cellOf(this.live); }
   get liveDone() { return this.live.popAt <= this.t || this.snuffedAt <= this.t; }
   get won() { return this.wonAt <= this.t; }
+  gaping(t = this.t) { return !this.level.slams || this.level.slams.some(s => t >= s.at && t < s.at + GAPE); }
 
   /** Nothing left to happen: everyone has gone off and the last wave has landed. */
   get settled() {
@@ -365,12 +371,12 @@ export class Sim {
   }
 
   private hit(imp: Imp, power: number) {
-    const t = this.t;
-    if (power >= imp.armor) {
+    const t = this.t, shut = imp.king && !this.gaping();
+    if (power >= imp.armor && !shut) {
       imp.diedAt = t; imp.killPower = power;
       this.notes.push({ kind: 'kill', imp: imp.id });
     } else if (!this.clanks.some(c => c.imp === imp.id && t - c.t < 8)) {
-      this.clanks.push({ t, imp: imp.id, need: imp.armor });
+      this.clanks.push({ t, imp: imp.id, need: shut ? 0 : imp.armor });
       this.notes.push({ kind: 'clank', imp: imp.id });
     }
   }
@@ -412,4 +418,15 @@ export class Sim {
     this.snuffedAt = this.t; this.snuffedBy = by;
     this.notes.push({ kind: 'snuff' });
   }
+}
+
+export type Forecast = { at: number; power: number; cell: number; cells: number[]; dist: number[] };
+/** What every past self will do if the live one stays out of it. */
+export function forecast(level: Level, echoes: readonly Track[]): Forecast[] {
+  const sim = new Sim(level, echoes, true);
+  while (!sim.settled && sim.t < LOG_TICKS) sim.step(IDLE);
+  return echoes.map((_, i) => {
+    const b = sim.blasts.find(o => o.self === i)!;
+    return { at: b.t, power: b.power, cell: b.cell, cells: b.cells, dist: b.dist };
+  });
 }
