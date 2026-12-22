@@ -151,7 +151,7 @@ export function roomTile(g: Game, i: number, w: number, h: number, u: number) {
 }
 function overlay(ctx: Ctx, g: Game, { w, h, time }: View, u: number) {
   if (!g.picking) return;
-  ctx.fillStyle = fade(C.ink, 0.86); ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = fade(C.ink, 0.94); ctx.fillRect(0, 0, w, h);
   letter(ctx, 'rooms', w / 2, 62 * u, { size: 26 * u, align: 'center', color: C.copper });
   LEVELS.forEach((l, i) => {
     const { x, y, s } = roomTile(g, i, w, h, u), open = g.save.finished || i <= g.save.reached, done = g.save.done.includes(i), on = i === g.pick, act = ACTS[l.act];
