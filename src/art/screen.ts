@@ -11,12 +11,15 @@ import type { Game } from '../game.ts';
 
 export type View = { w: number; h: number; dpr: number; time: number };
 const TITLE = 'FULL STEAM AGAIN';
+/** One interface unit. Phones held upright get a tighter layout rather than tiny writing. */
+export const unit = (w: number, h: number) => (w < h ? Math.min(w / 580, h / 900) : Math.min(w / 960, h / 600));
 
 export function drawFrame(ctx: Ctx, g: Game, v: View) {
-  const { w, h, time } = v, u = Math.min(w / 960, h / 600);
+  const { w, h, time } = v, u = unit(w, h);
   if (g.phase === 'ending') { drawEnding(ctx, g, v, u); return overlay(ctx, g, v, u); }
-  const act = ACTS[g.level.act];
-  drawBackdrop(ctx, w, h, act, (g.phase === 'ready' ? 0 : g.t / 60) * 0.42 + g.index);
+  const turn = (g.phase === 'ready' ? 0 : g.t / 60) * 0.42;
+  drawBackdrop(ctx, w, h, ACTS[g.leaving?.sim.level.act ?? g.level.act], turn);
+  if (g.leaving && g.leaving.sim.level.act !== g.level.act) { ctx.globalAlpha = smooth(1 - g.slide); drawBackdrop(ctx, w, h, ACTS[g.level.act], turn); ctx.globalAlpha = 1; }
 
   const titleK = g.titleUp ? 1 : 1 - smooth(g.titleGone / 0.8);
   const mode: SceneMode = g.phase === 'ready' ? 'ready' : g.phase === 'rewind' ? 'rewind' : g.phase === 'replay' ? 'replay' : 'run';
@@ -66,7 +69,7 @@ function vignette(ctx: Ctx, w: number, h: number) {
 }
 
 function drawHeader(ctx: Ctx, g: Game, { w, time }: View, u: number, titleK: number) {
-  if (g.titleUp || g.titleGone < 1.4) drawTitle(ctx, w / 2, 40 * u, 46 * u, time, g.titleUp ? 0 : g.titleGone);
+  if (g.titleUp || g.titleGone < 1.4) drawTitle(ctx, w / 2, 40 * u, Math.min(46 * u, w / 15.5), time, g.titleUp ? 0 : g.titleGone);
   const k = 1 - titleK, enterK = ease(1 - g.slide);
   if (k > 0.01) {
     const n = `${g.index + 1}`, name = g.level.name, size = 16 * u, gap = 14 * u;
@@ -86,9 +89,9 @@ function drawHeader(ctx: Ctx, g: Game, { w, time }: View, u: number, titleK: num
 }
 
 /** Bent copper pipe. Blown sky-high by the first blast. */
-export function drawTitle(ctx: Ctx, cx: number, y: number, size: number, time: number, gone: number) {
-  let x = cx - measure(TITLE, { size }) / 2;
-  [...TITLE].forEach((ch, i) => {
+export function drawTitle(ctx: Ctx, cx: number, y: number, size: number, time: number, gone: number, text = TITLE) {
+  let x = cx - measure(text, { size }) / 2;
+  [...text].forEach((ch, i) => {
     const adv = ch === ' ' ? (3.2 / 6) * size : measure(ch, { size }) + (1.7 / 6) * size;
     if (ch !== ' ') {
       const vx = (x - cx) * 1.6 + (hash(i, 1) - 0.5) * 300, vy = -520 - hash(i, 2) * 320, dy = gone ? vy * gone + 1500 * gone * gone : Math.sin(time * 2 + i * 0.5) * size * 0.035;
@@ -121,7 +124,8 @@ function drawKeys(ctx: Ctx, g: Game, { w, h }: View, u: number) {
     return;
   }
   const size = 8.5 * u, row = (items: [string, string, boolean?][], x: number, right: boolean) => {
-    let y = h - 34 * u;
+    // On narrow screens the tape owns the bottom edge.
+    let y = h - (w < 800 * u ? 50 + g.level.selves * 13 : 34) * u;
     for (const [k, label, lit] of items) {
       const kw = Math.max(size * 2.1, measure(k, { size }) + size * 1.3), lw = measure(label, { size });
       const x0 = right ? x - kw - lw - 9 * u : x;
@@ -143,7 +147,7 @@ function drawKeys(ctx: Ctx, g: Game, { w, h }: View, u: number) {
 // --- Rooms --------------------------------------------------------------------------------------
 
 export function roomTile(g: Game, i: number, w: number, h: number, u: number) {
-  const s = 66 * u, gap = 14 * u, cols = g.columns, rows = Math.ceil(LEVELS.length / cols);
+  const s = Math.min(66 * u, w / 8.2), gap = 14 * u, cols = g.columns, rows = Math.ceil(LEVELS.length / cols);
   const x0 = w / 2 - (cols * s + (cols - 1) * gap) / 2, y0 = h / 2 - (rows * s + (rows - 1) * gap) / 2 + 10 * u;
   return { x: x0 + (i % cols) * (s + gap), y: y0 + Math.floor(i / cols) * (s + gap), s };
 }

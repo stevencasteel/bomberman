@@ -187,7 +187,7 @@ export class Game {
     this.persist();
     const king = this.level.king;
     if (this.level.selves === 1 || (king && king.armor < 6)) { this.audio.fanfare(); return this.advance(); }
-    this.phase = 'replay'; this.from = this.sim.t; this.t = 0; this.age = -0.45; this.controls.flush();
+    this.phase = 'replay'; this.from = king ? this.sim.t : Math.min(this.sim.t, this.sim.wonAt + 50); this.t = 0; this.age = -0.45; this.controls.flush();
     this.audio.rewind(0.4); this.audio.rewindBand(); this.audio.duck(0, 0.02);
   }
   /** Everyone at once, with the whole band. */

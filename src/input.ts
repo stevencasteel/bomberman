@@ -10,7 +10,7 @@ const ACTIONS: Record<string, Action> = {
 export class Controls {
   /** Fast-forward is held, not pressed. */
   hurry = false;
-  touch = false;
+  touch = matchMedia('(pointer: coarse)').matches;
   any = false;
   private dirs: Dir[] = [];
   private tap: Dir | null = null;
@@ -23,7 +23,7 @@ export class Controls {
     addEventListener('keydown', e => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code in DIRS || e.code in ACTIONS || e.key === 'Shift') e.preventDefault(); else return;
-      onGesture(); this.any = true;
+      onGesture(); this.any = true; this.touch = false;
       if (e.key === 'Shift') { this.hurry = true; return; }
       if (e.repeat) return;
       if (e.code in DIRS) this.press(DIRS[e.code]); else this.fired.add(ACTIONS[e.code]);

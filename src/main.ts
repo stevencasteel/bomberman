@@ -2,8 +2,12 @@ import './style.css';
 import { Audio } from './audio.ts';
 import { Controls } from './input.ts';
 import { Game } from './game.ts';
-import { drawFrame, roomTile, touchButtons } from './art/screen.ts';
+import { drawFrame, roomTile, touchButtons, unit } from './art/screen.ts';
 import { LEVELS } from './levels.ts';
+import * as cast from './art/cast.ts';
+import * as ink from './art/ink.ts';
+import * as room from './art/room.ts';
+import * as screen from './art/screen.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -19,7 +23,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 canvas.addEventListener('pointerdown', e => {
-  const u = Math.min(w / 960, h / 600);
+  const u = unit(w, h);
   if (game.picking) {
     const hit = LEVELS.findIndex((_, i) => { const r = roomTile(game, i, w, h, u); return e.clientX >= r.x && e.clientY >= r.y && e.clientX <= r.x + r.s && e.clientY <= r.y + r.s; });
     controls.fire(hit < 0 ? 'rooms' : null);
@@ -35,11 +39,11 @@ function draw(seconds: number) {
   drawFrame(ctx, game, { w, h, dpr, time: seconds });
 }
 
-// `?bench` hands the clock to the caller so captures and tests are exact. See scripts/shots.cjs.
+// `?bench` hands the clock to the caller so captures and tests are exact, and lends out the art. See scripts/.
 if (new URLSearchParams(location.search).has('bench')) {
   let now = 0;
   Object.assign(window, {
-    bench: { game, controls, advance(seconds: number) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { now += 1 / 60; game.update(1 / 60); } draw(now); return now; } },
+    bench: { game, controls, art: { ...cast, ...ink, ...room, ...screen }, advance(seconds: number) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { now += 1 / 60; game.update(1 / 60); } draw(now); return now; } },
   });
   draw(0);
 } else {

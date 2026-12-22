@@ -1,0 +1,17 @@
+# itch.io page copy
+
+**Title:** Full Steam Again
+**Tagline:** You are a kettle. You blow up every eight seconds. Chain-react with yourself.
+**Tags:** puzzle, time-loop, one-button, short, cute, steampunk, singleplayer
+**Embed:** 1280 x 800, fullscreen button on, mobile friendly
+**Cover:** `public/cover.png` (upload it in the page settings)
+
+---
+
+You are a kettle. Every eight seconds you blow your top. Then time rewinds, and you do it again, next to yourself. Blasts don't hurt you, they set you off, and every link in a chain is stronger than the last. **Don't run from the blast. Run into it.**
+
+ARROWS walk · X blow · SHIFT hurry · Z take one back · H hint · ESC rooms · M mute. Gamepad and touch work too.
+
+Seventeen short rooms and a very cross king. Every past self joins the band.
+
+Everything on screen and in your ears is made in code: no images, fonts or sound files.
