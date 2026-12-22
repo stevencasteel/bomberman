@@ -1,0 +1,88 @@
+# Full Steam Again · GPT Image batch 1
+
+CC0 1.0 · [Brief](https://github.com/stevencasteel/bomberman/issues/1)
+
+## [H1](H1.png)
+
+References in order — [blockouts/H1.jpg](blockouts/H1.jpg)
+
+~~~text
+Canvas: square. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The hero of the game: a squat copper kettle with an enormous spout that curls up like an elephant's trunk and flares at the tip, a tall thin handle swept back like hair with a cobalt blue grip, a low lid with a round cobalt blue knob, and two tiny black boots. Its black bead eyes sit either side of the root of the trunk. Heavy, round-bottomed, curious and a bit too brave: chest out, trunk lifted, sniffing the air for trouble.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [H2](H2.png)
+
+References in order — [blockouts/H2.jpg](blockouts/H2.jpg)
+
+~~~text
+Canvas: square. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The hero of the game: a low, wide cream enamel bowl of a kettle under a domed lid that is far too big for it, like a child in a borrowed helmet. Navy enamel rims, a cherry red knob, a stubby snout of a spout and a navy handle like a tail. Two ivory bead eyes with black pupils peer out from the dark gap under the lid, wary and nosy at once. The lid is its eyelid: it lifts to look and slams shut when frightened.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [H3](H3.png)
+
+References in order — [blockouts/H3.jpg](blockouts/H3.jpg)
+
+~~~text
+Canvas: square. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The hero of the game: a perfectly round camping kettle in deep green enamel speckled with white, with a bright red whistle on its spout that opens like a beak. A huge wire hoop handle with a wooden grip, taller than the kettle itself, has flopped over to one side like a dog's ear. Two black bead eyes, small dark feet. Loud, cheerful and clumsy, caught just before it whistles.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [M1](M1.png)
+
+References in order — [blockouts/M1.jpg](blockouts/M1.jpg)
+
+~~~text
+Canvas: portrait. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The rival: a tall eight-sided aluminium stovetop coffee pot, pinched hard at the waist, with a long sharp beak, an angular black handle like a hand on a hip, and a pointed lid with a faceted black knob. Black bead eyes tucked right under the edge of the lid, so it is always looking down its beak at you. Vain, elegant, never in a hurry. It moves by rocking from corner to corner, like someone walking a wardrobe across a room.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [M2](M2.png)
+
+References in order — [blockouts/M2.jpg](blockouts/M2.jpg)
+
+~~~text
+Canvas: square. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The rival: a wide, heavy stovetop coffee pot shaped like a nightclub doorman. A huge faceted burgundy enamel chest on a tiny aluminium base, a jutting chin of a spout, two thick black handles held out like arms that can't hang straight, and a flat faceted aluminium lid. Black bead eyes set wide apart. Slow, solid, and not letting you past.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [M3](M3.png)
+
+References in order — [blockouts/M3.jpg](blockouts/M3.jpg)
+
+~~~text
+Canvas: portrait. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The rival: a very tall, thin, slightly leaning chrome percolator with a black foot and collar, a long narrow spout held like a sabre and a slim black handle. On top is a glass bubble, and in it you can see dark coffee starting to boil: the closer it is to blowing its top, the harder it bubbles. Black bead eyes. Nervy, precise, slightly unhinged.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
