@@ -1,0 +1,956 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+html { background: #06090c; color-scheme: dark; }
+
+/*
+ * The page is the boiler-room wall the game screen is bolted into: riveted steel plates, copper
+ * feed pipes beside the screen and the screen's own light spilling onto the wall. hud.ts sets
+ * body[data-stage] so the wall warms up for the furnace stage. Nothing here changes the canvas's
+ * square size (main.ts owns sizing).
+ */
+body {
+  --glow: 79, 214, 200;
+  --heat: 0;
+  --plate-top: #121c22;
+  --plate-bottom: #0a1014;
+  --rivet: #3a4c55;
+  --seam: rgba(0, 0, 0, 0.6);
+  --seam-light: rgba(170, 210, 220, 0.06);
+  --pipe-hi: #f0c08c;
+  --pipe-mid: #b77442;
+  --pipe-lo: #4a2a17;
+  --bezel: #1a252b;
+  --bezel-edge: #4a5b62;
+  display: grid;
+  place-items: center;
+  background-color: var(--plate-bottom);
+  background-image:
+    linear-gradient(0deg, rgba(var(--glow), var(--heat)), transparent 45%),
+    radial-gradient(ellipse min(64vw, 96vh) min(80vh, 64vw) at 50% 50%, rgba(var(--glow), 0.2), rgba(var(--glow), 0.07) 52%, transparent 80%),
+    radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.66) 100%),
+    radial-gradient(circle at 16px 10px, var(--rivet) 0 1.7px, rgba(0, 0, 0, 0.65) 2.3px, transparent 3px),
+    linear-gradient(180deg, var(--seam) 0 2px, var(--seam-light) 2px 3px, transparent 3px),
+    linear-gradient(90deg, var(--seam) 0 2px, var(--seam-light) 2px 3px, transparent 3px),
+    linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
+  background-size: auto, auto, auto, 32px 96px, 100% 96px, 192px 100%, 100% 96px;
+  background-position: center;
+}
+
+body[data-stage="2"] {
+  --glow: 255, 112, 48;
+  --heat: 0.13;
+  --plate-top: #1a1416;
+  --plate-bottom: #0f0b0c;
+  --rivet: #5a443c;
+  --seam-light: rgba(255, 170, 120, 0.06);
+  --bezel: #261b1a;
+  --bezel-edge: #6a4a3e;
+}
+
+/* Copper feed pipes running down either side of the screen. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 20px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(180deg,
+      transparent 0 150px,
+      rgba(0, 0, 0, 0.6) 150px 152px,
+      rgba(255, 226, 190, 0.45) 152px 153px,
+      rgba(0, 0, 0, 0.18) 153px 164px,
+      rgba(255, 226, 190, 0.3) 164px 165px,
+      rgba(0, 0, 0, 0.6) 165px 167px,
+      transparent 167px 192px),
+    linear-gradient(90deg, var(--pipe-lo) 0%, var(--pipe-mid) 24%, var(--pipe-hi) 44%, #ffe2bf 50%, var(--pipe-mid) 66%, var(--pipe-lo) 92%);
+  background-position: center;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 6px 0 18px rgba(0, 0, 0, 0.55), -6px 0 18px rgba(0, 0, 0, 0.55);
+  opacity: 0.82;
+}
+body::before { left: calc(50% - min(50vw, 50dvh) - 58px); }
+body::after { right: calc(50% - min(50vw, 50dvh) - 58px); }
+
+canvas {
+  display: block;
+  position: relative;
+  z-index: 1;
+  width: min(100vw, 100dvh);
+  height: min(100vw, 100dvh);
+  outline: none;
+  touch-action: none;
+  /* Bolted bezel: dark gap, steel lip, frame, outer edge, then shadow and the screen's light. */
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 0 3px var(--bezel-edge),
+    0 0 0 4px #05080a,
+    0 0 0 13px var(--bezel),
+    0 0 0 14px var(--bezel-edge),
+    0 0 0 16px #030506,
+    0 0 70px 18px rgba(0, 0, 0, 0.75),
+    0 0 160px 30px rgba(var(--glow), 0.16);
+}
+
+/* Vector icon sheet: symbols only, never laid out. */
+.icon-sheet { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/*
+ * Side cabinets (wide screens only): two full-height machine cabinets plumbed into the copper feed
+ * pipes. Left is the Stoker's run (route, lives, clock, loadout) ending in the pickup legend; right is
+ * the boiler's side (pressure gauge, the opposition's health and moves) ending in the threat key.
+ * hud.ts writes the live values as data attributes on <body> and on [data-bind] elements only when
+ * they change; everything here is static per state (motion is off in QA captures).
+ *
+ * One unit, --u, scales the whole cabinet: 1px on a 1280x800 window, smaller when the gutter is
+ * narrow, larger on tall screens.
+ */
+body {
+  /* 0..1, written by hud.ts: builds as the floor is cleared, climbs with the King's phase. */
+  --pressure: 0.08;
+  --boss-hp: 12;
+  --gauge-read: 'STEADY';
+  --gauge-ink: 95, 212, 200;
+  --title-hi: #ffffff;
+  --title-lo: #8fd3cc;
+  --eye: #ffd98a;
+  --fire-a: #e2401c;
+  --fire-b: #ff9a3a;
+  --fire-c: #ffe9a0;
+  --bar-hi: #ffe7a3;
+  --bar-mid: #ffc552;
+  --bar-lo: #c9832a;
+}
+body[data-pressure="building"] { --gauge-read: 'BUILDING'; --gauge-ink: 140, 226, 190; }
+body[data-pressure="rising"] { --gauge-read: 'RISING'; --gauge-ink: 255, 171, 107; }
+body[data-pressure="p1"] { --gauge-read: 'HIGH'; --gauge-ink: 255, 197, 82; }
+body[data-pressure="p2"] { --gauge-read: 'DANGER'; --gauge-ink: 255, 138, 60; --eye: #ffa23a; --fire-b: #ffb347; --bar-hi: #ffc08a; --bar-mid: #ff8a3c; --bar-lo: #c24e1c; }
+body[data-pressure="p3"] { --gauge-read: 'CRITICAL'; --gauge-ink: 255, 104, 80; --eye: #ff4a3a; --fire-a: #ff3a1a; --fire-b: #ffb347; --fire-c: #fffbe0; --bar-hi: #ff9b84; --bar-mid: #ff4b33; --bar-lo: #a51f17; }
+body[data-pressure="cooled"] { --gauge-read: 'COOLED'; --gauge-ink: 255, 210, 125; }
+body[data-stage="2"] { --title-hi: #fff4e4; --title-lo: #ffad72; }
+
+.gutter {
+  /* Width of the wall between the window edge and the copper feed pipe. */
+  --gw: calc(50vw - min(50vw, 50dvh) - 58px);
+  --gwu: calc((var(--gw) - 22px) / 160);
+  --u: min(0.125vh, var(--gwu));
+  /* Widths never drop below the 1px design width while the gutter has room, so 12px type fits. */
+  --uw: max(var(--u), min(1px, var(--gwu)));
+  /* Type floor: no cabinet caption, legend or readout drops below 12 CSS px. */
+  --t11: max(12px, calc(12 * var(--u)));
+  --t12: max(12px, calc(12 * var(--u)));
+  --t13: max(12px, calc(13 * var(--u)));
+  --ink-muted: #b3c7cb;
+  --ink-soft: #9fb5ba;
+  --ink-bright: #eef6f3;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  display: none;
+  width: var(--gw);
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+  font: 800 var(--t12) / 1.15 ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+/* Each cabinet hangs beside its feed pipe; wider walls show more bare plate on the outer side. */
+.gutter-left { left: 0; justify-content: flex-end; padding-right: min(11px, calc((var(--gw) - 160 * var(--uw)) / 2)); }
+.gutter-right { right: 0; justify-content: flex-start; padding-left: min(11px, calc((var(--gw) - 160 * var(--uw)) / 2)); }
+/*
+ * hud.ts decides from the window size whether the cabinets fit (a 3:2 window at least 560px tall
+ * whose wall beside the screen is wider than 170px) and writes body[data-cabinets]. The canvas HUD
+ * reads the same decision: with cabinets up, lives, clock and loadout live only in the left cabinet.
+ */
+body[data-cabinets="1"] .gutter { display: flex; }
+
+.cab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  width: calc(160 * var(--uw));
+  height: calc(776 * var(--u));
+  padding: calc(16 * var(--u)) calc(11 * var(--u)) calc(11 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background:
+    radial-gradient(circle at calc(8 * var(--u)) calc(8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 8 * var(--u)) calc(8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(8 * var(--u)) calc(100% - 8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 8 * var(--u)) calc(100% - 8 * var(--u)), var(--rivet) 0 1.6px, rgba(0, 0, 0, 0.7) 2.2px, transparent 2.8px),
+    linear-gradient(180deg, rgba(var(--glow), 0.07), transparent 22%, transparent 78%, rgba(var(--glow), 0.05)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, var(--plate-top), var(--plate-bottom));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px #04070a,
+    inset 0 0 0 3px var(--bezel),
+    inset 0 0 0 4px rgba(var(--glow), 0.16),
+    0 0 0 1px var(--bezel-edge),
+    0 0 0 3px #05080a,
+    0 0 0 4px var(--bezel-edge),
+    0 0 0 6px #030506,
+    0 18px 40px rgba(0, 0, 0, 0.7),
+    0 0 60px rgba(var(--glow), 0.06);
+}
+/* Pipe clamps: steel straps from the cabinet to its copper feed pipe. */
+.cab::after {
+  content: '';
+  position: absolute;
+  top: 9%;
+  bottom: 9%;
+  width: calc(min(11px, (var(--gw) - 160 * var(--uw)) / 2) + 14px);
+  z-index: -1;
+  background:
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 0 / 100% 12px no-repeat,
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 33% / 100% 12px no-repeat,
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 67% / 100% 12px no-repeat,
+    linear-gradient(180deg, #6d7f86, #33434b 45%, #141d22) 0 100% / 100% 12px no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+}
+.gutter-left .cab::after { left: calc(100% - 4px); }
+.gutter-right .cab::after { right: calc(100% - 4px); }
+
+/* Nameplate. */
+.cab-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  padding: calc(2 * var(--u)) 0 calc(8 * var(--u));
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, transparent, rgba(var(--glow), 0.75), transparent) 1;
+}
+.kicker { font-size: var(--t11); letter-spacing: 0.16em; color: #a3b8bc; text-align: center; }
+.title {
+  font-size: max(18px, calc(28 * var(--u)));
+  line-height: 1.02;
+  letter-spacing: 0.1em;
+  text-align: center;
+  color: var(--title-lo);
+  background: linear-gradient(180deg, var(--title-hi) 15%, var(--title-lo) 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.85));
+}
+
+/* Section header: engraved caption with an accent diamond and an optional live count. */
+.sec { display: flex; flex-direction: column; gap: calc(6 * var(--u)); }
+.sec-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0 0 calc(5 * var(--u)) calc(13 * var(--u));
+  position: relative;
+  font-size: var(--t12);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  border-bottom: 1px solid #1e2d35;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035);
+  white-space: nowrap;
+}
+.sec-h::before {
+  content: '';
+  position: absolute;
+  left: calc(1 * var(--u));
+  top: 0.32em;
+  width: calc(6 * var(--u));
+  height: calc(6 * var(--u));
+  transform: rotate(45deg);
+  background: rgb(var(--glow));
+  box-shadow: 0 0 6px rgba(var(--glow), 0.6);
+}
+.sec-count { color: var(--ink-bright); letter-spacing: 0.04em; }
+[data-bind][data-v]::after { content: attr(data-v); }
+
+/* Inset gauge well, the same as the HUD's. */
+.well {
+  border-radius: calc(5 * var(--u));
+  background: #050a0e;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35;
+}
+
+/* Route: one lamp per stage, joined by a feed line. */
+.route {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(7 * var(--u));
+  margin: 0;
+  padding: calc(1 * var(--u)) 0 0 calc(2 * var(--u));
+  list-style: none;
+}
+.route::before {
+  content: '';
+  position: absolute;
+  left: calc(2 * var(--u) + 7 * var(--u) - 1px);
+  top: calc(15 * var(--u));
+  bottom: calc(13 * var(--u));
+  width: 2px;
+  background: #22323a;
+}
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(14 * var(--u)) 1fr;
+  column-gap: calc(9 * var(--u));
+  row-gap: calc(1 * var(--u));
+  align-items: center;
+  color: #93a8ad;
+}
+.stop .lamp {
+  grid-row: span 2;
+  position: relative;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  border-radius: 50%;
+  background: #0a1216;
+  box-shadow: inset 0 0 0 2px #263740, 0 0 0 2px #04070a;
+}
+.stop-no { font-size: var(--t11); letter-spacing: 0.14em; }
+.stop-name { font-size: var(--t12); letter-spacing: 0.06em; white-space: nowrap; }
+/* Current stage: lamp lit in the stage accent, name bright. */
+body:not([data-stage="2"]) .stop[data-stop="1"],
+body[data-stage="2"] .stop[data-stop="2"] { color: #e3efec; }
+body:not([data-stage="2"]) .stop[data-stop="1"] .stop-no,
+body[data-stage="2"] .stop[data-stop="2"] .stop-no { color: rgb(var(--glow)); }
+body:not([data-stage="2"]) .stop[data-stop="1"] .lamp,
+body[data-stage="2"] .stop[data-stop="2"] .lamp {
+  background: radial-gradient(circle at 40% 35%, #ffffff 0 12%, rgb(var(--glow)) 45%, rgba(var(--glow), 0.55) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 0 2px #04070a, 0 0 10px 2px rgba(var(--glow), 0.55);
+}
+/* Cleared stages keep a dim lamp with a check mark. */
+body[data-stage="2"] .stop[data-stop="1"],
+body[data-pressure="cooled"] .stop[data-stop="2"] { color: #a9bec2; }
+body[data-stage="2"] .stop[data-stop="1"] .lamp {
+  background: #12262a;
+  box-shadow: inset 0 0 0 2px #2f6f6a, 0 0 0 2px #04070a;
+}
+body[data-pressure="cooled"] .stop[data-stop="2"] .lamp {
+  background: #2a2212;
+  box-shadow: inset 0 0 0 2px #b89048, 0 0 0 2px #04070a, 0 0 8px rgba(255, 210, 125, 0.35);
+}
+body[data-stage="2"] .stop[data-stop="1"] .lamp::after,
+body[data-pressure="cooled"] .stop[data-stop="2"] .lamp::after {
+  content: '';
+  position: absolute;
+  left: 32%;
+  top: 18%;
+  width: 26%;
+  height: 46%;
+  border: solid #7fd9cf;
+  border-width: 0 2px 2px 0;
+  transform: rotate(40deg);
+}
+body[data-pressure="cooled"] .stop[data-stop="2"] .lamp::after { border-color: #ffd27d; }
+body[data-pressure="cooled"] .stop[data-stop="2"] .stop-no { color: #ffd27d; }
+
+/*
+ * Lives: three big Stoker heads, each in its own lit bay standing on the arena's cyan "you" ring.
+ * A spent life's bay goes dark and its head turns to cold iron.
+ */
+.lives {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(3 * var(--u));
+  padding: calc(3 * var(--u));
+}
+.life {
+  position: relative;
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  height: calc(57 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background:
+    radial-gradient(ellipse 70% 46% at 50% 84%, rgba(47, 216, 245, 0.3), transparent 72%),
+    linear-gradient(180deg, #0b1820, #07111a);
+  box-shadow: inset 0 0 0 1px #1b3a46, inset 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+/* The ground ring under each head, as in the arena. */
+.life::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: calc(4 * var(--u));
+  height: calc(9 * var(--u));
+  border-radius: 50%;
+  border: 2px solid rgba(47, 240, 255, 0.85);
+  box-shadow: 0 0 0 1px #04080b, 0 0 8px rgba(47, 240, 255, 0.45);
+}
+.life svg {
+  position: relative;
+  width: calc(40 * var(--u));
+  height: calc(47.5 * var(--u));
+  margin-bottom: calc(5 * var(--u));
+  overflow: visible;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 0 6px rgba(47, 216, 245, 0.3));
+}
+body[data-lives="2"] .life[data-life="3"],
+body[data-lives="1"] .life:is([data-life="2"], [data-life="3"]),
+body[data-lives="0"] .life {
+  background: linear-gradient(180deg, #0a0f13, #070b0e);
+  box-shadow: inset 0 0 0 1px #1d2a31, inset 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+body[data-lives="2"] .life[data-life="3"]::before,
+body[data-lives="1"] .life:is([data-life="2"], [data-life="3"])::before,
+body[data-lives="0"] .life::before { border-color: #26343c; box-shadow: 0 0 0 1px #04080b; }
+body[data-lives="2"] .life[data-life="3"] svg,
+body[data-lives="1"] .life:is([data-life="2"], [data-life="3"]) svg,
+body[data-lives="0"] .life svg {
+  filter: grayscale(1) brightness(0.34) contrast(1.2);
+  opacity: 0.75;
+}
+
+/* Run clock with the best time underneath, in one well. */
+.readout {
+  display: grid;
+  grid-template-columns: 1fr;
+  row-gap: calc(3 * var(--u));
+  padding: calc(7 * var(--u)) calc(10 * var(--u)) calc(7 * var(--u));
+}
+.rd-label { font-size: var(--t11); letter-spacing: 0.16em; color: var(--ink-muted); }
+.rd-value {
+  justify-self: end;
+  font-size: max(14px, calc(26 * var(--u)));
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #f2f7f4;
+  text-shadow: 0 0 10px rgba(var(--glow), 0.22);
+}
+.rd-best {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: calc(4 * var(--u));
+  padding-top: calc(6 * var(--u));
+  border-top: 1px solid #1d2c35;
+}
+.rd-best .rd-label { color: #d9bd84; }
+.rd-best b { font-size: max(12px, calc(15 * var(--u))); letter-spacing: 0.04em; color: #ffd27d; text-shadow: 0 0 8px rgba(255, 210, 125, 0.25); }
+.rd-best b[data-v="-:--.-"] { color: #93a5aa; text-shadow: none; }
+/* No record yet: the clock stands alone (the BEST row appears with the first finished run). */
+.rd-best:has(b[data-v="-:--.-"]) { display: none; }
+/*
+ * A fresh record: gold rim and a NEW BEST tag in the well's top corner. Once the victory panel is up
+ * it carries the one NEW BEST (body[data-newbest="panel"]), so the cabinet keeps only the gold rim.
+ */
+.readout { position: relative; }
+body:is([data-newbest="1"], [data-newbest="panel"]) .readout { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #ffd27d, 0 0 12px rgba(255, 210, 125, 0.25); }
+body[data-newbest="1"] .readout::after {
+  content: 'NEW BEST';
+  position: absolute;
+  top: calc(7 * var(--u));
+  right: calc(8 * var(--u));
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  font-size: var(--t11);
+  letter-spacing: 0.08em;
+  color: #3a2306;
+  background: #ffd27d;
+  box-shadow: 0 0 8px rgba(255, 210, 125, 0.35);
+}
+
+/*
+ * Loadout: a 2x2 rack of cards (name, big icon, big value). The rack takes whatever height the
+ * contextual pickup legend leaves, and each card scales its icon and value with its own height.
+ */
+.loadout { flex: 1 1 auto; min-height: 0; max-height: calc(290 * var(--u)); }
+.kit {
+  flex: 1 1 auto;
+  min-height: calc(136 * var(--u));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: calc(6 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kit-row {
+  --flare: #e8eef5;
+  container-type: size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  min-width: 0;
+  padding: calc(4 * var(--u)) calc(3 * var(--u)) calc(6 * var(--u));
+  border-radius: calc(5 * var(--u));
+  background:
+    radial-gradient(ellipse 62% 38% at 50% 54%, color-mix(in srgb, var(--flare) 16%, transparent), transparent 75%),
+    #050a0e;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35;
+  color: #c3d3d6;
+}
+/* Accent foot in the pickup's color, so each card reads as its pickup at a glance. */
+.kit-row::after {
+  content: '';
+  position: absolute;
+  left: calc(8 * var(--u));
+  right: calc(8 * var(--u));
+  bottom: calc(3 * var(--u));
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--flare) 70%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--flare) 45%, transparent);
+}
+.kit-row[data-flare] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1.5px var(--flare), 0 0 12px color-mix(in srgb, var(--flare) 40%, transparent); background: color-mix(in srgb, var(--flare) 14%, #050a0e); }
+.kit-row[data-kit="bomb"] { --flare: #e8eef5; }
+.kit-row[data-kit="fire"] { --flare: #ffab69; }
+.kit-row[data-kit="speed"] { --flare: #e7e684; }
+.kit-row[data-kit="remote"] { --flare: #9ef0c4; }
+.kit-name { font-size: var(--t11); line-height: 1; letter-spacing: 0.08em; color: #b9cacd; white-space: nowrap; }
+.kit-row svg {
+  flex: none;
+  width: clamp(26px, calc(100cqh - 42px), 54px);
+  height: clamp(26px, calc(100cqh - 42px), 54px);
+  overflow: visible;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6));
+}
+.kit-val { font-size: clamp(17px, calc(100cqh * 0.22), 26px); line-height: 1; letter-spacing: 0.02em; color: #eef6f2; white-space: nowrap; }
+.kit-row b[data-alert] { color: #ffb347; }
+.bars { display: flex; align-items: flex-end; gap: calc(3 * var(--u)); height: clamp(13px, calc(100cqh * 0.17), 19px); }
+.bars i { width: calc(5 * var(--u)); height: 100%; border-radius: 1px; background: #1f2c33; box-shadow: inset 0 0 0 1px #2a3a43; }
+.bars i:nth-child(1) { height: 34%; }
+.bars i:nth-child(2) { height: 56%; }
+.bars i:nth-child(3) { height: 78%; }
+.bars i:nth-child(4) { height: 100%; }
+.bars i:nth-child(1),
+body:is([data-speed="2"], [data-speed="3"], [data-speed="4"]) .bars i:nth-child(2),
+body:is([data-speed="3"], [data-speed="4"]) .bars i:nth-child(3),
+body[data-speed="4"] .bars i:nth-child(4) { background: #f2ef7a; box-shadow: 0 0 5px rgba(242, 239, 122, 0.45); }
+.remote-state::after { content: 'LOCKED'; }
+.kit-row[data-kit="remote"] .remote-state { font-size: clamp(12px, calc(100cqh * 0.13), 14px); color: #a3b3b8; letter-spacing: 0.04em; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] { --flare: #5f7a70; color: #a3b3b8; }
+body:not([data-remote="1"]) .kit-row[data-kit="remote"] svg { filter: grayscale(1) brightness(0.8) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
+body[data-remote="1"] .kit-row[data-kit="remote"] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #2b6a55; }
+body[data-remote="1"] .remote-state::after { content: 'READY'; }
+body[data-remote="1"] .kit-row[data-kit="remote"] .remote-state { color: #9ef0c4; }
+
+/*
+ * Pickup legend (left cabinet's foot): the arena's badges with their names. Contextual: hud.ts marks
+ * [data-on] on the legend and on each row whose pickup is in the arena now (every row during the
+ * opening ten seconds); the rest stay hidden and the loadout grows into the room.
+ */
+.legend { margin-top: auto; }
+/* Without the legend, whatever room the loadout does not take is spread evenly down the plate. */
+.gutter-left .cab { justify-content: space-between; }
+.legend:not([data-on]),
+.pk:not([data-on]) { display: none; }
+/* The right cabinet has room to spare: spread its sections evenly down the plate. */
+.gutter-right .cab { justify-content: space-between; }
+.pk-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--u));
+  margin: 0;
+  padding: calc(4 * var(--u)) calc(8 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u));
+  list-style: none;
+}
+.pk {
+  display: grid;
+  grid-template-columns: calc(21 * var(--u)) 1fr auto;
+  align-items: center;
+  column-gap: calc(7 * var(--u));
+  height: calc(19 * var(--u));
+  font-size: var(--t11);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: var(--pk);
+}
+.pk svg { width: calc(21 * var(--u)); height: calc(21 * var(--u)); overflow: visible; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pk) 35%, transparent)); }
+.pk em { font-style: normal; letter-spacing: 0.04em; color: var(--ink-muted); }
+.pk kbd {
+  display: grid;
+  place-items: center;
+  min-width: calc(17 * var(--u));
+  height: calc(16 * var(--u));
+  padding: 0 calc(3 * var(--u));
+  border-radius: 3px;
+  font: inherit;
+  letter-spacing: 0;
+  color: #e6f1f4;
+  background: linear-gradient(180deg, #3c5560, #30454f 60%, #22343d);
+  box-shadow: 0 2px 0 #020507, inset 0 1px 0 #5b7680;
+}
+.pk[data-pk="bomb"] { --pk: #e8eef5; }
+.pk[data-pk="fire"] { --pk: #ffab69; }
+.pk[data-pk="speed"] { --pk: #e7e684; }
+.pk[data-pk="heart"] { --pk: #ff8b9d; }
+.pk[data-pk="remote"] { --pk: #9ef0c4; }
+
+/*
+ * Threat key (right cabinet's foot): the arena's danger language. Blast zones ramp from a thin
+ * dotted outline to a marching hatch to a solid hot fill as the fuse runs down; the King's lanes are
+ * hazard-yellow stripes; the player stands on a cyan ring. Stage 1 swaps the boss path for the fuse
+ * ring's owner colors.
+ */
+.key {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  margin: 0;
+  padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) calc(7 * var(--u));
+  list-style: none;
+}
+.key-row {
+  display: grid;
+  grid-template-columns: calc(32 * var(--u)) 1fr;
+  column-gap: calc(8 * var(--u));
+  row-gap: calc(3 * var(--u));
+  align-items: center;
+  white-space: nowrap;
+}
+.key-name { font-size: var(--t11); letter-spacing: 0.06em; color: var(--ink-bright); }
+.key-note { grid-column: 1 / -1; font-size: var(--t11); letter-spacing: 0.02em; color: var(--ink-soft); }
+.sw {
+  position: relative;
+  display: flex;
+  gap: calc(2 * var(--u));
+  width: calc(32 * var(--u));
+  height: calc(18 * var(--u));
+}
+/* Blast zone: calm (dots on a red wash, 2px rim), armed (hatch), imminent (solid hot fill, white rim). */
+.sw-blast i {
+  flex: 1;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 2px #ff6683;
+  background: radial-gradient(circle, #ff8fa3 0 1px, transparent 1.4px) 0 0 / 5px 5px, rgba(255, 58, 92, 0.22), #1a080d;
+}
+.sw-blast i:nth-child(2) {
+  box-shadow: inset 0 0 0 2px #ff8fa3;
+  background: repeating-linear-gradient(-45deg, #ff3a5c 0 2px, transparent 2px 4.5px), rgba(255, 58, 92, 0.22);
+}
+.sw-blast i:nth-child(3) {
+  box-shadow: inset 0 0 0 1.5px #ffffff, 0 0 7px rgba(255, 90, 110, 0.8);
+  background: linear-gradient(180deg, #ff8fa3, #ff3a5c);
+}
+/* Fuse ring: the bomb's own ring in its owner's color (you, Rival A, Rival B). */
+.sw-owner { align-items: center; justify-content: space-between; padding: 0 1px; }
+.sw-owner i {
+  width: calc(9 * var(--u));
+  height: calc(9 * var(--u));
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #04080b, inset 0 0 0 2.4px var(--own), inset 0 0 0 3.2px #04080b;
+  background: #24394a;
+}
+.sw-owner i:nth-child(1) { --own: #27b8b8; }
+.sw-owner i:nth-child(2) { --own: #ffc16f; }
+.sw-owner i:nth-child(3) { --own: #c39bff; }
+/* Boss path: hazard-yellow lane with black stripes and a white rim. */
+.sw-path {
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg, #ffd23a 0 4px, #14100a 4px 7px);
+  box-shadow: inset 0 0 0 1.5px #ffffff, 0 0 8px rgba(255, 210, 58, 0.45);
+}
+/* You: the cyan ground ring under the Stoker's feet. */
+.sw-you::before {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 30%;
+  bottom: 22%;
+  border-radius: 50%;
+  border: 2.5px solid #2ff0ff;
+  box-shadow: 0 0 0 1.5px #04080b, inset 0 0 0 1px #04080b, 0 0 10px rgba(47, 240, 255, 0.6);
+  background: radial-gradient(ellipse, rgba(47, 230, 255, 0.35), transparent 70%);
+}
+/*
+ * Contextual rows: hud.ts marks [data-on] on each threat that is on screen now (blast zones and fuse
+ * rings while a bomb is live, the boss path while the King lines up a charge or kick, "you" during
+ * the opening) and on the key itself while any row shows.
+ */
+.threats:not([data-on]),
+.key-row:not([data-on]) { display: none; }
+/* Short windows: 11px type cannot shrink with the cabinet, so the legend and the key bow out. */
+@media (max-height: 709px) {
+  .legend, .threats { display: none; }
+  .gutter-right .cab { justify-content: flex-start; }
+}
+
+/* Pressure gauge: bezel, face, zone arc, ticks and a needle set by the King's phase. */
+.pressure { align-items: center; }
+.pressure .sec-h { align-self: stretch; }
+.gauge {
+  position: relative;
+  width: calc(136 * var(--u));
+  aspect-ratio: 1;
+  margin-top: calc(2 * var(--u));
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, transparent 0 87%, #05080a 87.5% 89%, #33434b 89.5% 93%, #121c22 93.5% 98%, #030506 98.5%),
+    radial-gradient(circle closest-side, #0c161b 0 57%, transparent 57.5%),
+    conic-gradient(from 135deg, #0c161b 0 90deg, transparent 0),
+    repeating-conic-gradient(from -135deg, rgba(200, 216, 220, 0.7) 0 1.4deg, transparent 1.4deg 27deg),
+    radial-gradient(circle closest-side, #0f1a20 0 73%, transparent 73.5%),
+    conic-gradient(from -135deg, #2b8a80 0 140deg, #c99436 140deg 205deg, #d2532e 205deg 270deg, transparent 0),
+    #0f1a20;
+  box-shadow: 0 0 0 1px #04070a, inset 0 0 18px rgba(0, 0, 0, 0.7), 0 0 24px rgba(var(--gauge-ink), 0.12);
+}
+/* Hub over the needle. */
+.gauge::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16%;
+  height: 16%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 40% 35%, #dfe9eb 0 18%, #6d7f86 45%, #26343b 75%);
+  box-shadow: 0 0 0 2px #04070a, 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.needle {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 3px;
+  height: 40%;
+  margin-left: -1.5px;
+  border-radius: 2px 2px 0 0;
+  transform-origin: 50% 100%;
+  --needle: calc(-135deg + var(--pressure) * 270deg);
+  transform: rotate(var(--needle));
+  background: linear-gradient(180deg, #fff2de, rgb(var(--gauge-ink)) 40%, #5a2a14);
+  box-shadow: 0 0 6px rgba(var(--gauge-ink), 0.55), 0 0 0 1px rgba(0, 0, 0, 0.55);
+  transition: transform 0.9s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+body[data-pressure="p3"] .needle { animation: needle-tremble 0.18s steps(2, jump-none) infinite alternate; }
+@keyframes needle-tremble {
+  from { transform: rotate(calc(var(--needle) - 2.5deg)); }
+  to { transform: rotate(calc(var(--needle) + 2.5deg)); }
+}
+.gauge-read {
+  align-self: stretch;
+  padding: calc(6 * var(--u)) 0 calc(5 * var(--u));
+  border-radius: calc(5 * var(--u));
+  text-align: center;
+  font-size: var(--t13);
+  letter-spacing: 0.2em;
+  color: rgb(var(--gauge-ink));
+  background: #050a0e;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, 0 0 14px rgba(var(--gauge-ink), 0.08);
+  text-shadow: 0 0 8px rgba(var(--gauge-ink), 0.45);
+}
+.gauge-read::after { content: var(--gauge-read); }
+.pips {
+  display: flex;
+  gap: calc(6 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pips li {
+  width: calc(24 * var(--u));
+  height: calc(6 * var(--u));
+  border-radius: 2px;
+  background: #16222a;
+  box-shadow: inset 0 0 0 1px #26363f;
+}
+body[data-pressure="p1"] .pips li:nth-child(-n+1),
+body[data-pressure="p2"] .pips li:nth-child(-n+2),
+body[data-pressure="p3"] .pips li:nth-child(-n+3) {
+  background: rgb(var(--gauge-ink));
+  box-shadow: 0 0 8px rgba(var(--gauge-ink), 0.5);
+}
+
+/* Opposition: stage 1 shows the rivals and imps, stage 2 the King. */
+body[data-stage="2"] .foes-floor,
+body:not([data-stage="2"]) .foes-boss { display: none; }
+
+.foe {
+  --accent: #ffb547;
+  --accent-dark: #6b3a12;
+  display: grid;
+  grid-template-columns: calc(56 * var(--u)) 1fr;
+  align-items: center;
+  column-gap: calc(9 * var(--u));
+  padding: calc(6 * var(--u));
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, inset 3px 0 0 var(--accent);
+}
+.foe[data-bind="rival2"] { --accent: #ad7bff; --accent-dark: #3a2470; }
+.portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: radial-gradient(circle at 50% 40%, var(--accent-dark), #0a0f13 75%);
+  box-shadow: inset 0 0 0 1px #04070a, inset 0 0 0 2px #26363f, inset 0 -8px 14px rgba(0, 0, 0, 0.55);
+}
+.portrait svg { width: calc(46 * var(--u)); height: calc(46 * var(--u)); overflow: visible; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)); }
+.foe-info { display: flex; flex-direction: column; gap: calc(4 * var(--u)); min-width: 0; }
+.foe-name { font-size: var(--t12); letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
+.foe-state { font-size: var(--t11); letter-spacing: 0.1em; color: var(--ink-muted); white-space: nowrap; }
+.foe-state::after { content: 'WAITING'; }
+.foe[data-state="hunt"] .foe-state::after { content: 'HUNTING'; }
+.foe[data-state="hunt"] .foe-state { color: #e3eeea; }
+.foe[data-state="hit"] .foe-state::after { content: 'HIT!'; }
+.foe[data-state="hit"] .foe-state { color: #ffffff; }
+.foe[data-state="down"] .foe-state::after { content: 'DOWN'; }
+.foe[data-state="down"] .foe-state { color: #ff6a5a; }
+.hp { display: flex; gap: calc(4 * var(--u)); }
+.hp i {
+  width: calc(16 * var(--u));
+  height: calc(7 * var(--u));
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px #04070a, 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.foe-kit { display: flex; align-items: center; gap: calc(3 * var(--u)); font-size: var(--t11); color: #c6d6d8; letter-spacing: 0.04em; }
+.foe-kit svg { width: calc(13 * var(--u)); height: calc(13 * var(--u)); overflow: visible; }
+.foe-kit b + svg { margin-left: calc(6 * var(--u)); }
+.foe[data-state="down"] .foe-kit { opacity: 0.35; filter: grayscale(1); }
+.foe[data-hp="2"] .hp i:nth-child(3),
+.foe[data-hp="1"] .hp i:nth-child(n+2),
+.foe[data-hp="0"] .hp i { background: #1a252c; box-shadow: inset 0 0 0 1px #2a3a43; }
+.foe[data-state="hit"] .portrait { box-shadow: inset 0 0 0 1px #04070a, inset 0 0 0 2px #ffffff, 0 0 10px var(--accent); }
+.foe[data-state="down"] .portrait svg { filter: grayscale(1) brightness(0.4); }
+.foe[data-state="down"] .portrait::after,
+.imp[data-down]::after {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  background:
+    linear-gradient(45deg, transparent calc(50% - 2px), #ff5a4a calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)),
+    linear-gradient(-45deg, transparent calc(50% - 2px), #ff5a4a calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px));
+  filter: drop-shadow(0 0 1px #04080b) drop-shadow(0 0 1px #04080b);
+}
+.foe[data-state="down"] .foe-name { color: #9aacb1; }
+.foe[data-state="down"] { box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 0 0 1px #1d2c35, inset 3px 0 0 #3a4a53; }
+
+.imps { display: flex; flex-direction: column; gap: calc(4 * var(--u)); padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)); }
+.imps-head { display: flex; justify-content: space-between; font-size: var(--t11); letter-spacing: 0.14em; color: #c6d6d8; }
+.imps-head b { color: var(--ink-bright); letter-spacing: 0.06em; }
+.imp-row { display: flex; justify-content: center; gap: calc(12 * var(--u)); }
+.imp-kind { margin-top: calc(3 * var(--u)); font-size: var(--t11); letter-spacing: 0.08em; text-align: center; }
+.imp-kind.valve { color: #ff7ad9; }
+.imp-kind.piston { color: #9be34a; }
+.imp { position: relative; display: block; width: calc(30 * var(--u)); height: calc(37 * var(--u)); }
+.imp svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
+.imp[data-down] svg { filter: grayscale(1) brightness(0.32); }
+.imp[data-down]::after { inset: 22% 12% 8%; }
+
+/*
+ * The King's card: portrait, plating bar in the phase colors, notches at the phase thresholds. The
+ * card grows into whatever room the contextual threat key leaves: the portrait gets taller and the
+ * King in it bigger (his shoulder spikes may run off the frame's edges, like a close-up).
+ */
+/* The card prefers a tall portrait and gives it back (down to 120) when the threat key needs room. */
+.boss-card { flex: 0 1 auto; min-height: 0; }
+.king { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(6 * var(--u)) calc(9 * var(--u)); }
+.king-portrait {
+  position: relative;
+  flex: 0 1 calc(190 * var(--u));
+  align-self: stretch;
+  min-height: calc(120 * var(--u));
+  container-type: size;
+  overflow: hidden;
+  border-radius: calc(6 * var(--u));
+  background:
+    radial-gradient(ellipse 80% 22% at 50% 92%, rgba(0, 0, 0, 0.55), transparent 70%),
+    radial-gradient(ellipse at 50% 62%, rgba(var(--gauge-ink), 0.32), #0c0809 72%);
+  box-shadow: inset 0 0 0 1px #04070a, inset 0 0 0 2px #3a2a26, inset 0 -10px 16px rgba(0, 0, 0, 0.5);
+}
+.king-portrait svg {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  height: clamp(calc(104 * var(--u)), calc(100cqh - 14px), calc(140 * var(--u)));
+  width: auto;
+  aspect-ratio: 168 / 146;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6));
+}
+body[data-pressure="cooled"] .king-portrait svg { filter: grayscale(0.85) brightness(0.45); }
+body[data-pressure="rising"] .king-portrait svg { filter: brightness(0.78); }
+.king .foe-name { color: #ffe2b0; font-size: var(--t13); }
+.king-bar {
+  position: relative;
+  align-self: stretch;
+  height: calc(14 * var(--u));
+  border-radius: 3px;
+  background: #151f26;
+  box-shadow: 0 0 0 1px #04070a, 0 0 0 3px #050a0e;
+  overflow: hidden;
+}
+.king-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--boss-hp) / 12 * 100%);
+  background: linear-gradient(180deg, var(--bar-hi), var(--bar-mid) 45%, var(--bar-lo));
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+/* Cell gaps, then the phase notches between cells 4|5 and 8|9. */
+.king-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent calc(100% / 3 - 1.5px), #fff2d8 calc(100% / 3 - 1.5px) calc(100% / 3 + 1.5px), transparent calc(100% / 3 + 1.5px) calc(200% / 3 - 1.5px), #fff2d8 calc(200% / 3 - 1.5px) calc(200% / 3 + 1.5px), transparent calc(200% / 3 + 1.5px)),
+    repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 2px), #050a0e calc(100% / 12 - 2px) calc(100% / 12));
+  background-size: 100% 100%, calc(100% + 2px) 100%;
+}
+.king-hp { display: flex; justify-content: space-between; align-self: stretch; font-size: var(--t11); letter-spacing: 0.14em; color: #e0cdb4; }
+.king-hp b { color: #ffe2b0; letter-spacing: 0.06em; }
+
+/* The King's move list: the move he is winding up lights in the arena's hazard yellow; moves he
+   has not unlocked yet stay dark until their phase. */
+.moves {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  margin: 0;
+  padding: calc(5 * var(--u));
+  list-style: none;
+}
+.move {
+  display: flex;
+  align-items: center;
+  height: calc(27 * var(--u));
+  padding: 0 calc(7 * var(--u)) 0 calc(8 * var(--u));
+  border-radius: 3px;
+  font-size: var(--t11);
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: #f0dfc6;
+  background: #1a1210;
+  box-shadow: inset 0 0 0 1px #4a362b;
+}
+/* Not unlocked yet (or the King is down): still readable, set back on a darker plate. */
+body[data-pressure="p1"] .move[data-move="charge"],
+body[data-pressure="rising"] .move,
+body[data-pressure="cooled"] .move { color: #ad998a; background: #0d0a09; box-shadow: inset 0 0 0 1px #2e231d; }
+body[data-move="forge"] .move[data-move="forge"],
+body[data-move="kick"] .move[data-move="kick"],
+body[data-move="charge"] .move[data-move="charge"] {
+  color: #1a1206;
+  background:
+    repeating-linear-gradient(-45deg, #1a1206 0 4px, transparent 4px 8px) left / calc(6 * var(--u)) 100% no-repeat,
+    #ffd23f;
+  box-shadow: inset 0 0 0 1px #04080b, 0 0 0 1px #ffd23f, 0 0 12px rgba(255, 210, 63, 0.45);
+}
+
+/* QA captures are deterministic: no CSS motion. */
+html[data-qa] *,
+html[data-qa] *::before,
+html[data-qa] *::after { transition: none !important; animation: none !important; }

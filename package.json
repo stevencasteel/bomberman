@@ -10,7 +10,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "shots": "node scripts/shots.cjs shots",
-    "check": "npm test && npm run build && node scripts/shots.cjs shots"
+    "check": "npm test && npm run build && node scripts/shots.cjs shots",
+    "classic": "vite classic --host 127.0.0.1 --port 5180",
+    "classic:build": "tsc --noEmit -p classic && vite build classic"
   },
   "devDependencies": {
     "typescript": "7.0.2",
