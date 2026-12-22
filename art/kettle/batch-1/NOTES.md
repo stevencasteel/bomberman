@@ -2,6 +2,19 @@
 
 CC0 1.0 · [Brief](https://github.com/stevencasteel/bomberman/issues/1)
 
+## Gallery
+
+Rows show the kettles, coffee pots, enemies, gameplay, props and environments. Select an image for the full PNG.
+
+1 | 2 | 3
+--- | --- | ---
+[![H1](H1.png)](H1.png) | [![H2](H2.png)](H2.png) | [![H3](H3.png)](H3.png)
+[![M1](M1.png)](M1.png) | [![M2](M2.png)](M2.png) | [![M3](M3.png)](M3.png)
+[![E1](E1.png)](E1.png) | [![E2](E2.png)](E2.png) | [![E3](E3.png)](E3.png)
+[![G1](G1.png)](G1.png) | [![G2](G2.png)](G2.png) | [![G3](G3.png)](G3.png)
+[![P1](P1.png)](P1.png) | [![P2](P2.png)](P2.png) | [![P3](P3.png)](P3.png)
+[![W1](W1.png)](W1.png) | [![W2](W2.png)](W2.png) | [![W3](W3.png)](W3.png)
+
 ## [H1](H1.png)
 
 References in order — [blockouts/H1.jpg](blockouts/H1.jpg)
@@ -259,4 +272,3 @@ The last fight, late at night. A big, rounded, cream enamel 1950s cooker turns o
 
 A frame from a stop-motion film that is also a playable game: a real miniature set on a real kitchen surface, photographed from exactly the camera angle in the block-out. Fire and steam are hand-teased cotton wool, lit from inside. Characters are real kitchenware with small glass bead eyes and no other facial features. Every character, trail and tray edge must be easy to read at a glance. No people, text, interface, neon, gears or pipes.
 ~~~
-
