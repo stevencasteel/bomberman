@@ -1,12 +1,18 @@
 /** What's been spilled: a thin skin of water or coffee that bends the picture underneath it, and warms up when a bomb could reach it. */
 import * as THREE from 'three';
-import { COFFEE, GH, GW, HZ, N, SITES, floorAt, isOpen, siteX, siteY, type Sim } from './sim.ts';
+import { COFFEE, GH, GW, HIGH, HZ, N, SITES, floorAt, isOpen, siteX, siteY, type Sim } from './sim.ts';
+
+const ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The spoons lie on top of the trays, so whatever runs down them has to ride a little higher, ends included. */
+const lift = (x: number, y: number) => Math.min(Math.abs(x - 2), Math.abs(x - 8)) < 0.5 ? 0.052 * ease(2.1, 2.5, y) * (1 - ease(4.5, 4.8, y)) : 0;
+/** Along the turned-up edge of a spoon the skin has to end by itself, not at the edge of its cell. */
+const EDGE = Float32Array.from({ length: SITES }, (_, s) => { const f = floorAt(siteX(s), siteY(s)); return isOpen(s) && f > 0.01 && f < HIGH - 0.01 && !(isOpen(s - 1) && isOpen(s + 1)) ? 0.45 : 1; });
 
 export class Puddle {
   readonly mesh: THREE.Mesh; readonly material: THREE.ShaderMaterial; private readonly seen = new Float32Array(SITES); private readonly tint = new Float32Array(SITES); private readonly armed = new Float32Array(SITES); private readonly data = new Uint8Array(SITES * 4); private readonly map: THREE.DataTexture; private forecast: Uint8Array = new Uint8Array(SITES);
   constructor(cx: number, cy: number, plate: THREE.ShaderMaterial) {
     const p: number[] = [], uv: number[] = [], at: number[] = [], e = 0.5 / N;
-    for (let s = 0; s < SITES; s++) { if (!isOpen(s)) continue; const x = siteX(s), y = siteY(s), n = p.length / 3, base = floorAt(x, y), hi = (yy: number) => { const f = floorAt(x, yy); return Math.abs(f - base) < 0.2 ? f : base; }; for (const [a, b] of [[-e, -e], [e, -e], [-e, e], [e, e]]) { p.push(x + a - cx, hi(y + b) + 0.014 + (base > 0.01 && base < 1.09 ? 0.052 : 0), y + b - cy); uv.push((x + a + 0.5) * N / GW, (y + b + 0.5) * N / GH); } at.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
+    for (let s = 0; s < SITES; s++) { if (!isOpen(s)) continue; const x = siteX(s), y = siteY(s), n = p.length / 3, base = floorAt(x, y), hi = (yy: number) => { const f = floorAt(x, yy); return Math.abs(f - base) < 0.2 ? f : base; }; for (const [a, b] of [[-e, -e], [e, -e], [-e, e], [e, e]]) { p.push(x + a - cx, hi(y + b) + 0.014 + lift(x, y + b), y + b - cy); uv.push((x + a + 0.5) * N / GW, (y + b + 0.5) * N / GH); } at.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(at);
     this.map = new THREE.DataTexture(this.data, GW, GH, THREE.RGBAFormat); this.map.magFilter = this.map.minFilter = THREE.LinearFilter; const u = plate.uniforms;
     this.material = new THREE.ShaderMaterial({
@@ -31,7 +37,7 @@ export class Puddle {
           for (int i=0;i<5;i++) if (at[i].w > 0.) { vec3 l = at[i].xyz - vP; float d2 = dot(l,l); c += tint[i]*at[i].w/(1.+d2*.55)*(pow(max(dot(R, l*inversesqrt(d2)),0.), 24.)*1.2 + .05); }
           // Live wire: a bomb is touching this. It simmers, and a glint runs along it.
           float live = smoothstep(.15,.6,m.b/max(m.r,.05)), run = pow(.5 + .5*sin((vP.x*.8 + vP.z*1.3)*3.2 - time*7.), 6.); vec2 bq = q*size*1.15; vec2 bi = floor(bq), bf = fract(bq) - .5; float bh = fract(sin(dot(bi, vec2(12.98,78.2)))*43758.5), bp = fract(time*(.9+bh) + bh*7.); float bub = smoothstep(.05,.0,abs(length(bf - vec2(bh-.5, fract(bh*7.)-.5)*.5) - .28*bp))*(1.-bp)*step(.45,bh);
-          c = mix(c, vec3(1.25,.34,.03), live*clamp(rim*.55 + run*(.45 + rim*.5), 0., .92)); c += live*vec3(1.,.72,.45)*bub*.55;
+          c = mix(c, vec3(1.25,.34,.03), live*clamp(rim*.55 + run*(.45 + rim*.5), 0., .92)); c += live*vec3(1.,.72,.45)*bub*.2;
           gl_FragColor = vec4(c, a*mix(.94,.98,coffee));
         }`,
     });
@@ -43,7 +49,7 @@ export class Puddle {
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const s = i + j * GW; let r = 0, g = 0, b = 0; if (seen[s] + (i ? seen[s - 1] : 0) + (i < GW - 1 ? seen[s + 1] : 0) + (j ? seen[s - GW] : 0) + (j < GH - 1 ? seen[s + GW] : 0) > 0.01)
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = Math.min(GW - 1, Math.max(0, i + di)), c = Math.min(GH - 1, Math.max(0, j + dj)), n = a + c * GW, m = (di ? 1 : 2) * (dj ? 1 : 2), v = (isOpen(n) ? seen[n] : seen[s]) * m; r += v; g += v * tint[n]; b += v * armed[n]; }
-      data[s * 4] = r * 15.9; data[s * 4 + 1] = g * 15.9; data[s * 4 + 2] = b * 15.9; data[s * 4 + 3] = 255;
+      r *= EDGE[s]; g *= EDGE[s]; b *= EDGE[s]; data[s * 4] = r * 15.9; data[s * 4 + 1] = g * 15.9; data[s * 4 + 2] = b * 15.9; data[s * 4 + 3] = 255;
     }
     this.map.needsUpdate = true; this.material.uniforms.time.value = time;
   }
