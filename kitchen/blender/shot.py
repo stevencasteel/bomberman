@@ -24,7 +24,7 @@ def camera(at, to, lens=70, fstop=0.0, focus=None):
 
 def render(out, w, h, spp):
     s = bpy.context.scene; s.render.resolution_x, s.render.resolution_y = w, h; s.cycles.samples = spp; s.cycles.use_denoising = True; s.cycles.denoiser = 'OPENIMAGEDENOISE'
-    s.cycles.max_bounces = 6; s.cycles.use_adaptive_sampling = True; s.cycles.adaptive_threshold = 0.03; s.render.filepath = os.path.abspath(out); s.render.image_settings.file_format = 'PNG'; s.view_settings.look = 'AgX - Medium High Contrast'
+    s.cycles.max_bounces = 6; s.cycles.use_adaptive_sampling = True; s.cycles.adaptive_threshold = 0.03; s.render.filepath = os.path.abspath(out); s.render.image_settings.file_format = 'PNG'; s.view_settings.look = 'AgX - Medium High Contrast' if s.view_settings.view_transform == 'AgX' else 'None'
     t = time.time(); bpy.ops.render.render(write_still=True); print('rendered', out, round(time.time() - t, 1), 's')
 
 def mood(plan):
