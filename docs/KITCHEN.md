@@ -36,7 +36,7 @@ All of the rules. `kitchen/` draws the same `src/sim.ts`, `src/game.ts`, `src/le
 
 `kitchen/blender/all.sh` does steps 1 and 2, and says at the top what it needs. To add a room: give its number to `all.sh`, then add it to `SET` in `src/main.ts`.
 
-`node scripts/kitchen.cjs shots` captures fifteen exact moments from the real build and fails on any page error; the first also prints what the busiest moment costs to draw.
+`node scripts/kitchen.cjs shots` captures sixteen exact moments from the real build and fails on any page error; the first also prints what the busiest moment costs to draw.
 
 ## Not done
 

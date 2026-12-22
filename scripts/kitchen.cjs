@@ -18,6 +18,7 @@ const SCENES = {
   '1-title': [0, `(q, play) => q.quiet(60)`],
   '1-pop': [0, `(q, play) => play(q, ${pop(1, 5)})`],
   '1-after': [0, `(q, play) => play(q, ${pop(1, 40)})`],
+  '2-cups': [1, `(q, play) => { play(q, g => g.phase === 'ready' && g.echoes.length === 1); q.quiet(40); }`],
   '3-chest': [2, `(q, play) => play(q, ${pop(1, 16)})`],
   '4-ready': [3, `(q, play) => { play(q, g => g.phase === 'ready' && g.echoes.length === 1); q.quiet(40); }`],
   '4-walk': [3, `(q, play) => play(q, g => g.phase === 'run' && g.echoes.length === 1 && g.t >= 26)`],

@@ -20,7 +20,7 @@ export class Floor {
     const { w, h, tiles } = sim.board, c = this.ctx, key = `${w}x${h}:${shot.cx}`;
     if (key !== this.key) { this.key = key; this.canvas.width = w * PX; this.canvas.height = h * PX; this.map.dispose(); this.mesh.scale.set(w, 1, h); this.mesh.position.set((w - 1) / 2 - shot.cx, 0.007, (h - 1) / 2 - shot.cy); }
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.canvas.width, this.canvas.height); c.setTransform(PX, 0, 0, PX, 0, 0); c.lineCap = c.lineJoin = 'round';
-    const pen = act === 1 ? '#26406f' : '#f1e4c6', mint = act === 1 ? '#1e7a63' : '#b6f5dc', hot = act === 1 ? '#c2410c' : '#ffc04d', mid = (cell: number) => [cell % w + 0.5, Math.floor(cell / w) + 0.5];
+    const pen = act === 1 ? '#26406f' : '#f1e4c6', mint = act === 1 ? '#0b5c47' : '#b6f5dc', hot = act === 1 ? '#c2410c' : '#ffc04d', mid = (cell: number) => [cell % w + 0.5, Math.floor(cell / w) + 0.5];
     // Soot stays where it fell for the rest of the loop.
     for (const b of sim.blasts) if (b.t <= t) b.cells.forEach((cell, i) => {
       const a = t - b.t - b.dist[i] * WAVE; if (a < 3 || tiles[cell] !== TILE.floor) return; const k = 1 - b.dist[i] / (reachOf(b.power) + 1.2), [x, y] = mid(cell);
@@ -60,11 +60,11 @@ export class Floor {
   private futures(sim: Sim, t: number, o: Frame, mint: string, hot: string) {
     const c = this.ctx, { w } = sim.board;     sim.selves.forEach((s, n) => {
       const f = o.forecast[n]; if (s.live || !f || s.popAt <= t) return; const ready = o.mode === 'ready', left = f.at - t, tint = f.power > 1 ? hot : mint;
-      c.fillStyle = alpha(mint, ready ? 0.75 : 0.4); let lx = NaN, ly = NaN; c.beginPath();
-      for (let k = Math.ceil(t / 4) * 4; k < Math.min(f.at, s.track.end); k += 4) { const x = s.track.x[k] / STEP + 0.5, y = s.track.y[k] / STEP + 0.5; if (x === lx && y === ly) continue; c.moveTo(x + 0.04, y); c.arc(x, y, 0.035, 0, TAU); lx = x; ly = y; } c.fill();
-      this.ring(c, f.cells, w, tint, ready ? 0.55 : 0.2 + 0.3 * clamp(1 - left / 90), 0.028);
-      const x = f.cell % w + 0.5, y = Math.floor(f.cell / w) + 0.5; c.lineWidth = 0.06; c.strokeStyle = alpha(tint, 0.28); c.beginPath(); c.arc(x, y, 0.43, 0, TAU); c.stroke(); c.strokeStyle = alpha(tint, 0.95); c.beginPath(); c.arc(x, y, 0.43, -TAU / 4, -TAU / 4 + TAU * clamp(left / LOOP)); c.stroke();
-      this.word(c, String(n + 1), x, y, 0.3, tint);
+      c.fillStyle = alpha(mint, ready ? 1 : 0.6); let lx = NaN, ly = NaN; c.beginPath();
+      for (let k = Math.ceil(t / 4) * 4; k < Math.min(f.at, s.track.end); k += 4) { const x = s.track.x[k] / STEP + 0.5, y = s.track.y[k] / STEP + 0.5; if (x === lx && y === ly) continue; c.moveTo(x + 0.045, y); c.arc(x, y, 0.045, 0, TAU); lx = x; ly = y; } c.fill();
+      this.ring(c, f.cells, w, tint, ready ? 0.85 : 0.35 + 0.3 * clamp(1 - left / 90), 0.036);
+      const x = f.cell % w + 0.5, y = Math.floor(f.cell / w) + 0.5; c.lineWidth = 0.075; c.strokeStyle = alpha(tint, 0.34); c.beginPath(); c.arc(x, y, 0.43, 0, TAU); c.stroke(); c.strokeStyle = alpha(tint, 0.95); c.beginPath(); c.arc(x, y, 0.43, -TAU / 4, -TAU / 4 + TAU * clamp(left / LOOP)); c.stroke();
+      this.word(c, String(n + 1), x, y, 0.42, tint);
     });
   }
 }
