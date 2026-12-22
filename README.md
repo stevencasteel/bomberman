@@ -50,6 +50,10 @@ Arrows / WASD walk, X / Space blows, C whistles, Esc goes back to the rooms.
 - **You are the band.** Eight seconds is four bars at 120 BPM. Each past self adds an instrument, and the tune ends on a dominant chord that only starting over resolves.
 - **The interface is a tape.** One track per self, a playhead, and the chain drawn between them.
 
+## Where it is going
+
+`kitchen/` is the same game being remade as a stop-motion film on a kitchen table: real enamel, real copper, no blocks. Six rooms so far. [docs/KITCHEN.md](docs/KITCHEN.md) says why and how.
+
 ## Run it
 
 ```sh
@@ -63,6 +67,7 @@ npm run dev
 | `npm run build` | Typecheck and build both modes into `dist/` |
 | `npm run night` | Dev server for the night shift; run it beside `npm run dev` to go through the door |
 | `npm run night:test` | Checks the floors and rules, then a bot plays six whole shifts |
+| `npm run kitchen` | Six rooms in the new look |
 | `npm run classic` | The original bomber game, still playable |
 | `npm run shots` | Exact captures of seventeen key moments, driven through the real build |
 | `npm run check` | All of the above; fails on any console or page error |
@@ -80,6 +85,7 @@ npm run dev
 | `src/art/` | Palette and helpers, pipe lettering, room painter, cast, scene, tape, screen |
 | `src/art/originals.ts` | Imps, King, crates and machine blocks, taken line for line from the original game |
 | `arena/` | The night shift |
+| `kitchen/` | The new look, with the Blender scripts that make it |
 | `classic/` | The original game, with its own notes and cover |
 | `src/audio.ts` | The band and the bangs |
 | `docs/DESIGN.md` | Why it is the way it is, and how to add a room |

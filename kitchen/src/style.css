@@ -1,3 +1,5 @@
+@font-face { font-family: Caprasimo; src: url('@fontsource/caprasimo/files/caprasimo-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Fraunces; font-weight: 600; src: url('@fontsource/fraunces/files/fraunces-latin-600-normal.woff2') format('woff2'); }
 html, body { margin: 0; height: 100%; background: #0a0504; overflow: hidden; }
 canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; outline: none; }
 #game { touch-action: none; user-select: none; }

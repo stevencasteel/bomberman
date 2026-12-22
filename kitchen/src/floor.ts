@@ -11,8 +11,10 @@ const alpha = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16)
 export class Floor {
   readonly canvas = document.createElement('canvas'); private readonly ctx = this.canvas.getContext('2d')!; private readonly map = new THREE.CanvasTexture(this.canvas);
   readonly mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  private key = '';
-  constructor() { this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 8; }
+  private key = ''; private readonly wax: CanvasPattern;
+  constructor() {
+    const g = document.createElement('canvas'); g.width = g.height = 256; const c = g.getContext('2d')!, d = c.createImageData(256, 256); for (let i = 0; i < 65536; i++) { const x = i & 255, y = i >> 8, n = hash(x, y) * 0.6 + hash(x >> 1, y >> 1, 3) * 0.4; d.data[i * 4 + 3] = n > 0.68 ? 165 : n > 0.5 ? 60 : 0; } c.putImageData(d, 0, 0); this.wax = this.ctx.createPattern(g, 'repeat')!;
+    this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 8; }
 
   draw(sim: Sim, t: number, o: Frame, shot: { cx: number; cy: number }, act: number) {
     const { w, h, tiles } = sim.board, c = this.ctx, key = `${w}x${h}:${shot.cx}`;
@@ -27,9 +29,10 @@ export class Floor {
     if (o.mode !== 'replay') this.futures(sim, t, o, mint, hot);
     if ((o.mode === 'ready' || o.mode === 'run') && sim.live.popAt > t && sim.snuffedAt > t) {
       const lift = Stage.lift(sim, t, o.forecast), cells = sim.flood(sim.liveCell, lift).cells;
-      this.ring(c, cells, w, lift > 1 ? hot : pen, lift > 1 ? 0.95 : 0.5, lift > 1 ? 0.055 : 0.036);
+      this.ring(c, cells, w, lift > 1 ? hot : pen, lift > 1 ? 0.95 : 0.7, lift > 1 ? 0.055 : 0.036);
     }
     for (const q of o.hints) { const [x, y] = mid(q.cell); c.strokeStyle = hot; c.lineWidth = 0.05; c.setLineDash([0.12, 0.12]); c.lineDashOffset = -o.time * 0.4; c.beginPath(); c.arc(x, y, 0.4, 0, TAU); c.stroke(); c.setLineDash([]); this.word(c, q.label, x, y, 0.34, hot); }
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-out'; c.fillStyle = this.wax; c.fillRect(0, 0, this.canvas.width, this.canvas.height); c.restore();
     this.map.needsUpdate = true;
   }
   private word(c: Ctx, s: string, x: number, y: number, size: number, color: string) { c.save(); c.translate(x, y); c.scale(size / 40, size / 40); c.font = '40px Caprasimo'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = color; c.fillText(s, 0, 3); c.restore(); }
@@ -40,11 +43,11 @@ export class Floor {
     for (const k of set) { const x = k % w, y = Math.floor(k / w), e = (ax: number, ay: number, bx: number, by: number) => next.set(`${ax},${ay},${Math.sign(bx - ax)},${Math.sign(by - ay)}`, [bx, by]); if (!set.has(k - w)) e(x, y, x + 1, y); if (!set.has(k + 1)) e(x + 1, y, x + 1, y + 1); if (!set.has(k + w)) e(x + 1, y + 1, x, y + 1); if (!set.has(k - 1)) e(x, y + 1, x, y); }
     c.strokeStyle = alpha(color, a); c.lineWidth = width; c.fillStyle = alpha(color, a * 0.10);
     while (next.size) {
-      const first = next.keys().next().value!, pts: [number, number][] = []; let [x, y, dx, dy] = first.split(',').map(Number);
+      const first = next.keys().next().value!, pts: [number, number][] = []; let [x, y, dx, dy] = first.split(',').map(Number); const [ox, oy, ix, iy] = [x, y, dx, dy];
       for (;;) {
         const id = `${x},${y},${dx},${dy}`, to = next.get(id); if (!to) break; next.delete(id); const px = dx, py = dy; [x, y] = to;
         // Right turns are outside corners, left turns inside ones.
-        const turn = [[-dy, dx], [dx, dy], [dy, -dx]].find(([nx, ny]) => next.has(`${x},${y},${nx},${ny}`)); if (turn) [dx, dy] = turn; const n1 = [-py, px], n2 = [-dy, dx];
+        const turn = [[-dy, dx], [dx, dy], [dy, -dx]].find(([nx, ny]) => next.has(`${x},${y},${nx},${ny}`)); if (turn) [dx, dy] = turn; else if (x === ox && y === oy) [dx, dy] = [ix, iy]; const n1 = [-py, px], n2 = [-dy, dx];
         if (px !== dx || py !== dy) pts.push([x + (n1[0] + n2[0]) * I, y + (n1[1] + n2[1]) * I]);
       }
       if (pts.length < 3) continue; c.beginPath(); const L = pts.length, m = (p: [number, number], q: [number, number]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as const; c.moveTo(...m(pts[L - 1], pts[0]));

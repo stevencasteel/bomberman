@@ -63,7 +63,7 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; const tone = new URLSearchParams(location.search).get('tone') ?? 'neutral'; r.toneMapping = tone === 'agx' ? THREE.AgXToneMapping : tone === 'neutral' ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping; r.toneMappingExposure = tone === 'agx' ? 1.12 : tone === 'neutral' ? 1.0 : 1.0;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping;
     this.scene.background = new THREE.Color('#000'); this.scene.environmentIntensity = 1.5;
     const L = this.lamp; L.castShadow = true; L.shadow.mapSize.set(2048, 2048); L.shadow.radius = 5; L.shadow.bias = -0.0004; L.shadow.normalBias = 0.02;
     this.shadeTray.receiveShadow = this.shadeTable.receiveShadow = true; this.table.position.y = -0.045; this.shadeTable.position.y = -0.043; this.shadeTray.renderOrder = this.shadeTable.renderOrder = 1; this.floor.mesh.renderOrder = 2;
@@ -82,7 +82,7 @@ export class Stage {
   }
 
   async load(base: string, rooms: { index: number; act: number }[], progress: (k: number) => void) {
-    const gltf = new GLTFLoader(), tex = new THREE.TextureLoader(), hdr = new HDRLoader(); let done = 0; const names = ['kettle', 'old', 'imp', 'hat', 'chest'], acts = [...new Set(rooms.map(r => r.act))], total = names.length + acts.length + rooms.length * 4;
+    const gltf = new GLTFLoader().register(p => { (p as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain image tags' }; }), tex = new THREE.TextureLoader(), hdr = new HDRLoader(); let done = 0; const names = ['kettle', 'old', 'imp', 'hat', 'chest'], acts = [...new Set(rooms.map(r => r.act))], total = names.length + acts.length + rooms.length * 4;
     const tick = <A>(p: Promise<A>) => p.then(a => { progress(++done / total); return a; });
     const picture = async (url: string, colour: boolean) => { const t = await tick(tex.loadAsync(url)); t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
     await Promise.all([
@@ -94,7 +94,13 @@ export class Stage {
       }),
     ]);
     const many = (n: string, k: number) => Array.from({ length: k }, () => { const p = new Puppet(this.models.get(n)!); p.root.visible = false; this.scene.add(p.root); return p; });
-    this.fresh = many('kettle', 5); this.aged = many('old', 5); this.imps = many('imp', 4); this.hats = many('hat', 4); this.chests = many('chest', 2); void this.lids;
+    this.fresh = many('kettle', 5); this.aged = many('old', 5); this.imps = many('imp', 4); for (const p of this.imps) this.openEye(p.get('ball') as THREE.Mesh); this.hats = many('hat', 4); this.chests = many('chest', 2);
+  }
+
+  /** The eye was under its lid when the imp was baked, so it gets a clean one: glazed china with a black bead. */
+  private openEye(ball: THREE.Mesh) {
+    ball.geometry = new THREE.SphereGeometry(0.128, 32, 24).scale(1, 1, 0.72); ball.material = new THREE.MeshStandardMaterial({ color: '#f3ead6', roughness: 0.16 });
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.062, 24, 18).scale(1, 1.12, 0.4), new THREE.MeshStandardMaterial({ color: '#0b0709', roughness: 0.08 })), glint = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff4de' })); pupil.position.set(0, -0.012, 0.078); glint.position.set(-0.022, 0.026, 0.098); ball.add(pupil, glint);
   }
 
   resize(w: number, h: number, dpr: number) { this.w = w; this.h = h; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); this.finish.uniforms.size.value.set(w, h); this.camera.aspect = w / h; }
@@ -156,7 +162,7 @@ export class Stage {
         const s1 = done / HZ, j = toss(s1, 2.7, 13, 0.32), dir = hash(s.popCell, s.popAt, n) * TAU, u = clamp(j.go / 0.62), slide = ease(s1 / 0.7) * 0.16;
         p.root.position.set(at.x + Math.cos(dir) * slide, j.y + u * 0.26, at.z + Math.sin(dir) * slide); p.root.rotation.set(0, q.turn, 0); this.quat.setFromAxisAngle(new THREE.Vector3(Math.sin(dir), 0, -Math.cos(dir)), -u * 1.62); p.root.quaternion.premultiply(this.quat);
         p.skin.color.setScalar(lerp(1, 0.3, clamp(done / 7))); p.skin.emissiveIntensity = 0.9 * Math.exp(-s1 * 3.4); bail.rotation.x = -1.35 * u; lid.visible = false; body.scale.setScalar(1);
-        this.topper(p.root.parent!, old, n, s, at, s1, o);
+        this.topper(p.root.parent!, old, n, s, at, s1);
       } else { const x = this.lids[n * 2 + (old ? 1 : 0)]; if (x) x.visible = false; }
       const other = this.lids[n * 2 + (old ? 0 : 1)]; if (other) other.visible = false;
       this.blob(p.root.position.x, p.root.position.z, 0.52 * (1 - clamp(p.root.position.y - 0.3) * 0.6));
@@ -167,30 +173,32 @@ export class Stage {
       }
     });
     for (let n = sim.selves.length; n < this.fresh.length; n++) for (const k of [0, 1]) { const x = this.lids[n * 2 + k]; if (x) x.visible = false; }
-    sim.imps.forEach((i, n) => { if (!i.king) this.imp(sim, i, n, t, o, w); });
+    sim.imps.forEach((i, n) => { if (!i.king) this.imp(sim, i, n, t, o); });
     let c = 0; for (const cell of board.crates) if ((sim.crateGone.get(cell) ?? Infinity) > t) { const p = this.chests[c++]; if (!p) continue; p.root.visible = true; this.place(cell % w, Math.floor(cell / w), 0, p.root.position); p.root.rotation.y = 0.09; p.root.scale.setScalar(1.08); this.blob(p.root.position.x, p.root.position.z, 0.72); }
   }
 
   /** The lid's own journey: up past the camera, and back down with a clatter. */
-  private topper(parent: THREE.Object3D, old: boolean, n: number, s: Self, at: THREE.Vector3, s1: number, o: Frame) {
+  private topper(parent: THREE.Object3D, old: boolean, n: number, s: Self, at: THREE.Vector3, s1: number) {
     const slot = n * 2 + (old ? 1 : 0); let l = this.lids[slot];
     if (!l) { l = this.lids[slot] = (old ? this.aged : this.fresh)[n].get('lid').clone(true); l.traverse(m => { if (m instanceof THREE.Mesh) m.material = (m.material as THREE.MeshStandardMaterial).clone(); }); parent.add(l); }
-    void o; const j = toss(s1, 6.4, 13.5, 0.3), a = hash(s.popCell, s.popAt, 3) * TAU, d = ease(s1 / 1.3) * 0.42, spin = j.go * 9.5, flat = clamp(j.go / 1.32);
+    const j = toss(s1, 6.4, 13.5, 0.3), a = hash(s.popCell, s.popAt, 3) * TAU, d = ease(s1 / 1.3) * 0.42, spin = j.go * 9.5, flat = clamp(j.go / 1.32);
     l.visible = true; l.scale.setScalar(SIZE); l.position.set(at.x + Math.cos(a) * d, 0.02 + j.y, at.z + Math.sin(a) * d * 0.7); l.rotation.set(spin * (1 - flat) + 0.0, a, Math.sin(spin * 0.7) * (1 - flat) * 0.8);
   }
 
-  private imp(sim: Sim, i: Imp, n: number, t: number, o: Frame, w: number) {
-    const p = this.imps[n], h = this.hats[n]; if (!p) return; void w;
-    const q = impAt(sim.board, i, t), at = this.place(q.x, q.y, 0), dead = (t - i.diedAt) / HZ, hit = sim.clanks.filter(c => c.imp === i.id && c.t <= t).pop(), fl = hit ? clamp(1 - (t - hit.t) / 34) : 0, awake = fl > 0 || (hit && t - hit.t < 90);
+  private imp(sim: Sim, i: Imp, n: number, t: number, o: Frame) {
+    const p = this.imps[n], h = this.hats[n]; if (!p) return;
+    const q = impAt(sim.board, i, t), at = this.place(q.x, q.y, 0), dead = (t - i.diedAt) / HZ, hit = sim.clanks.filter(c => c.imp === i.id && c.t <= t).pop(), fl = hit ? clamp(1 - (t - hit.t) / 34) : 0;
     const idle = o.time * 1.7 + n, br = Math.sin(idle), yaw = -0.12 + hash(n, 2) * 0.24;
+    // It keeps its one eye on you, blinks, and starts to shake when a full kettle comes close.
+    const me = pose(sim.live, t), dx = me.x - q.x, dz = me.y - q.y, dread = o.mode === 'run' && sim.live.popAt > t ? clamp(2.4 - Math.hypot(dx, dz)) * clamp((t / LOOP - 0.35) * 2.5 + (t >= sim.live.primedAt ? 1 : 0)) : 0, blink = (o.time + hash(i.id, 5) * 4) % (2.6 + hash(i.id, 6) * 1.6) < 0.13, shut = fl > 0.45 || (blink && dread < 0.3), shiver = (hash(onTwos(o.time * HZ), i.id) - 0.5) * dread * 0.12;
     if (dead < 0) {
-      p.root.visible = true; p.root.position.copy(at); p.root.rotation.set(0, yaw, Math.sin(fl * 26) * fl * 0.16); p.root.scale.set(SIZE * (1 - br * 0.016 + fl * 0.05), SIZE * (1 + br * 0.032 - fl * 0.1), SIZE * (1 - br * 0.016 + fl * 0.05));
-      for (const k of ['shut', 'lash']) p.get(k).visible = !awake; p.get('tap').visible = i.armor <= 1; if (i.armor <= 1) p.get('tap').rotation.y = br * 0.35; p.skin.emissiveIntensity = 0; this.blob(at.x, at.z, 0.56);
+      p.root.visible = true; p.root.position.copy(at); p.root.rotation.set(0, yaw + shiver, Math.sin(fl * 26) * fl * 0.16 + shiver); p.root.scale.set(SIZE * (1 - br * 0.016 + fl * 0.05), SIZE * (1 + br * 0.032 - fl * 0.1), SIZE * (1 - br * 0.016 + fl * 0.05));
+      for (const k of ['shut', 'lash']) p.get(k).visible = shut; const look = clamp(Math.atan2(dx, dz) - yaw, -0.75, 0.75); p.get('ball').rotation.set(clamp(0.16 + dz * 0.1, -0.2, 0.42), look * (Math.hypot(dx, dz) > 0.1 ? 1 : 0), 0); p.get('ball').scale.setScalar(1 + dread * 0.16); p.get('tap').visible = i.armor <= 1; if (i.armor <= 1) p.get('tap').rotation.y = br * 0.35; p.skin.emissiveIntensity = 0; this.blob(at.x, at.z, 0.56);
     }
     if (i.armor > 1 && h) {
       for (let k = 2; k <= 6; k++) { const m = h.root.getObjectByName(`num${k}`); if (m) m.visible = k === i.armor; }
       h.root.visible = true; h.root.scale.setScalar(SIZE);
-      if (dead < 0) { h.root.position.set(at.x, 0.05 * SIZE + 0.325 * SIZE * (1 + br * 0.032) + Math.abs(Math.sin(fl * 9)) * fl * 0.16, at.z); h.root.rotation.set(-0.05, yaw + Math.sin(fl * 30) * fl * 0.3, 0.05 + Math.sin(fl * 22) * fl * 0.2); }
+      if (dead < 0) { h.root.position.set(at.x, 0.05 * SIZE + 0.325 * SIZE * (1 + br * 0.032) + Math.abs(Math.sin(fl * 9)) * fl * 0.16, at.z - 0.045); h.root.rotation.set(-0.27, yaw + Math.sin(fl * 30) * fl * 0.3, 0.05 + Math.sin(fl * 22) * fl * 0.2); }
       else { const j = toss(dead, 5.6, 12.5, 0.34), a = hash(i.id, 9) * TAU, d = ease(dead / 1.2) * 0.4, f = clamp(j.go / 1.4); h.root.position.set(at.x + Math.cos(a) * d, j.y + 0.02, at.z + Math.sin(a) * d); h.root.rotation.set(j.go * 7 * (1 - f), a, Math.sin(j.go * 8) * 0.5 * (1 - f)); }
     }
   }

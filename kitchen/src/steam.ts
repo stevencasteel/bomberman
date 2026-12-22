@@ -1,5 +1,6 @@
 /** Cotton wool, lit from inside. Every puff is a lumpy ball whose heat, size and place are worked out from the loop's log. */
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const NOISE = /* glsl */`
 vec3 h3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6))); return fract(sin(p)*43758.5453)*2.-1.; }
@@ -23,8 +24,9 @@ export class Puffs {
   readonly material: THREE.ShaderMaterial;
 
   constructor() {
-    const ball = new THREE.IcosahedronGeometry(1, 6);
-    this.geometry.setAttribute('position', ball.getAttribute('position'));
+    // Only the shape is wanted, so points shared between faces are drawn once.
+    const loose = new THREE.IcosahedronGeometry(1, 7); loose.deleteAttribute('normal'); loose.deleteAttribute('uv'); const ball = mergeVertices(loose, 1e-4);
+    this.geometry.setAttribute('position', ball.getAttribute('position')); this.geometry.setIndex(ball.index);
     for (const [k, a] of [['at', this.at], ['state', this.state], ['hot', this.hot], ['rim', this.rim], ['core', this.core]] as const) { a.setUsage(THREE.DynamicDrawUsage); this.geometry.setAttribute(k, a); }
     this.material = new THREE.ShaderMaterial({
       uniforms: { lamp: { value: new THREE.Vector3() }, moon: { value: new THREE.Vector3() }, frame: { value: 0 }, dim: { value: 1 } },
