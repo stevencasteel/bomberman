@@ -1,6 +1,6 @@
 /** Composes a frame: clockwork, room, and as little writing as we can get away with. */
 import { ACTS, C, T, TAU, backOut, clamp, disc, ease, fade, glow, hash, lerp, mix, oval, rect, smooth, type Ctx } from './ink.ts';
-import { drawBackdrop } from './room.ts';
+import { drawBackdrop, wash } from './room.ts';
 import { drawScene, type SceneMode } from './scene.ts';
 import { drawTape } from './tape.ts';
 import { cup, drawKettle } from './cast.ts';
@@ -59,13 +59,11 @@ function drawTracking(ctx: Ctx, w: number, h: number, time: number, k: number) {
   for (let i = 0; i < 5; i++) { const n = Math.floor(time * 24) + i * 31, y = hash(n) * h, th = 2 + hash(n, 1) * h * 0.02; ctx.fillStyle = fade(i % 2 ? C.mint : C.cream, 0.05 + hash(n, 2) * 0.08); ctx.fillRect(0, y, w, th); }
 }
 
-let vig: { w: number; h: number; g: CanvasGradient } | null = null;
 function vignette(ctx: Ctx, w: number, h: number) {
-  if (!vig || vig.w !== w || vig.h !== h) {
-    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.56);
-    g.addColorStop(0, 'rgba(10,4,14,0)'); g.addColorStop(1, 'rgba(10,4,14,0.62)'); vig = { w, h, g };
-  }
-  ctx.fillStyle = vig.g; ctx.fillRect(0, 0, w, h);
+  wash(ctx, 'vignette', w, h, c => {
+    const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+    g.addColorStop(0, 'rgba(10,4,14,0)'); g.addColorStop(1, 'rgba(10,4,14,0.62)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  });
 }
 
 function drawHeader(ctx: Ctx, g: Game, { w, time }: View, u: number, titleK: number) {

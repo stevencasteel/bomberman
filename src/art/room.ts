@@ -208,12 +208,25 @@ function cogPath(teeth: number): Path2D {
   }
   return p;
 }
+/** Full-screen washes are painted once at the canvas's own resolution and copied from then on. */
+const washes = new Map<string, HTMLCanvasElement>();
+export function wash(ctx: Ctx, id: string, w: number, h: number, paint: (c: Ctx) => void) {
+  const { width, height } = ctx.canvas;
+  let s = washes.get(id);
+  if (!s || s.width !== width || s.height !== height) {
+    s = document.createElement('canvas'); s.width = width; s.height = height;
+    const c = s.getContext('2d')!; c.scale(width / w, height / h); paint(c); washes.set(id, s);
+  }
+  ctx.drawImage(s, 0, 0, w, h);
+}
 export function drawBackdrop(ctx: Ctx, w: number, h: number, act: Act, turn: number) {
-  ctx.fillStyle = act.sky; ctx.fillRect(0, 0, w, h);
   const s = Math.max(w, h);
-  const g = ctx.createRadialGradient(w / 2, h * 0.52, 0, w / 2, h * 0.52, s * 0.6);
-  g.addColorStop(0, act.glow); g.addColorStop(1, fade(act.glow, 0));
-  const a = ctx.globalAlpha; ctx.globalAlpha = a * 0.55; ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = a;
+  wash(ctx, act.sky, w, h, c => {
+    c.fillStyle = act.sky; c.fillRect(0, 0, w, h);
+    const g = c.createRadialGradient(w / 2, h * 0.52, 0, w / 2, h * 0.52, s * 0.6);
+    g.addColorStop(0, act.glow); g.addColorStop(1, fade(act.glow, 0));
+    c.globalAlpha = 0.55; c.fillStyle = g; c.fillRect(0, 0, w, h);
+  });
   ctx.fillStyle = act.cog;
   for (const [x, y, r, teeth, dir, off] of [
     [0.04, 0.16, 0.2, 16, 1, 0], [0.245, 0.02, 0.105, 9, -16 / 9, 0.2], [0.97, 0.86, 0.24, 18, -1, 0], [0.79, 1.0, 0.1, 8, 18 / 8, 0.1], [0.95, 0.1, 0.09, 8, 1.6, 0], [0.03, 0.93, 0.13, 11, -1.3, 0],
