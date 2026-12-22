@@ -32,116 +32,140 @@ def boots(root, body_z, mat, at, r=0.15, hip=0.26):
     for i, (x, y, z, pitch) in enumerate(at):
         s = -1 if i == 0 else 1; tube('leg', curve([(s * hip, 0, body_z + 0.08), ((s * hip + x) / 2, y * 0.4, (body_z + z) / 2 + 0.05), (x, y + 0.02, z + 0.06)], 5), 0.045, 12, mat, root); b = ball('boot', r, (x, y - 0.05, z + r * 0.5), (0.95, 1.4, 0.62), mat, root); b.rotation_euler[0] = pitch
 
+# --- Eyes -----------------------------------------------------------------------------------------
+
+def cap(name, r, d, half, mat, parent):
+    """The part of a sphere within `half` radians of direction d."""
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=96, radius=r); k = math.cos(half); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().normalized().z < k], context='FACES')
+    o = from_bm(name, bm, mat, parent); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(d).normalized().to_track_quat('Z', 'Y'); return o
+def eyes(parent, at, r=0.22, gap=0.44, gaze=(0, 0), lid=0.35, cross=0.0, pupil=0.62, skin=None, rim=None, wrap=0.20, sizes=(1, 1), low=0.0, tall=1.0):
+    """Two glazed domes set in rims like dials, with lids of whatever the body is made of. gaze: right, up. lid: 0 wide, 1 shut. cross: + angry, - worried."""
+    ivory, black, spark = plain('ivory', (0.90, 0.87, 0.79), 0.10, Coat_Weight=1.0), BEAD(), plain('spark', (1, 1, 1), 0.3, emit=1.6)
+    for s, k in zip((-1, 1), sizes):
+        q = r * k; e = empty('eye', (at[0] + s * gap / 2, at[1], at[2]), parent); e.rotation_euler = (0, 0, s * wrap); e.scale = (1, 1, tall); ball('white', q, (0, 0, 0), mat=ivory, parent=e, sub=5); w = s * wrap; g = (gaze[0] * math.cos(w) - math.sin(w) * 0.0, -1.0, gaze[1])
+        cap('pupil', q * 1.012, g, pupil, black, e); cap('glint', q * 1.03, (g[0] - 0.20, -1.0, g[1] + 0.30), pupil * 0.27, spark, e)
+        if rim: o = tube('rim', [(math.cos(a) * q * 1.03, 0, math.sin(a) * q * 1.03) for a in [math.tau * i / 48 for i in range(49)]], q * 0.10, 12, rim, e, False); o.location.y = q * 0.10
+        if skin:
+            for up, amount in ((1, lid), (-1, low)):
+                if amount <= 0: continue
+                # A half shell, tipped back until only `amount` of the eye is covered.
+                b = bmesh.new(); bmesh.ops.create_uvsphere(b, u_segments=48, v_segments=48, radius=q * 1.075); bmesh.ops.delete(b, geom=[f for f in b.faces if f.calc_center_median().z * up < 0], context='FACES'); h = from_bm('lid', b, skin, e); m = h.modifiers.new('t', 'SOLIDIFY'); m.thickness = q * 0.09; h.rotation_euler = (up * -(1 - 2 * amount) * 1.15, s * cross * -1.0 * up, 0); edge = tube('edge', [(math.cos(a) * q * 1.075, math.sin(a) * q * 1.075, 0) for a in [math.tau * i / 48 for i in range(49)]], q * (0.075 if amount > 0.75 else 0.045), 10, BEAD() if amount > 0.75 else skin, h, False)
+
 # --- Tea ------------------------------------------------------------------------------------------
 
-TRUNK = [(0, -0.46, 0.22), (0, -0.84, 0.14), (0, -1.12, 0.32), (0, -1.12, 0.68), (0, -1.22, 0.98), (0, -1.50, 1.10)]
-def trunk(spout=TRUNK, lean=(0, 0), squash=1.0, lid=(0, 0, 0), tilt=(0, 0), sway=0.5, feet=((-0.34, -0.08, 0, 0), (0.34, -0.08, 0, 0)), z=0.24, look=0.0):
-    """H1. A squat copper onion with a spout like a trunk and a handle like swept-back hair."""
-    C, blue, black = copper('copper', 0.0), gloss('blue', (0.02, 0.07, 0.33)), BEAD(); root, body = whole(lean, squash, z)
-    spun('pot', [(0, 0), (0.40, 0.0), (0.58, 0.03), (0.67, 0.13), (0.67, 0.27), (0.59, 0.43), (0.45, 0.56), (0.35, 0.63), (0.325, 0.66), (0.345, 0.695), (0.31, 0.69), (0.28, 0.58), (0.2, 0.42), (0, 0.36)], C, body, 128, 0.012)
-    sp = curve(spout, 10); n = len(sp); tube('spout', sp, [0.29 - 0.17 * min(1, (i / (n - 1)) * 1.3) ** 0.8 + 0.09 * max(0, (i / (n - 1) - 0.86) / 0.14) ** 2 for i in range(n)], 36, C, body); d = (sp[-1] - sp[-3]).normalized()
-    m = ball('mouth', 0.17, tuple(sp[-1] + d * 0.002), (1, 1, 0.12), black, body); m.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
-    for s in (-1, 1): ball('eye', 0.10, (s * 0.31 + look * 0.03, -0.50, 0.45), (1, 0.85, 1.12), black, body)
-    L = empty('lid', (lid[0], lid[1], 0.685 + lid[2]), body); L.rotation_euler = (tilt[0], tilt[1], 0)
-    spun('dome', [(0, 0), (0.30, 0), (0.365, 0.01), (0.365, 0.045), (0.28, 0.10), (0.12, 0.155), (0, 0.165)], C, L); tube('stalk', [(0, 0, 0.15), (0, 0, 0.23)], 0.045, 16, C, L); ball('knob', 0.12, (0, 0, 0.32), (1, 1, 0.92), blue, L)
-    for s in (-1, 1): ball('ear', 0.075, (s * 0.53, 0.06, 0.50), (0.7, 1, 1), C, body)
-    B = empty('bail', (0, 0.06, 0.50), body); B.rotation_euler[0] = -sway; A = curve([(-0.56, 0, 0), (-0.62, 0, 0.34), (-0.50, 0, 0.80), (-0.22, 0, 1.06), (0.22, 0, 1.06), (0.50, 0, 0.80), (0.62, 0, 0.34), (0.56, 0, 0)], 8)
-    tube('wire', A, 0.036, 16, IRON(), B); g = [p for p in A if abs(p.x) < 0.30]; k = len(g); tube('grip', g, [0.06 + 0.05 * math.sin(math.pi * i / (k - 1)) ** 0.6 for i in range(k)], 24, blue, B)
-    boots(root, z, IRON(), feet); return root
-
-def helmet(gape=0.34, lean=(0, 0), squash=1.0):
-    """H2. A low cream bowl under a lid that is far too big, with two eyes looking out from the gap."""
-    cream, navy, red, dark = enamel('cream', (0.80, 0.72, 0.56), 0.42), gloss('navy', (0.02, 0.04, 0.13)), gloss('red', (0.55, 0.03, 0.02)), plain('dark', (0.004, 0.003, 0.003), 0.9); root, body = whole(lean, squash, 0.15)
-    spun('bowl', [(0, 0), (0.50, 0.0), (0.70, 0.05), (0.80, 0.19), (0.80, 0.33), (0.74, 0.44), (0.70, 0.45), (0.66, 0.40), (0.60, 0.20), (0, 0.14)], cream, body, 128, 0.01); tube('rim', [(math.cos(a) * 0.745, math.sin(a) * 0.745, 0.445) for a in [math.tau * i / 64 for i in range(65)]], 0.038, 12, navy, body, False); ball('inside', 0.70, (0, 0, 0.42), (1, 1, 0.26), dark, body)
-    for s in (-1, 1): ball('eye', 0.135, (s * 0.225, -0.60, 0.585), (1, 0.8, 1), plain('ivory', (0.85, 0.80, 0.68), 0.12), body); ball('pupil', 0.062, (s * 0.205, -0.70, 0.575), (1, 0.6, 1), BEAD(), body)
-    H = empty('hinge', (0, 0.80, 0.47), body); H.rotation_euler[0] = -gape; L = empty('lid', (0, -0.80, 0), H)
-    spun('dome', [(0, 0.60), (0.22, 0.585), (0.52, 0.47), (0.76, 0.24), (0.87, 0.04), (0.885, -0.02), (0.85, -0.03), (0.80, 0.03), (0.6, 0.30), (0, 0.50)], cream, L, 128, 0.01); tube('band', [(math.cos(a) * 0.875, math.sin(a) * 0.875, 0.0) for a in [math.tau * i / 64 for i in range(65)]], 0.042, 12, navy, L, False); tube('stalk', [(0, 0, 0.58), (0, 0, 0.68)], 0.06, 16, red, L); ball('knob', 0.15, (0, 0, 0.78), (1, 1, 0.85), red, L)
-    sp = curve([(0, -0.70, 0.17), (0, -0.98, 0.20), (0, -1.16, 0.34)], 8); n = len(sp); tube('snout', sp, [0.24 - 0.10 * (i / (n - 1)) + 0.06 * max(0, i / (n - 1) - 0.8) / 0.2 for i in range(n)], 32, cream, body); d = (sp[-1] - sp[-3]).normalized(); ball('mouth', 0.17, tuple(sp[-1]), (1, 1, 0.1), dark, body).rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
-    tube('tail', curve([(0, 0.74, 0.36), (0, 1.12, 0.52), (0, 1.26, 0.28), (0, 1.02, 0.08), (0, 0.76, 0.12)], 8), 0.07, 18, navy, body); boots(root, 0.15, navy, ((-0.36, 0, 0, 0), (0.36, 0, 0, 0)), 0.16, 0.34); return root
-
-def whistler(flop=0.75, beak=0.35, lean=(0, 0), squash=1.0):
-    """H3. A round camping kettle with a whistle for a beak and a floppy hoop bigger than itself."""
-    green, red, iron = enamel('green', (0.02, 0.13, 0.085), 0.35, 1.5, rim=(0.75, 0.75, 0.66)), gloss('red', (0.60, 0.05, 0.02)), IRON(); root, body = whole(lean, squash, 0.14)
-    spun('ball', [(0, 0), (0.30, 0.0), (0.50, 0.08), (0.655, 0.32), (0.68, 0.58), (0.60, 0.86), (0.42, 1.05), (0.24, 1.12), (0, 1.13)], green, body, 128, 0.02); spun('cap', [(0, 1.17), (0.15, 1.17), (0.27, 1.14), (0.285, 1.10), (0.27, 1.07)], iron, body)
-    tube('loop', curve([(-0.07, 0, 1.15), (-0.09, 0, 1.27), (0, 0, 1.33), (0.09, 0, 1.27), (0.07, 0, 1.15)], 5), 0.028, 12, iron, body)
-    P = empty('neck', (0, -0.56, 0.72), body); P.rotation_euler[0] = math.radians(62); tube('spout', [(0, 0, -0.1), (0, 0, 0.12), (0, 0, 0.30)], [0.22, 0.185, 0.17], 32, green, P); tube('collar', [(0, 0, 0.27), (0, 0, 0.36)], 0.20, 32, red, P)
-    for s, a in ((1, -beak), (-1, beak * 0.55)):
-        J = empty('jaw', (0, s * 0.10, 0.36), P); J.rotation_euler[0] = a; bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0), plane_no=(0, -s, 0), clear_outer=True); bmesh.ops.holes_fill(bm, edges=bm.edges)
-        for v in bm.verts: v.co = Vector((v.co.x * 0.20 * (1 - 0.35 * max(0, v.co.z)), v.co.y * 0.17, v.co.z * (0.40 if s > 0 else 0.30)))
-        from_bm('beak', bm, red, J).location = (0, -s * 0.10, 0)
-    for s in (-1, 1): ball('eye', 0.092, (s * 0.36, -0.515, 0.80), (1, 0.85, 1.12), BEAD(), body)
-    B = empty('bail', (0, 0, 0.92), body); B.rotation_euler[1] = flop; A = curve([(0, -0.58, 0), (0, -0.88, 0.40), (0, -0.70, 0.98), (0, -0.25, 1.24), (0, 0.25, 1.24), (0, 0.70, 0.98), (0, 0.88, 0.40), (0, 0.58, 0)], 8); tube('hoop', A, 0.034, 16, iron, B); g = [p for p in A if abs(p.y) < 0.34]; k = len(g); tube('grip', g, [0.055 + 0.045 * math.sin(math.pi * i / (k - 1)) ** 0.6 for i in range(k)], 24, wood('grip', (0.20, 0.09, 0.03), (0.50, 0.26, 0.10), 3, 0.35), B)
-    boots(root, 0.14, iron, ((-0.26, 0, 0, 0), (0.26, 0, 0, 0)), 0.16, 0.24); return root
+TRUNK = [(0, -0.50, 0.30), (0, -0.90, 0.16), (0, -1.22, 0.30), (0, -1.28, 0.62), (0, -1.44, 0.86), (0, -1.70, 0.86)]
+def nose(sp, body, mat, fat=0.31, thin=0.135, flare=0.10):
+    sp = curve(sp, 10); n = len(sp); tube('spout', sp, [fat - (fat - thin) * min(1, (i / (n - 1)) * 1.25) ** 0.85 + flare * max(0, (i / (n - 1) - 0.84) / 0.16) ** 2 for i in range(n)], 40, mat, body); d = (sp[-1] - sp[-3]).normalized(); q = d.to_track_quat('Z', 'Y').to_euler()
+    ring = tube('lip', [(math.cos(a) * (thin + flare), math.sin(a) * (thin + flare), 0) for a in [math.tau * i / 40 for i in range(41)]], 0.035, 12, mat, body, False); ring.location = sp[-1]; ring.rotation_euler = q; m = ball('mouth', thin + flare, tuple(sp[-1] - d * 0.012), (1, 1, 0.10), plain('inside', (0.02, 0.008, 0.004), 0.8), body); m.rotation_euler = q
+def shoes(root, z, mat, at, r=0.17, hip=0.24):
+    for i, (x, y, zz, pitch) in enumerate(at):
+        s = -1 if i == 0 else 1; tube('leg', curve([(s * hip, 0, z + 0.10), ((s * hip + x) / 2, y * 0.4, (z + zz) / 2 + 0.06), (x, y + 0.02, zz + 0.10)], 5), 0.062, 14, mat, root); b = empty('shoe', (x, y - 0.05, zz + r * 0.62), root); b.rotation_euler = (pitch, 0, s * 0.30); ball('toe', r, (0, -0.05, 0), (1.0, 1.35, 0.80), mat, b); ball('heel', r * 0.70, (0, 0.13, 0), (1, 1, 0.92), mat, b)
+def trunk(spout=TRUNK, lean=(0, 0), squash=1.0, lid=(0, 0, 0), tilt=(0.06, 0.16), sway=0.42, feet=((-0.32, -0.04, 0, 0), (0.32, -0.04, 0, 0)), z=0.26, look=(0.15, 0.12), lids=0.24, cross=-0.10, pupil=0.62, style='toddler'):
+    """The hero. A fat little copper kettle with a trunk, eyes far too big for it, and a lid like a borrowed hat."""
+    C, blue = copper('copper', 0.0), gloss('blue', (0.015, 0.075, 0.40)); warm = plain('lidcopper', (0.62, 0.25, 0.12), 0.32, 1.0); root, body = whole(lean, squash, z); eye = dict(gaze=look, lid=lids, cross=cross, pupil=pupil, skin=warm, rim=warm)
+    if style == 'nose':
+        spun('pot', [(0, 0), (0.30, 0.0), (0.46, 0.05), (0.54, 0.20), (0.54, 0.38), (0.45, 0.58), (0.31, 0.71), (0.24, 0.74), (0.25, 0.78), (0.20, 0.77), (0, 0.6)], C, body, 128, 0.012); nose(spout, body, C, 0.40, 0.20, 0.13); eyes(body, (0, -0.50, 0.72), 0.235, 0.42, sizes=(1.12, 0.92), **eye); top, r = 0.77, 0.27
+    else:
+        spun('pot', [(0, 0), (0.36, 0.0), (0.56, 0.04), (0.69, 0.20), (0.71, 0.42), (0.62, 0.66), (0.45, 0.82), (0.335, 0.875), (0.32, 0.90), (0.335, 0.935), (0.30, 0.93), (0.2, 0.7), (0, 0.6)], C, body, 128, 0.014); nose(spout, body, C); eyes(body, (0, -0.535, 0.70), 0.250, 0.46, **eye); top, r = 0.925, 0.355
+    L = empty('lid', (lid[0], lid[1] + 0.03, top + lid[2]), body); L.rotation_euler = (tilt[0], tilt[1], 0); spun('dome', [(0, 0), (r * 0.85, 0), (r, 0.015), (r, 0.05), (r * 0.80, 0.13), (r * 0.42, 0.20), (0, 0.215)], C, L); tube('stalk', [(0, 0, 0.18), (0, 0, 0.27)], 0.05, 16, C, L); ball('knob', 0.13, (0, 0, 0.36), (1, 1, 0.94), blue, L)
+    if style == 'ears':
+        # Two round pot handles where an elephant keeps its ears.
+        for s in (-1, 1):
+            E = empty('ear', (s * 0.60, 0.10, 0.62), body); E.rotation_euler = (0.05, s * 0.22, s * -0.42); tube('loop', [(s * (0.27 - math.cos(a) * 0.31), 0, 0.06 + math.sin(a) * 0.36) for a in [math.tau * i / 48 for i in range(49)]], 0.062, 16, C, E, False); ball('pad', 0.27, (s * 0.27, 0, 0.06), (0.95, 0.13, 1.12), blue, E, 5)
+        tube('tail', curve([(0, 0.66, 0.34), (0, 0.90, 0.46), (0, 0.98, 0.68), (0, 0.84, 0.76)], 7), 0.045, 14, C, body); ball('bobble', 0.085, (0, 0.82, 0.76), mat=blue, parent=body)
+    else:
+        w = 0.60 if style != 'nose' else 0.46; h = 0.72 if style != 'nose' else 0.55; y0 = 0.10
+        for s in (-1, 1): ball('hinge', 0.085, (s * w * 0.95, y0, 0.62), (0.7, 1, 1), C, body)
+        B = empty('bail', (0, y0, 0.62), body); B.rotation_euler[0] = -sway; A = curve([(-w, 0, 0), (-w * 1.12, 0, h * 0.40), (-w * 0.80, 0, h * 0.86), (-w * 0.35, 0, h * 1.03), (w * 0.35, 0, h * 1.03), (w * 0.80, 0, h * 0.86), (w * 1.12, 0, h * 0.40), (w, 0, 0)], 8); tube('wire', A, 0.046, 16, IRON(), B); g = [p for p in A if abs(p.x) < w * 0.62]; k = len(g); tube('grip', g, [0.075 + 0.07 * math.sin(math.pi * i / (k - 1)) ** 0.6 for i in range(k)], 24, blue, B)
+    shoes(root, z, IRON(), feet); return root
 
 # --- Coffee ---------------------------------------------------------------------------------------
 
-ALU = lambda: bright('alu', (0.70, 0.71, 0.74), 0.3)
-BAKE = lambda: plain('bakelite', (0.010, 0.009, 0.010), 0.22)
-def duke(lean=(0, 0), squash=1.0, gape=0.08, twist=0.0, lift=0.0, z=0.0, elbow=1.0, puddle=False):
-    """M1. A tall moka pot pinched at the waist, one hand on its hip, looking down its nose."""
-    A, K, steel = ALU(), BAKE(), bright('collar', (0.33, 0.33, 0.36), 0.35); root, body = whole(lean, squash, z)
-    oct_('base', [(0, 0), (0.47, 0), (0.51, 0.05), (0.385, 0.66), (0.33, 0.70), (0, 0.70)], A, body); tube('screw', [(0, 0, 0.66), (0, 0, 0.84 + lift)], 0.315, 48, steel, body)
-    for k in range(3): tube('thread', [(math.cos(a) * 0.32, math.sin(a) * 0.32, 0.715 + k * 0.042) for a in [math.tau * i / 48 for i in range(49)]], 0.014, 8, steel, body, False)
-    U = empty('upper', (0, 0, lift), body); U.rotation_euler[2] = twist
-    oct_('jug', [(0, 0.82), (0.335, 0.82), (0.365, 0.87), (0.59, 1.62), (0.555, 1.63), (0.40, 1.1), (0, 1.0)], A, U); f = 0.545
-    solid('beak', [(-0.17, -f + 0.06, 1.625), (0.17, -f + 0.06, 1.625), (0, -0.36, 1.08), (-0.02, -1.12, 1.63), (0.02, -1.12, 1.63), (0, -1.10, 1.57)], A, U)
-    for s in (-1, 1): ball('eye', 0.088, (s * 0.215, -0.505, 1.475), (1, 0.6, 1.1), BEAD(), U)
-    H = empty('hinge', (0, 0.54, 1.635), U); H.rotation_euler[0] = -gape; oct_('lid', [(0, 0), (0.60, 0), (0.60, 0.05), (0.25, 0.19), (0, 0.21)], A, H).location = (0, -0.54, 0); oct_('knob', [(0, 0.19), (0.08, 0.20), (0.065, 0.27), (0.145, 0.36), (0.13, 0.48), (0, 0.50)], K, H).location = (0, -0.54, 0); block('hinge', (0.22, 0.12, 0.16), (0, 0.56, 1.64), 0.03, K, U)
-    e = elbow; bar('arm', [(0, 0.50, 1.50), (0, 0.72, 1.56), (0, 1.02 * e + 0.05, 1.50), (0, 1.12 * e, 1.30), (0, 0.84, 0.76), (0, 0.78, 0.68)], [0.09, 0.09, 0.10, 0.10, 0.08, 0.05], K, U); return root
-
-def bruiser(lean=(0, 0), squash=1.0, gape=0.16):
-    """M2. Six cups wide: a chest like a wardrobe on a tiny base."""
-    A, K, red = ALU(), BAKE(), gloss('burgundy', (0.23, 0.012, 0.022)); root, body = whole(lean, squash)
-    oct_('base', [(0, 0), (0.36, 0), (0.39, 0.04), (0.30, 0.42), (0, 0.44)], A, body); tube('screw', [(0, 0, 0.40), (0, 0, 0.56)], 0.27, 48, bright('collar', (0.33, 0.33, 0.36), 0.35), body)
-    oct_('jug', [(0, 0.54), (0.32, 0.54), (0.52, 0.66), (0.88, 1.24), (0.86, 1.34), (0, 1.3)], red, body); solid('chin', [(-0.36, -0.70, 1.30), (0.36, -0.70, 1.30), (0.20, -0.45, 0.74), (-0.20, -0.45, 0.74), (-0.20, -1.22, 1.24), (0.20, -1.22, 1.24), (0.14, -1.16, 1.02), (-0.14, -1.16, 1.02)], red, body, 0.03)
-    for s in (-1, 1): ball('eye', 0.088, (s * 0.50, -0.70, 1.22), (1, 0.7, 0.9), BEAD(), body)
-    H = empty('hinge', (0, 0.80, 1.35), body); H.rotation_euler[0] = -gape; oct_('lid', [(0, 0), (0.90, 0), (0.90, 0.08), (0.4, 0.22), (0, 0.24)], A, H).location = (0, -0.80, 0); oct_('knob', [(0, 0.22), (0.10, 0.23), (0.17, 0.32), (0.15, 0.40), (0, 0.42)], K, H).location = (0, -0.80, 0)
-    for s in (-1, 1): bar('arm', [(s * 0.78, 0.1, 1.18), (s * 1.16, 0.1, 1.26), (s * 1.30, 0.06, 1.0), (s * 1.12, 0.0, 0.60)], [0.12, 0.14, 0.15, 0.10], K, body)
-    return root
-
-def percolator(lean=(0.0, 0.10), squash=1.0):
-    """M3. A thin, nervy percolator. The glass bubble on top shows the coffee coming to the boil."""
-    chrome, K = bright('chrome', (0.66, 0.67, 0.70), 0.24), gloss('black', (0.012, 0.012, 0.018)); root, body = whole(lean, squash)
-    spun('foot', [(0, 0), (0.40, 0), (0.46, 0.03), (0.46, 0.09), (0.40, 0.14), (0.385, 0.2), (0, 0.2)], K, body); spun('tower', [(0, 0.16), (0.385, 0.16), (0.40, 0.24), (0.36, 0.9), (0.30, 1.62), (0.31, 1.68), (0, 1.68)], chrome, body, 128); spun('collar', [(0, 1.60), (0.33, 1.62), (0.36, 1.68), (0.33, 1.74), (0.22, 1.84), (0.19, 1.90), (0, 1.90)], K, body)
-    glass = Nodes('glass'); glass.set(Base_Color=(0.95, 0.97, 1.0), Roughness=0.02, Transmission_Weight=1.0, IOR=1.2); spun('bubble', [(0.19, 1.88), (0.27, 2.00), (0.28, 2.16), (0.18, 2.32), (0, 2.37)], glass.mat, body)
-    for x, y, zz, r in ((0, 0, 2.02, 0.17), (0.08, -0.05, 2.17, 0.075), (-0.09, -0.06, 2.15, 0.055), (0.0, 0.05, 2.24, 0.045)): ball('coffee', r, (x, y, zz), (1, 1, 0.8), plain('coffee', (0.12, 0.035, 0.008), 0.08), body)
-    sp = curve([(0, -0.34, 0.40), (0, -0.62, 0.56), (0, -0.78, 1.0), (0, -0.84, 1.40), (0, -1.08, 1.60)], 9); n = len(sp); tube('sabre', sp, [0.125 - 0.075 * (i / (n - 1)) for i in range(n)], 24, chrome, body)
-    for s in (-1, 1): ball('eye', 0.082, (s * 0.15, -0.285, 1.40), (1, 0.7, 1.15), BEAD(), body)
-    bar('arm', [(0, 0.30, 1.52), (0, 0.66, 1.60), (0, 0.80, 1.40), (0, 0.72, 0.62), (0, 0.58, 0.42)], [0.06, 0.075, 0.085, 0.075, 0.05], K, body); return root
+ALU = lambda: bright('alu', (0.70, 0.71, 0.74), 0.27)
+BAKE = lambda: gloss('bakelite', (0.010, 0.009, 0.010))
+def beak(parent, f, z0, z1, long, half, mat, droop=0.0, w=0.03): return solid('beak', [(-half, -f + 0.08, z1), (half, -f + 0.08, z1), (0, -f * 0.62, z0), (-0.035, -f - long, z1 - droop), (0.035, -f - long, z1 - droop), (0, -f - long * 0.96, z1 - droop - 0.09), (-half * 0.62, -f - long * 0.42, z1 + 0.03), (half * 0.62, -f - long * 0.42, z1 + 0.03)], mat, parent, w)
+def rings(parent, r, z0, z1, n, steel):
+    for k in range(n): tube('thread', [(math.cos(a) * r, math.sin(a) * r, z0 + (z1 - z0) * (k + 0.5) / n) for a in [math.tau * i / 48 for i in range(49)]], (z1 - z0) / n * 0.42, 10, steel, parent, False)
+def hat(parent, r, back, z, gape, A, K, knob=1.0, tip=(0, 0)):
+    H = empty('hinge', (0, back, z), parent); H.rotation_euler = (-gape, tip[0], 0); oct_('lid', [(0, 0), (r, 0), (r * 1.02, 0.07), (r * 0.42, 0.24), (0, 0.27)], A, H, 8, 0.03).location = (0, -back, 0); k = knob; oct_('knob', [(0, 0.22), (0.10 * k, 0.24), (0.075 * k, 0.24 + 0.08 * k), (0.19 * k, 0.24 + 0.19 * k), (0.17 * k, 0.24 + 0.35 * k), (0, 0.24 + 0.38 * k)], K, H, 8, 0.02).location = (0, -back, 0)
+def duke(lean=(0, 0), squash=1.0, gape=0.07, twist=0.0, lift=0.0, z=0.0, elbow=1.0, look=(0.30, -0.25), lids=0.56, cross=0.10, pupil=0.50):
+    """The rival. All chest and no waist, with its lid down over its eyes and its beak in the air."""
+    A, K, steel = ALU(), BAKE(), bright('collar', (0.40, 0.40, 0.43), 0.26); root, body = whole(lean, squash, z)
+    oct_('base', [(0, 0), (0.42, 0), (0.46, 0.05), (0.30, 0.52), (0.24, 0.56), (0, 0.56)], A, body, 8, 0.03); tube('screw', [(0, 0, 0.52), (0, 0, 0.74 + lift)], 0.215, 40, steel, body); rings(body, 0.225, 0.56, 0.72, 3, steel)
+    U = empty('upper', (0, 0, lift), body); U.rotation_euler[2] = twist; oct_('jug', [(0, 0.72), (0.27, 0.72), (0.34, 0.78), (0.69, 1.42), (0.71, 1.56), (0.66, 1.58), (0.45, 1.2), (0, 1.1)], A, U, 8, 0.035); beak(U, 0.62, 0.98, 1.40, 0.86, 0.17, A, -0.10); eyes(U, (0, -0.585, 1.36), 0.205, 0.56, look, lids, cross, pupil, A, steel, 0.24)
+    hat(U, 0.74, 0.64, 1.585, gape, A, K, 1.0); block('hinge', (0.24, 0.14, 0.16), (0, 0.68, 1.58), 0.03, K, U); e = elbow; bar('arm', [(0, 0.60, 1.44), (0, 0.86, 1.52), (0, 1.20 * e, 1.46), (0, 1.34 * e, 1.18), (0, 0.96, 0.64), (0, 0.80, 0.50)], [0.12, 0.13, 0.145, 0.145, 0.12, 0.08], K, U); return root
+def tyrant(lean=(-0.06, 0.0), squash=1.0):
+    """The rival, one cup size. Half as tall and twice as cross."""
+    A, K, steel = ALU(), BAKE(), bright('collar', (0.40, 0.40, 0.43), 0.26); root, body = whole(lean, squash); oct_('base', [(0, 0), (0.48, 0), (0.53, 0.05), (0.40, 0.26), (0.35, 0.29), (0, 0.29)], A, body, 8, 0.03); rings(body, 0.33, 0.28, 0.40, 2, steel)
+    oct_('jug', [(0, 0.38), (0.36, 0.38), (0.44, 0.44), (0.66, 0.92), (0.67, 1.02), (0, 1.02)], A, body, 8, 0.035); beak(body, 0.60, 0.46, 0.80, 0.80, 0.20, A, -0.16); eyes(body, (0, -0.575, 0.86), 0.255, 0.60, (0.0, -0.05), 0.42, 0.42, 0.34, A, steel, 0.20)
+    H = empty('tip', (0, -0.02, 1.03), body); H.rotation_euler = (0.16, 0, 0); hat(H, 0.80, 0.70, 0, 0.0, A, K, 1.25); bar('arm', [(0, 0.56, 0.90), (0, 0.86, 0.96), (0, 1.06, 1.18), (0, 1.02, 1.46)], [0.10, 0.12, 0.13, 0.15], K, body); return root
+def vulture(lean=(0, 0), squash=1.0):
+    """The rival with a neck: it can look round corners."""
+    A, K, steel = ALU(), BAKE(), bright('collar', (0.40, 0.40, 0.43), 0.26); root, body = whole(lean, squash); oct_('base', [(0, 0), (0.50, 0), (0.55, 0.06), (0.36, 0.72), (0.29, 0.77), (0, 0.77)], A, body, 8, 0.03); N = curve([(0, 0.02, 0.74), (0, 0.24, 1.04), (0, 0.22, 1.40), (0, -0.10, 1.66)], 9)
+    for i, p in enumerate(N):
+        d = (N[min(i + 1, len(N) - 1)] - N[max(0, i - 1)]).normalized(); r = 0.235 - 0.05 * math.sin(math.pi * i / (len(N) - 1)); g = tube('rib', [(math.cos(a) * r, math.sin(a) * r, 0) for a in [math.tau * q / 40 for q in range(41)]], 0.036, 10, steel, body, False); g.location = p; g.rotation_mode = 'QUATERNION'; g.rotation_quaternion = d.to_track_quat('Z', 'Y'); ball('core', r * 1.0, tuple(p), (1, 1, 1), steel, body, 3)
+    U = empty('head', (0, -0.16, 1.60), body); U.rotation_euler = (0.42, 0.10, -0.25); oct_('jug', [(0, -0.10), (0.28, -0.10), (0.35, -0.03), (0.60, 0.42), (0.60, 0.52), (0, 0.52)], A, U, 8, 0.035); beak(U, 0.52, 0.04, 0.34, 1.02, 0.17, A, 0.16); eyes(U, (0, -0.50, 0.36), 0.215, 0.52, (0.45, -0.10), 0.44, 0.24, 0.42, A, steel, 0.22); hat(U, 0.66, 0.56, 0.53, 0.05, A, K, 0.9); bar('arm', [(0, 0.44, -0.1 + 0.55), (0, 0.80, 0.42), (0, 0.98, 0.10), (0, 0.80, -0.50)], [0.09, 0.115, 0.12, 0.08], K, U); return root
 
 # --- Out of the drawer ----------------------------------------------------------------------------
 
-def twist(lean=(0.10, 0.20), turn=0.5, z=0.0):
-    """E1. A wind-up egg timer with a round bottom. It rocks after you, ticking, and rings before it goes off."""
-    white, yellow, black = gloss('white', (0.82, 0.80, 0.74)), gloss('butter', (0.85, 0.50, 0.05)), BEAD(); root, body = whole(lean, 1.0, z)
-    spun('bottom', [(0, 0), (0.18, 0.012), (0.40, 0.12), (0.54, 0.34), (0.565, 0.50), (0, 0.50)], white, body); D = empty('dial', (0, 0, 0.53), body); D.rotation_euler[2] = turn
-    spun('top', [(0, 0), (0.60, 0), (0.615, 0.06), (0.56, 0.20), (0.36, 0.35), (0, 0.40)], yellow, D)
-    for i in range(12): a = math.tau * i / 12; b = block('tick', (0.036, 0.03, 0.15 if i % 3 == 0 else 0.085), (math.cos(a) * 0.588, math.sin(a) * 0.588, 0.13), 0.006, black, D); b.rotation_euler = (0.32, 0, a + math.pi / 2)
-    block('fin', (0.74, 0.17, 0.28), (0, 0, 0.45), 0.07, white, D, 5); block('arrow', (0.10, 0.10, 0.05), (0.31, 0, 0.60), 0.015, plain('red', (0.6, 0.03, 0.02), 0.3), D)
-    for s in (-1, 1): ball('eye', 0.075, (s * 0.17, -0.525, 0.39), (1, 0.7, 1.12), black, body)
-    return root
-
+def twist(lean=(0.06, 0.20), turn=0.5, z=0.0, gape=0.36, look=(0.0, 0.0), pupil=0.40):
+    """A round-bottomed egg timer. The dial is its brow: it slams down when it's cross, which is always."""
+    white, yellow, black = gloss('white', (0.82, 0.80, 0.74)), gloss('butter', (0.92, 0.47, 0.02)), BEAD(); dark = plain('dark', (0.006, 0.004, 0.003), 0.9); root, body = whole(lean, 1.0, z)
+    spun('bottom', [(0, 0), (0.20, 0.012), (0.44, 0.12), (0.60, 0.34), (0.63, 0.50), (0.60, 0.54), (0, 0.54)], white, body); ball('inside', 0.54, (0, 0.03, 0.54), (1, 1, 0.42), dark, body); eyes(body, (0, -0.37, 0.60), 0.225, 0.43, look, 0, 0, pupil, None, None, 0.16)
+    H = empty('hinge', (0, 0.58, 0.58), body); H.rotation_euler[0] = -gape; D = empty('dial', (0, -0.58, 0.0), H); D.rotation_euler[2] = turn; spun('top', [(0.60, 0.02), (0.665, 0.0), (0.68, 0.07), (0.62, 0.22), (0.40, 0.38), (0, 0.43)], yellow, D)
+    for i in range(12): a = math.tau * i / 12; b = block('tick', (0.045, 0.03, 0.15 if i % 3 == 0 else 0.085), (math.cos(a) * 0.652, math.sin(a) * 0.652, 0.13), 0.006, black, D); b.rotation_euler = (0.32, 0, a + math.pi / 2)
+    block('fin', (0.78, 0.20, 0.30), (0, 0, 0.49), 0.09, white, D, 5); block('arrow', (0.12, 0.12, 0.06), (0.31, 0, 0.65), 0.02, gloss('red', (0.6, 0.03, 0.02)), D); return root
 def sand(lean=(0.0, 0.42), z=0.10, left=0.35):
-    """E2. An hourglass that tumbles end over end. Its eyes are two beads lying on the sand inside."""
+    """An hourglass that tumbles end over end. Its eyes roll about on the sand inside."""
     teal, glass, pink = gloss('teal', (0.02, 0.27, 0.27)), Nodes('glass'), plain('sand', (0.90, 0.26, 0.24), 0.9); glass.set(Base_Color=(0.96, 0.99, 1.0), Roughness=0.02, Transmission_Weight=1.0, IOR=1.12); root, body = whole(lean, 1.0, z)
-    for h in (0, 1.36): oct_('end', [(0, h), (0.52, h), (0.55, h + 0.03), (0.55, h + 0.12), (0.52, h + 0.15), (0, h + 0.15)], teal, body, 8, 0.03)
-    for i in range(4): a = math.tau * (i + 0.5) / 4; tube('post', curve([(math.cos(a) * 0.44, math.sin(a) * 0.44, 0.1), (math.cos(a) * 0.41, math.sin(a) * 0.41, 0.75), (math.cos(a) * 0.44, math.sin(a) * 0.44, 1.4)], 6), [0.035 + 0.02 * abs(math.sin(k * 0.8)) for k in range(13)], 14, teal, body)
-    spun('bulbs', [(0, 0.15), (0.22, 0.155), (0.34, 0.28), (0.33, 0.45), (0.16, 0.64), (0.055, 0.75), (0.16, 0.87), (0.33, 1.06), (0.34, 1.22), (0.22, 1.355), (0, 1.36)], glass.mat, body)
-    spun('heap', [(0, 0.17), (0.21, 0.175), (0.315, 0.28), (0.30, 0.36), (0.15, 0.46), (0, 0.52)], pink, body); spun('left', [(0, 0.79), (0.05, 0.80), (0.14, 0.89), (0.235, 0.985), (0, 0.97)], pink, body); tube('stream', [(0, 0, 0.5), (0, 0, 0.8)], 0.016, 8, pink, body)
-    for s in (-1, 1): ball('eye', 0.088, (s * 0.115, -0.235, 0.475), (1, 1, 1), BEAD(), body)
+    for h in (0, 1.30): spun('end', [(0, h), (0.56, h), (0.62, h + 0.05), (0.62, h + 0.13), (0.56, h + 0.18), (0, h + 0.18)], teal, body)
+    for i in range(3): a = math.tau * (i + 0.75) / 3; a += math.pi; tube('post', curve([(math.cos(a) * 0.50, math.sin(a) * 0.50, 0.1), (math.cos(a) * 0.50, math.sin(a) * 0.50, 0.75), (math.cos(a) * 0.50, math.sin(a) * 0.50, 1.4)], 12), [0.05 + 0.03 * math.sin(k / 24 * math.pi) for k in range(25)], 16, teal, body)
+    spun('bulbs', [(0, 0.17), (0.28, 0.175), (0.44, 0.32), (0.43, 0.50), (0.20, 0.68), (0.07, 0.76), (0.18, 0.86), (0.36, 1.02), (0.37, 1.17), (0.24, 1.305), (0, 1.31)], glass.mat, body)
+    spun('heap', [(0, 0.19), (0.27, 0.195), (0.41, 0.31), (0.39, 0.38), (0.20, 0.44), (0, 0.47)], pink, body); spun('left', [(0, 0.79), (0.06, 0.80), (0.16, 0.89), (0.24, 0.95), (0, 0.93)], pink, body); tube('stream', [(0, 0, 0.45), (0, 0, 0.8)], 0.020, 8, pink, body)
+    for s, g, r in ((-1, (-0.35, -0.35), 0.185), (1, (0.45, 0.5), 0.16)): E = empty('loose', (s * 0.165, -0.215, 0.515), body); E.rotation_euler = (0, s * -0.3, 0); eyes(E, (s * 0.0, 0, 0), r, 0.0, g, 0, 0, 0.50, sizes=(1, 0.01), wrap=0)
     return root
-
 def corkscrew(arms=1.05, lean=(0.0, 0.0), z=0.62):
-    """E3. A winged corkscrew. It drills into the tray with its arms going up, and comes out somewhere else."""
+    """A winged corkscrew. It drills into the tray with its arms going up, and comes out somewhere else."""
     chrome, red = bright('chrome', (0.64, 0.65, 0.69), 0.24), gloss('red', (0.62, 0.03, 0.02)); root, body = whole(lean, 1.0, z)
-    spun('bell', [(0.30, 0.0), (0.36, 0.01), (0.37, 0.07), (0.33, 0.16), (0.27, 0.40), (0.23, 0.62), (0.25, 0.70), (0.20, 0.76), (0, 0.78)], chrome, body); tube('stem', [(0, 0, 0.7), (0, 0, 1.16)], 0.06, 16, chrome, body)
-    for k in range(5): tube('groove', [(math.cos(a) * 0.066, math.sin(a) * 0.066, 0.84 + k * 0.055) for a in [math.tau * i / 24 for i in range(25)]], 0.014, 8, chrome, body, False)
-    tube('key', [(math.sin(a) * 0.24, 0, 1.38 - math.cos(a) * 0.22) for a in [math.tau * i / 48 for i in range(49)]], 0.062, 20, red, body, False)
-    for s in (-1, 1):
-        J = empty('joint', (s * 0.25, 0, 0.62), body); J.rotation_euler[1] = s * (math.pi / 2 - arms); ball('cog', 0.125, (0, 0, 0), (1, 0.6, 1), chrome, J)
-        tube('arm', curve([(0, 0, 0.02), (0, 0, 0.35), (s * 0.03, 0, 0.62)], 6), [0.055 + 0.0035 * i for i in range(13)], 16, chrome, J); ball('hand', 0.135, (s * 0.04, 0, 0.74), (0.75, 0.55, 1.35), red, J)
-        ball('eye', 0.085, (s * 0.125, -0.262, 0.42), (1, 0.7, 1.12), BEAD(), body)
-    H = [Vector((math.cos(a) * r, math.sin(a) * r, 0.05 - t * 0.66)) for i in range(121) for t in [i / 120] for a in [t * math.tau * 4.0] for r in [0.105 * min(1, (1 - t) * 6)]]; tube('worm', H, [0.034 * min(1, (1 - i / 120) * 7 + 0.1) for i in range(121)], 10, chrome, body); return root
+    spun('bell', [(0.36, 0.0), (0.45, 0.01), (0.47, 0.08), (0.43, 0.18), (0.37, 0.44), (0.32, 0.70), (0.30, 0.80), (0.22, 0.87), (0, 0.89)], chrome, body); tube('stem', [(0, 0, 0.8), (0, 0, 1.14)], 0.075, 16, chrome, body); rings(body, 0.085, 0.88, 1.10, 4, chrome); tube('key', [(math.sin(a) * 0.27, 0, 1.38 - math.cos(a) * 0.24) for a in [math.tau * i / 48 for i in range(49)]], 0.078, 20, red, body, False)
+    for s in (-1, 1): J = empty('joint', (s * 0.33, 0, 0.70), body); J.rotation_euler[1] = s * (math.pi / 2 - arms); ball('cog', 0.14, (0, 0, 0), (1, 0.7, 1), chrome, J); tube('arm', curve([(0, 0, 0.02), (0, 0, 0.32), (s * 0.03, 0, 0.56)], 6), [0.065 + 0.0035 * i for i in range(13)], 16, chrome, J); ball('hand', 0.165, (s * 0.04, 0, 0.68), (0.80, 0.62, 1.25), red, J)
+    eyes(body, (0, -0.335, 0.50), 0.205, 0.38, (0.0, 0.28), 0.10, 0, 0.34, chrome, chrome, 0.18, (1.1, 0.95)); H = [Vector((math.cos(a) * r, math.sin(a) * r, 0.05 - t * 0.66)) for i in range(121) for t in [i / 120] for a in [t * math.tau * 3.2] for r in [0.13 * min(1, (1 - t) * 6)]]; tube('worm', H, [0.046 * min(1, (1 - i / 120) * 7 + 0.1) for i in range(121)], 10, chrome, body); return root
+
+# --- Everything else is awake too -------------------------------------------------------------------
+
+def shakers(salt=((0.62, 0.12), 0.30, -0.12, 0.52), pepper=((-0.60, -0.15), 0.42, 0.08, 0.52)):
+    """Salt and pepper, who have seen it all and have opinions. Each: gaze, lid, cross, pupil."""
+    china, chrome, mill = gloss('china', (0.84, 0.82, 0.76)), bright('chrome', (0.66, 0.67, 0.70), 0.24), wood('mill', (0.10, 0.03, 0.012), (0.30, 0.11, 0.045), 2.4, 0.25); root = empty('root'); a = empty('salt', (-0.52, 0, 0), root); a.rotation_euler = (0, 0.13, 0.35)
+    spun('pot', [(0, 0), (0.36, 0), (0.50, 0.08), (0.54, 0.34), (0.44, 0.66), (0.33, 0.80), (0, 0.80)], china, a); spun('cap', [(0.35, 0.76), (0.37, 0.80), (0.36, 0.90), (0.25, 1.04), (0, 1.09)], chrome, a); eyes(a, (0, -0.455, 0.47), 0.20, 0.36, *salt, china, chrome, 0.2)
+    for i in range(6): ball('hole', 0.030, (math.cos(i * math.tau / 6) * 0.15, math.sin(i * math.tau / 6) * 0.15, 1.045), (1, 1, 0.5), BEAD(), a, 2)
+    b = empty('pepper', (0.50, 0.08, 0), root); b.rotation_euler = (0, -0.12, -0.28); spun('body', [(0, 0), (0.42, 0), (0.45, 0.05), (0.44, 0.12), (0.30, 0.30), (0.27, 0.55), (0.36, 0.84), (0.33, 0.92), (0, 0.92)], mill, b); spun('head', [(0.10, 0.94), (0.30, 0.95), (0.44, 1.10), (0.45, 1.30), (0.32, 1.52), (0, 1.60)], mill, b); ball('nut', 0.085, (0, 0, 1.66), mat=chrome, parent=b); eyes(b, (0, -0.375, 1.22), 0.175, 0.33, *pepper, mill, chrome, 0.2); return root
+def teacup(shut=0.86, look=(0, -0.2)):
+    """A teacup who was up very late."""
+    c = Nodes('china'); band = c.ramp(c.math('ABSOLUTE', c.math('SUBTRACT', c.height(), 0.93)), 0.030, 0.034, 1, 0); c.set(Base_Color=c.mix(band, (0.84, 0.82, 0.76), (0.03, 0.09, 0.30)), Roughness=0.14, Coat_Weight=1.0); china, lids, blue = c.mat, gloss('lidchina', (0.60, 0.68, 0.76)), gloss('blue', (0.03, 0.09, 0.30)); root = empty('root'); body = empty('cup', (0, 0, 0.10), root); body.rotation_euler = (0.04, 0.10, 0)
+    spun('saucer', [(0, 0.02), (0.45, 0.02), (0.70, 0.06), (1.05, 0.17), (1.08, 0.20), (1.02, 0.21), (0.68, 0.12), (0, 0.10)], china, root); spun('bowl', [(0, 0), (0.34, 0), (0.38, 0.05), (0.60, 0.24), (0.72, 0.56), (0.76, 1.02), (0.735, 1.05), (0.70, 1.02), (0.64, 0.56), (0.4, 0.2), (0, 0.15)], china, body); lathe('tea', [(0, 0.90), (0.70, 0.90)], 64, plain('tea', (0.16, 0.045, 0.010), 0.05), body); tube('ear', curve([(0.66, 0.04, 0.82), (1.00, 0.04, 0.92), (1.12, 0.04, 0.62), (0.92, 0.04, 0.34), (0.62, 0.04, 0.36)], 8), 0.060, 16, blue, body)
+    eyes(body, (0, -0.60, 0.56), 0.215, 0.50, look, shut, -0.10, 0.6, lids, blue, 0.26)
+    for i in range(4): puff((0.05 + 0.09 * math.sin(i * 2.1), 0.05, 1.32 + i * 0.20), 0.09 + 0.028 * i, 1.0, root, i)
+    return root
+def nervous():
+    """A jar of jam in a bonnet, who would rather not be used as a wall."""
+    root = empty('root'); jam((0, 0, 0), 1.35, root); eyes(root, (0, -0.51, 0.50), 0.225, 0.43, (0.30, 0.42), 0.12, -0.42, 0.34, gloss('lidjam', (0.40, 0.012, 0.020)), bright('gold', (0.90, 0.60, 0.22), 0.26), 0.16); return root
+def cooker(gaze=(0.10, -0.50), lids=0.30, cross=0.16, grin=0.0, pupil=0.44):
+    """The last boss, who has been in the background of every level."""
+    cream, dark, black = gloss('cooker', (0.80, 0.74, 0.58)), plain('hob', (0.02, 0.02, 0.024), 0.3), plain('iron', (0.012, 0.012, 0.014), 0.55); chrome = bright('chrome', (0.7, 0.71, 0.74), 0.24); root = empty('cooker'); P = dict(parent=root)
+    block('body', (13, 7.0, 9.0), (0, 0.6, -4.65), 0.75, cream, root, 6); block('hob', (12.0, 5.6, 0.10), (0, 0.35, -0.12), 0.05, dark, root); block('back', (12.6, 1.1, 4.6), (0, 4.0, 1.9), 0.52, cream, root, 6)
+    eyes(root, (0, 3.35, 2.15), 1.22, 4.1, gaze, lids, cross, pupil, cream, chrome, 0.0, tall=1.0); flame = plain('flame', (0.10, 0.30, 1.0), 0.5, emit=3.2)
+    for x, y in ((-3.6, 1.55), (3.6, 1.55), (-3.6, -1.2), (3.6, -1.2)):
+        o = lathe('burner', [(0, 0.14), (0.62, 0.14), (0.70, 0.08), (0.74, 0), (0, 0)], 48, black, root); o.location = (x, y, -0.06)
+        for i in range(18): a = math.tau * i / 18; ball('jet', 0.085, (x + math.cos(a) * 0.86, y + math.sin(a) * 0.86, 0.17), (1, 1, 2.1), flame, root, 2)
+        for i in range(4): a = math.tau * (i + 0.5) / 4; bar('grate', [(x + math.cos(a) * 1.55, y + math.sin(a) * 1.55, -0.06), (x + math.cos(a) * 1.5, y + math.sin(a) * 1.5, 0.40), (x + math.cos(a) * 0.35, y + math.sin(a) * 0.35, 0.40)], 0.09, black, root)
+    for i in range(6): K = empty('knob', ((i - 2.5) * 1.75, -3.0, -1.05), root); K.rotation_euler[0] = math.pi / 2; lathe('dialk', [(0, 0.42), (0.40, 0.40), (0.50, 0.10), (0.52, 0)], 48, gloss('red', (0.55, 0.03, 0.02)) if i in (1, 4) else gloss('ivoryk', (0.85, 0.80, 0.66)), K); block('grip', (0.14, 0.90, 0.16), (0, 0, 0.44), 0.05, black, K).rotation_euler[2] = (0.4, -0.3, 0.9, -0.6, 0.2, 1.2)[i]
+    block('door', (10.6, 0.3, 4.6), (0, -3.0, -4.35), 0.30, cream, root, 5); glow = Nodes('fire'); glow.set(Base_Color=(0.05, 0.01, 0.0), Emission_Color=(1.0, 0.20, 0.008), Emission_Strength=glow.ramp(glow.noise(0.8, 4, 0.6), 0.3, 0.75, 0.25, 2.4))
+    # The window is a grin: a fat crescent when it's enjoying itself, a slot when it isn't.
+    N = 40; up = lambda t: -3.35 - grin * 0.55 * math.cos(t * math.pi / 2); lo = lambda t: -3.35 - (2.05 + grin * 0.45) * max(0.0, 1 - abs(t) ** (6 - 3.4 * grin)) ** (1 / 2.2) - grin * 0.0; bm = bmesh.new(); T = [bm.verts.new((4.35 * t, -3.17, up(t) + grin * 0.35)) for t in [-1 + 2 * i / N for i in range(N + 1)]]; B = [bm.verts.new((4.35 * t, -3.17, min(lo(t), up(t) + grin * 0.35 - 0.02))) for t in [-1 + 2 * i / N for i in range(N + 1)]]
+    for i in range(N): bm.faces.new((T[i], T[i + 1], B[i + 1], B[i]))
+    from_bm('mouth', bm, glow.mat, root); edge = [Vector(v) for v in [(4.35 * t, -3.18, up(t) + grin * 0.35) for t in [-1 + 2 * i / N for i in range(N + 1)]] + [(4.35 * t, -3.18, min(lo(t), up(t) + grin * 0.35 - 0.02)) for t in [1 - 2 * i / N for i in range(N + 1)]]]; tube('lips', edge + edge[:1], 0.13, 14, chrome, root, False)
+    for z in ((-4.05, -4.75) if grin > 0.3 else (-3.95, -4.65)): w = 3.75 if z > -4.5 else 3.0; tube('shelf', [(-w, -3.26, z), (w, -3.26, z)], 0.055, 10, black, root)
+    tube('rail', curve([(-4.9, -3.1, -2.15), (-4.8, -3.55, -2.15), (0, -3.62, -2.15), (4.8, -3.55, -2.15), (4.9, -3.1, -2.15)], 8), 0.13, 20, chrome, root); return root
 
 # --- Things ---------------------------------------------------------------------------------------
 
