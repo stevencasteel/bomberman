@@ -12,7 +12,11 @@
     "shots": "node scripts/shots.cjs shots",
     "check": "npm test && npm run build && node scripts/shots.cjs shots",
     "classic": "vite classic --host 127.0.0.1 --port 5180",
-    "classic:build": "tsc --noEmit -p classic && vite build classic"
+    "classic:build": "tsc --noEmit -p classic && vite build classic",
+    "night": "vite arena --host 127.0.0.1 --port 5181",
+    "night:build": "tsc --noEmit -p arena && vite build arena",
+    "night:shots": "npm run night:build && node scripts/night.cjs shots",
+    "night:test": "vite build arena --ssr tests/check.ts --outDir ../dist-check --logLevel error && node dist-check/check.js"
   },
   "devDependencies": {
     "typescript": "7.0.2",

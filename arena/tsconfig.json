@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "erasableSyntaxOnly": false, "verbatimModuleSyntax": false, "noUnusedLocals": false, "noFallthroughCasesInSwitch": false },
+  "include": ["src"]
+}
