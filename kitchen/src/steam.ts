@@ -64,7 +64,7 @@ export class Puffs {
           h *= mix(crease*1.5, 1., smoothstep(.12, .55, h));
           vec3 fire = mix(vRim*vec3(.22,.10,.14), vRim*.95, smoothstep(.04,.24,h));
           fire = mix(fire, vHot*1.05, smoothstep(.26,.44,h)); fire = mix(fire, mix(vHot*1.2, vec3(1.5,.92,.34), .75), smoothstep(.50,.70,h)); fire = mix(fire, vec3(2.3,1.9,1.15), smoothstep(.76,.95,h));
-          c = mix(c, fire*(.80 + .36*key), smoothstep(.06,.26,h)*smoothstep(0.,.12,vHeat));
+          c = mix(c, fire*mix(max(.40 + .82*key - crease*.34 - edge*edge*.22, .1), 1.06, smoothstep(.66,.95,h)), smoothstep(.06,.26,h)*smoothstep(0.,.12,vHeat));
           gl_FragColor = vec4(c, 1.);
         }`,
     });

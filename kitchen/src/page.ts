@@ -23,7 +23,7 @@ export class Page {
   draw(g: Game, stage: Stage, mode: Mode, w: number, h: number, time: number, titleK: number) {
     const c = this.ctx, u = unit(w, h); c.clearRect(0, 0, w, h);
     if (g.picking) return this.shelf(g, w, h, u);
-    if (g.phase === 'ending') return this.goodbye(w, h, u, g.endingAge);
+    if (g.phase === 'ending') return this.goodbye(w, h, u, g.endingAge, g.controls.touch);
     const sim = g.sim, shown = smooth(1 - g.slide * 1.6);
     if (g.titleUp || g.titleGone < 1.6) this.title(w, u, time, g.titleUp ? 0 : g.titleGone);
     const k = (1 - titleK) * shown, drop = w < h ? h * 0.12 : 0;
@@ -95,7 +95,7 @@ export class Page {
     });
   }
 
-  private goodbye(w: number, h: number, u: number, age: number) { const a = smooth(age / 1.2); this.text("That's the kettle on.", w / 2, h * 0.46, 46 * u, { big: true, align: 'center', a }); this.text('End of the test kitchen. Press X to go round again.', w / 2, h * 0.46 + 38 * u, 16 * u, { align: 'center', color: '#dcc9a6', a: smooth(age - 0.6) }); }
+  private goodbye(w: number, h: number, u: number, age: number, touch: boolean) { const a = smooth(age / 1.2); this.text("That's the kettle on.", w / 2, h * 0.46, 46 * u, { big: true, align: 'center', a }); this.text(`End of the test kitchen. ${touch ? 'Tap' : 'Press X'} to go round again.`, w / 2, h * 0.46 + 38 * u, 16 * u, { align: 'center', color: '#dcc9a6', a: smooth(age - 0.6) }); }
 }
 const t = (g: Game) => g.t;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/([.!?] )([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
