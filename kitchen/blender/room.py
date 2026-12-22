@@ -10,9 +10,10 @@ def cells(rows, f): return [(x, y) for y, r in enumerate(rows) for x, ch in enum
 
 class Plan:
     """The room's shape on the table. Cell (x, y) sits at (x - cx, cy - y)."""
-    def __init__(self, rows):
+    def __init__(self, rows, centre=None):
         self.rows = rows; open_ = cells(rows, lambda c: c not in '# '); xs, ys = [c[0] for c in open_], [c[1] for c in open_]
         self.cx, self.cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2; self.w, self.h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+        if centre: self.cx, self.cy = centre
         sq = lambda c, g=0.0: box(*self.at(*c, -0.5 - g), *self.at(*c, 0.5 + g, True))
         p = unary_union([sq(c, 1e-4) for c in open_])
         self.floor = p.buffer(-0.3, quad_segs=14).buffer(0.3, quad_segs=14).buffer(0.34, quad_segs=14).buffer(-0.34, quad_segs=14)

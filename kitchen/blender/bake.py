@@ -1,12 +1,12 @@
-"""Bakes one of the cast to a real-time model: python bake.py kettle|old|imp|hat|chest <out dir> [texture size]"""
+"""Bakes one of the cast to a real-time model: python bake.py kettle|old|imp|hat|chest|hero|rival <out dir> [texture size]"""
 import sys, os, math, time
 sys.path.insert(0, os.path.dirname(__file__))
 import kit; kit.LOD = 0.55
-from kit import *; import cast, numpy as np
+from kit import *; import cast, duel, numpy as np
 
 who, out, size = sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 1024
 t0 = time.time(); s = reset(); s.cycles.samples = 12; s.cycles.use_denoising = False
-root = {'kettle': lambda: cast.kettle(0), 'old': lambda: cast.kettle(0.8), 'imp': lambda: cast.imp(0), 'hat': lambda: cast.hat(), 'chest': lambda: cast.chest()}[who]()
+root = {'kettle': lambda: cast.kettle(0), 'old': lambda: cast.kettle(0.8), 'imp': lambda: cast.imp(0), 'hat': lambda: cast.hat(), 'chest': lambda: cast.chest(), 'hero': duel.hero, 'rival': duel.rival}[who]()
 bpy.context.view_layer.update()
 def pick(objs):
     bpy.ops.object.select_all(action='DESELECT')
@@ -15,6 +15,7 @@ def pick(objs):
 texts = [o for o in s.objects if o.type == 'FONT']
 if texts: pick(texts); bpy.ops.object.convert(target='MESH')
 M = [o for o in s.objects if o.type == 'MESH']
+pick(M); bpy.ops.object.convert(target='MESH') # Bevels and thicknesses become real.
 for o in M:
     if not o.data.uv_layers: o.data.uv_layers.new(name='UVMap')
 pick(M); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=0.004, area_weight=0.4); bpy.ops.object.mode_set(mode='OBJECT')
@@ -56,6 +57,7 @@ t.links.new(tex('base.png', 0).outputs[0], p.inputs['Base Color']); q = tex('orm
 nm = t.nodes.new('ShaderNodeNormalMap'); t.links.new(tex('normal.png', 1).outputs[0], nm.inputs[1]); t.links.new(nm.outputs[0], p.inputs['Normal'])
 # The exporter looks for occlusion on a group with this name.
 grp = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree'); grp.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketFloat'); gn = t.nodes.new('ShaderNodeGroup'); gn.node_tree = grp; t.links.new(c.outputs[0], gn.inputs[0])
+for o_, turn, at in duel.APART: o_.rotation_euler, o_.location = turn, at
 for m in M: m.data.materials.clear(); m.data.materials.append(g)
 # One mesh per moving part keeps the draw calls down.
 for e in [x for x in s.objects if x.type == 'EMPTY']:

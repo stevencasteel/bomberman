@@ -54,6 +54,8 @@ Arrows / WASD walk, X / Space blows, C whistles, Esc goes back to the rooms.
 
 `kitchen/` is the same game being remade as a stop-motion film on a kitchen table: real enamel, real copper, no blocks. Six rooms so far. [docs/KITCHEN.md](docs/KITCHEN.md) says why and how.
 
+`trays/` is the newest idea, in one playable level: a real-time duel with a coffee pot, where you pour a line of water and the blast runs along it. `npm run trays`, or read [docs/TRAYS.md](docs/TRAYS.md).
+
 ## Run it
 
 ```sh
