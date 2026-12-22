@@ -2,7 +2,7 @@
 import type { Pad } from './sim.ts';
 type Act = 'bomb' | 'pour' | 'whistle';
 const WAY: Record<string, [number, number]> = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
-const DO: Record<string, Act> = { KeyZ: 'bomb', KeyJ: 'bomb', KeyX: 'pour', KeyK: 'pour', ShiftLeft: 'pour', ShiftRight: 'pour', KeyC: 'whistle', KeyL: 'whistle', Space: 'whistle' };
+const DO: Record<string, Act> = { KeyZ: 'whistle', KeyX: 'bomb', KeyC: 'pour', KeyJ: 'whistle', KeyK: 'bomb', KeyL: 'pour', ShiftLeft: 'pour', ShiftRight: 'pour', Space: 'whistle' };
 
 export class Input {
   private readonly held = new Set<string>(); private readonly hit = new Set<Act>(); private readonly thumbs = new Set<Act>(); private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null; private padWas = new Set<number>(); touch = false; private any = false; onMute = () => {}; onGesture = () => {};

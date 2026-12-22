@@ -14,7 +14,9 @@ export class Rival {
   private readonly all_ = new Uint8Array(W * H * N * N); private readonly mine_ = new Uint8Array(W * H * N * N);
   /** How quick it is on the uptake: ticks before it notices trouble. */
   readonly slow: number; readonly me: 'kettle' | 'pot';
-  constructor(slow = 16, me: 'kettle' | 'pot' = 'pot') { this.slow = slow; this.me = me; }
+  /** 0 is half asleep, 1 is the boss. A dim one aims at where you were, uses one bomb, and takes a breather after every go. */
+  readonly skill: number; private spot = { x: 0, y: 0, vx: 0, vy: 0, t: -1e9 };
+  constructor(slow = 16, me: 'kettle' | 'pot' = 'pot', skill = 1) { this.slow = slow; this.me = me; this.skill = skill; }
 
   think(sim: Sim): Pad {
     const me = sim[this.me], you = sim.other(me), t = sim.t; if (sim.over || sim.down(me)) { this.mood = 'hunt'; this.path = []; this.since = t; this.rest = t + 20; return NONE; }
@@ -23,7 +25,7 @@ export class Rival {
     const hot = this.near(this.all, me.x, me.y, 0.42) || this.fire(sim, me.x, me.y), theirs = sim.bombs.some(b => b.who !== this.me);
     const caught = this.near(this.mine, you.x, you.y, 0.22) && !sim.safe(you), clear = !this.near(this.mine, me.x, me.y, 0.52);
     // The whole point: you're on the line and it isn't.
-    if (caught && clear && mineBombs.length && me.blowsAt === Infinity && sim.random() < 0.10) pad.whistle = true;
+    if (caught && clear && mineBombs.length && me.blowsAt === Infinity && sim.random() < 0.02 + 0.08 * this.skill) pad.whistle = true;
 
     this.scared = hot && (theirs || this.mood !== 'lead' || first < 1.7 * HZ) ? this.scared + 1 : 0;
     if (this.scared > (theirs ? this.slow : 2) || this.mood === 'leave') {
@@ -34,18 +36,18 @@ export class Rival {
     const away = Math.hypot(you.x - me.x, you.y - me.y), sameFloor = (me.y < 2.6) === (you.y < 2.6);
     if (this.mood === 'gloat') {
       // Watch the line for a bit. If you never step on it, go again.
-      if (t - this.since > (mineBombs.length ? 1.2 : 0.3) * HZ && t - sim.lastFire > 12 && me.blowsAt === Infinity) { this.mood = 'hunt'; this.since = t; }
+      if (t - this.since > ((mineBombs.length ? 1.2 : 0.3) + (1 - this.skill) * 2.6) * HZ && t - sim.lastFire > 12 && me.blowsAt === Infinity) { this.mood = 'hunt'; this.since = t; }
       this.face(me, you, pad, 0.05); return pad;
     }
     if (t < this.rest) return pad;
     if (this.mood === 'hunt') {
       this.route(sim, c => { const y = Math.floor(c / W); return (y < 2.6) === (you.y < 2.6) && Math.hypot(c % W - you.x, y - you.y) < 1.9; }, 12, false);
-      if (((sameFloor && away < 3.3) || (this.path.length > 0 && this.path.length <= 4)) && mineBombs.length < MAX_BOMBS && me.tank > 0.55 && t - sim.lastFire > 34 && this.wayOut(sim, me.x, me.y) && !hot) { pad.bomb = true; this.mood = 'lead'; this.since = t; return pad; }
+      if (((sameFloor && away < 3.3) || (this.path.length > 0 && this.path.length <= 4)) && mineBombs.length < (this.skill < 0.6 ? 1 : MAX_BOMBS) && me.tank > 0.55 && t - sim.lastFire > 34 && this.wayOut(sim, me.x, me.y) && !hot) { pad.bomb = true; this.mood = 'lead'; this.since = t; return pad; }
       if (hot && this.path.length && this.risky(sim, this.path[0])) return pad;
       this.walk(me, pad); if (away < 1.3 && sameFloor) { pad.x = (me.x - you.x) / away; pad.y = (me.y - you.y) / away; } return pad;
     }
     // Lead: draw the line. Aim a little ahead of where you're going.
-    const ax = you.x + you.vx * 26, ay = you.y + you.vy * 26; pad.pour = t - this.since > 5;
+    if (t - this.spot.t >= (1 - this.skill) * 50) this.spot = { x: you.x, y: you.y, vx: you.vx, vy: you.vy, t }; const lead = 26 * this.skill, ax = this.spot.x + this.spot.vx * lead, ay = this.spot.y + this.spot.vy * lead; pad.pour = t - this.since > 5;
     if ((sameFloor && away < 2.4) || this.path.length < 1) { const d = Math.hypot(ax - me.x, ay - me.y) || 1; pad.x = (ax - me.x) / d; pad.y = (ay - me.y) / d; this.route(sim, c => Math.hypot(c % W - ax, Math.floor(c / W) - ay) < 0.8, 10, false); if (sim.blocked(Math.round(me.x + pad.x * 0.8), Math.round(me.y + pad.y * 0.8))) this.walk(me, pad); }
     else { this.route(sim, c => Math.hypot(c % W - ax, Math.floor(c / W) - ay) < 0.8, 10, false); this.walk(me, pad); }
     if (away < 1.35) this.face(me, you, pad, 0.21);

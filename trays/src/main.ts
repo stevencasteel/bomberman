@@ -11,19 +11,19 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!, c
 const sound = new Sound(), input = new Input(canvas, [...document.querySelectorAll<HTMLElement>('[data-act]')]); input.onGesture = () => sound.unlock(); input.onMute = () => { sound.mute(!sound.muted); document.body.classList.toggle('muted', sound.muted); }; $('#mute').addEventListener('click', () => { sound.unlock(); input.onMute(); });
 let stage: Stage; try { stage = new Stage(canvas); } catch (e) { wait.textContent = 'This needs WebGL 2, and this browser has it turned off.'; throw e; }
 
-let seed = bench ? 7 : Date.now() % 100000, sim = new Sim(seed), rival = new Rival(), mode: 'title' | 'play' | 'over' = 'title', heard = 0, trauma = 0, punch = 0, flash = 0, slow = 0, title = 1, clock = 0, spare = 0, wins = [0, 0], near = 0;
+let seed = bench ? 7 : Date.now() % 100000, sim = new Sim(seed), rival = new Rival(), keen = 0, mode: 'title' | 'play' | 'over' = 'title', heard = 0, trauma = 0, punch = 0, flash = 0, slow = 0, title = 1, clock = 0, spare = 0, wins = [0, 0], near = 0;
 /** The two of them, posing on the top tray. */
 const POSE = { x: 5, y: 1.55 }; Object.assign(sim.kettle, { x: 3.95, y: 1.6 }); Object.assign(sim.pot, { x: 6.35, y: 1.55 });
 const STEPS = [1.5, 1.25, 1, 0.8, 0.6]; let step = 0, vw = 0, vh = 0;
 function resize() { vw = innerWidth; vh = innerHeight; const dpr = Math.min(2, devicePixelRatio || 1); stage.resize(vw, vh, bench ? dpr : Math.min(dpr, STEPS[step])); }
 addEventListener('resize', resize); resize();
 
-function begin() { sim = new Sim(++seed); rival = new Rival(); heard = 0; near = 0; mode = 'play'; slow = 0; document.body.dataset.mode = 'play'; }
+function begin() { sim = new Sim(++seed); rival = bench ? new Rival() : new Rival(Math.round(34 - 18 * keen), 'pot', keen); heard = 0; near = 0; mode = 'play'; slow = 0; document.body.dataset.mode = 'play'; }
 function listen() {
   for (const e of sim.events) if (e.t > heard) {
     sound.play(e.kind, e.who); if (e.kind === 'bang') { trauma = Math.min(1, trauma + 0.5); flash = Math.min(1, flash + 0.5); }
     if (e.kind === 'hit') { trauma = 1; punch = 1; slow = 0.75; const o = $(e.who === 'kettle' ? '#kettle' : '#pot'); o.classList.remove('ouch'); void o.offsetWidth; o.classList.add('ouch'); }
-    if (e.kind === 'win') { wins[e.who === 'kettle' ? 0 : 1]++; slow = 1.4; }
+    if (e.kind === 'win') { wins[e.who === 'kettle' ? 0 : 1]++; slow = 1.4; keen = Math.min(1, Math.max(0, keen + (e.who === 'kettle' ? 0.25 : -0.25))); }
   }
   heard = sim.t;
 }

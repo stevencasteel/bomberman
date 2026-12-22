@@ -7,9 +7,9 @@ One level, to find out whether the new idea is fun. A copper kettle against a co
 | Key | Gamepad | |
 | --- | --- | --- |
 | Arrows / WASD | Stick | Move |
-| Z or J | A | Drop a tea bomb. You have two, and they go off by themselves after five and a half seconds |
-| X, K or Shift (hold) | X, right trigger | Pour. The tank refills when you stop |
-| Space, C or L | B, Y, right shoulder | Whistle: your bombs go off now |
+| X or K | A | Drop a tea bomb. You have two, and they go off by themselves after five and a half seconds |
+| C, L or Shift (hold) | X, right trigger | Pour. The tank refills when you stop |
+| Z, J or Space | B, Y, right shoulder | Whistle: your bombs go off now |
 | M · F | | Mute · frame rate |
 
 On a phone, drag to move and use the three buttons.
@@ -21,6 +21,7 @@ On a phone, drag to move and use the three buttons.
 - An orange, simmering edge means some bomb can reach that puddle.
 - What you pour at the top of a ramp runs to the bottom, and so does the fire.
 - Sugar lumps stop one blast each.
+- The pot starts out dim. It gets sharper each time you win and eases off each time you lose.
 
 ## How it's made
 
