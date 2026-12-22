@@ -29,6 +29,9 @@ const SIZE = 1.26;
 /** The cast moves on twos, like puppets do; where they are is always exact. */
 const onTwos = (t: number, n = 4) => Math.floor(t / n) * n;
 
+/** The build carries models as base64 inside JSON (see vite.config.ts); the dev server just hands them over. */
+const bytes = async (url: string): Promise<ArrayBuffer> => { if (!import.meta.env.PROD) return (await fetch(url)).arrayBuffer(); const s = atob(await (await fetch(`${url}.json`)).json() as string), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
+
 const parts = (o: THREE.Object3D) => { const m = new Map<string, THREE.Object3D>(); o.traverse(c => { m.set(c.name.replace(/(old|\d+)$/, ''), c); }); return m; };
 class Puppet {
   readonly root: THREE.Object3D; readonly part: Map<string, THREE.Object3D>; readonly skin: THREE.MeshStandardMaterial;
@@ -84,12 +87,13 @@ export class Stage {
   async load(base: string, rooms: { index: number; act: number }[], progress: (k: number) => void) {
     const gltf = new GLTFLoader().register(p => { (p as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain image tags' }; }), tex = new THREE.TextureLoader(), hdr = new HDRLoader(); let done = 0; const names = ['kettle', 'old', 'imp', 'hat', 'chest'], acts = [...new Set(rooms.map(r => r.act))], total = names.length + acts.length + rooms.length * 4;
     const tick = <A>(p: Promise<A>) => p.then(a => { progress(++done / total); return a; });
+    const model = async (n: string) => gltf.parseAsync(await tick(bytes(`${base}${n}.glb`)), '');
     const picture = async (url: string, colour: boolean) => { const t = await tick(tex.loadAsync(url)); t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
     await Promise.all([
-      ...names.map(async n => { this.models.set(n, (await tick(gltf.loadAsync(`${base}${n}.glb`))).scene.children[0]); }),
-      ...acts.map(async a => { const t = await tick(hdr.loadAsync(`${base}sky${a}.hdr`)); t.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(this.renderer); this.skies.set(a, pm.fromEquirectangular(t).texture); pm.dispose(); }),
+      ...names.map(async n => { this.models.set(n, (await model(n)).scene.children[0]); }),
+      ...acts.map(async a => { const d = hdr.parse(await tick(bytes(`${base}sky${a}.hdr`))) as { data: Uint16Array<ArrayBuffer>; width: number; height: number }, t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, THREE.HalfFloatType, THREE.EquirectangularReflectionMapping, undefined, undefined, THREE.LinearFilter, THREE.LinearFilter); t.flipY = true; t.needsUpdate = true; const pm = new THREE.PMREMGenerator(this.renderer); this.skies.set(a, pm.fromEquirectangular(t).texture); pm.dispose(); }),
       ...rooms.map(async ({ index, act }) => {
-        const n = `${base}room${index + 1}`, [shot, photo, paint, tray] = await Promise.all([tick(fetch(`${n}.json`).then(r => r.json() as Promise<Shot>)), picture(`${n}.webp`, false), picture(`${n}-paint.webp`, true), tick(gltf.loadAsync(`${n}.glb`))]);
+        const n = `${base}room${index + 1}`, [shot, photo, paint, tray] = await Promise.all([tick(fetch(`${n}.json`).then(r => r.json() as Promise<Shot>)), picture(`${n}.webp`, false), picture(`${n}-paint.webp`, true), model(`room${index + 1}`)]);
         let g: THREE.BufferGeometry | null = null; tray.scene.traverse(o => { if (o instanceof THREE.Mesh) g = o.geometry; }); this.rooms.set(index, { shot, photo, paint, tray: g!, act });
       }),
     ]);
