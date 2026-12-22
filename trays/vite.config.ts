@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
-const OUT = 'dist-trays';
+const OUT = process.env.OUT ?? 'dist-trays';
 /** Some hosts won't hand model files to everyone, so the build carries them as text. See `bytes` in src/stage.ts. */
 const pack: Plugin = {
   name: 'models as text', apply: 'build',

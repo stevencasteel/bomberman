@@ -43,7 +43,9 @@ export type Body = {
 };
 export type Bomb = { id: number; who: Body['who']; x: number; y: number; at: number; due: number };
 export type Puff = { x: number; y: number; at: number; big: number; coffee: boolean; core: number };
-export type Event = { t: number; kind: 'drop' | 'bang' | 'whistle' | 'hit' | 'sugar' | 'fizz' | 'splash' | 'win' | 'nothing'; who?: Body['who']; x: number; y: number };
+/** The first row is everybody's; the second belongs to breakfast (feast.ts). */
+export type Event = { t: number; kind: 'drop' | 'bang' | 'whistle' | 'hit' | 'sugar' | 'fizz' | 'splash' | 'win' | 'nothing'
+  | 'pop' | 'tier' | 'bank' | 'spoilt' | 'land' | 'treat' | 'gulp' | 'spill' | 'bell'; who?: Body['who']; x: number; y: number; n?: number };
 
 export const solid = (cx: number, cy: number) => { const c = MAP[cy]?.[cx] ?? ' '; return c === ' ' || c === 'm' || c === 'M'; };
 const kind = (cx: number, cy: number) => MAP[cy]?.[cx] ?? ' ';
@@ -55,10 +57,10 @@ export function floorAt(x: number, y: number) {
 export const siteOf = (x: number, y: number) => { const i = Math.floor((x + 0.5) * N), j = Math.floor((y + 0.5) * N); return i < 0 || j < 0 || i >= GW || j >= GH ? -1 : i + j * GW; };
 export const siteX = (s: number) => ((s % GW) + 0.5) / N - 0.5;
 export const siteY = (s: number) => (Math.floor(s / GW) + 0.5) / N - 0.5;
-const cellOf = (s: number) => Math.floor((s % GW) / N) + Math.floor(Math.floor(s / GW) / N) * W;
+export const cellOf = (s: number) => Math.floor((s % GW) / N) + Math.floor(Math.floor(s / GW) / N) * W;
 
 /** Which sites you can stand or spill on, and which neighbours each one touches. Ramps have sides; trays have rims. */
-const open = new Uint8Array(SITES), ramp = new Uint8Array(SITES), links: number[][] = [];
+const open = new Uint8Array(SITES), ramp = new Uint8Array(SITES); export const links: number[][] = [];
 {
   for (let s = 0; s < SITES; s++) {
     const cx = Math.floor((s % GW) / N), cy = Math.floor(Math.floor(s / GW) / N), c = kind(cx, cy); open[s] = c === ' ' ? 0 : 1; ramp[s] = c === 'r' ? 1 : 0;
@@ -84,14 +86,16 @@ export class Sim {
   bombs: Bomb[] = []; puffs: Puff[] = []; events: Event[] = [];
   /** 1 wet to 0 dry, and what with. */
   readonly wet = new Float32Array(SITES); readonly brew = new Uint8Array(SITES);
+  /** When each site last went from dry to wet. */
+  readonly wetAt = new Float64Array(SITES).fill(-1e9);
   /** When each site last had fire on it. */
   readonly burnt = new Float64Array(SITES).fill(-1e9);
   /** When anything last burned at all. */
   lastFire = -1e9;
   readonly sugar = new Map<number, number>();
   over: Body['who'] | null = null; overAt = Infinity;
-  private fires: { front: number[]; left: number; core: number; seen: Set<number> | null; x: number; y: number }[] = [];
-  private nextId = 1; private seed: number;
+  protected fires: { front: number[]; left: number; core: number; seen: Set<number> | null; x: number; y: number }[] = [];
+  protected nextId = 1; private seed: number;
 
   constructor(seed = 1) {
     this.seed = seed;
@@ -108,7 +112,14 @@ export class Sim {
   bombsOf(b: Body) { return this.bombs.filter(o => o.who === b.who); }
   /** Where what you're pouring lands. */
   spout(b: Body) { const r = b.who === 'kettle' ? 0.74 : 0.70; return { x: b.x + Math.sin(b.face) * r, y: b.y + Math.cos(b.face) * r }; }
-  private say(kind: Event['kind'], x: number, y: number, who?: Body['who']) { this.events.push({ t: this.t, kind, x, y, who }); }
+  protected say(kind: Event['kind'], x: number, y: number, who?: Body['who'], n?: number) { this.events.push({ t: this.t, kind, x, y, who, n }); }
+  /** What the two of them have in their pockets. Breakfast has treats that change these. */
+  protected top(b: Body): number { return b.who === 'kettle' ? SPEED : POT_SPEED; }
+  protected drag() { return 0.86; }
+  protected tankOf(b: Body) { void b; return TANK; }
+  protected refill() { return 1 / 0.8; }
+  protected maxBombs(b: Body) { void b; return MAX_BOMBS; }
+  protected fuse() { return FUSE; }
 
   step(kettle: Pad, pot: Pad) {
     this.t++;
@@ -120,10 +131,10 @@ export class Sim {
     if (this.t % 30 === 0) this.puffs = this.puffs.filter(p => this.t - p.at < 110);
   }
 
-  private act(b: Body, pad: Pad) {
+  protected act(b: Body, pad: Pad) {
     b.pouring = false;
     if (this.down(b) || (b.lives <= 0)) { b.vx *= 0.86; b.vy *= 0.86; this.slide(b, b.vx, b.vy); b.blowsAt = Infinity; return; }
-    const len = Math.hypot(pad.x, pad.y), top = (b.who === 'kettle' ? SPEED : POT_SPEED) / HZ * (pad.pour && b.tank > 0 ? 0.86 : 1), winding = b.blowsAt < Infinity ? 0.25 : 1;
+    const len = Math.hypot(pad.x, pad.y), top = this.top(b) / HZ * (pad.pour && b.tank > 0 ? this.drag() : 1), winding = b.blowsAt < Infinity ? 0.25 : 1;
     const tx = len > 0.2 ? pad.x / Math.max(1, len) * top * winding : 0, ty = len > 0.2 ? pad.y / Math.max(1, len) * top * winding : 0, k = len > 0.2 ? 0.30 : 0.38; b.vx += (tx - b.vx) * k; b.vy += (ty - b.vy) * k;
     if (len > 0.2) { const want = Math.atan2(pad.x, pad.y); let d = want - b.face; d = Math.atan2(Math.sin(d), Math.cos(d)); b.face += d * 0.26; }
     const x = b.x, y = b.y; this.slide(b, b.vx, b.vy); const went = Math.hypot(b.x - x, b.y - y); b.walked += went;
@@ -131,14 +142,14 @@ export class Sim {
 
     if (pad.bomb && this.t - b.droppedAt > 12) {
       const cx = Math.round(b.x), cy = Math.round(b.y); b.droppedAt = this.t;
-      if (this.bombsOf(b).length < MAX_BOMBS && !this.bombs.some(o => Math.hypot(o.x - b.x, o.y - b.y) < 0.5)) { this.bombs.push({ id: this.nextId++, who: b.who, x: cx + (b.x - cx) * 0.4, y: cy + (b.y - cy) * 0.4, at: this.t, due: this.t + FUSE }); this.say('drop', b.x, b.y, b.who); } else this.say('nothing', b.x, b.y, b.who);
+      if (this.bombsOf(b).length < this.maxBombs(b) && !this.bombs.some(o => Math.hypot(o.x - b.x, o.y - b.y) < 0.5)) { this.bombs.push({ id: this.nextId++, who: b.who, x: cx + (b.x - cx) * 0.4, y: cy + (b.y - cy) * 0.4, at: this.t, due: this.t + this.fuse() }); this.say('drop', b.x, b.y, b.who); } else this.say('nothing', b.x, b.y, b.who);
     }
-    if (pad.pour && b.tank > 0 && this.t - b.droppedAt > 4) { b.pouring = true; b.tank = Math.max(0, b.tank - 1 / TANK); this.spill(b); } else if (!pad.pour) b.tank = Math.min(1, b.tank + 1 / (TANK * 0.8));
+    if (pad.pour && b.tank > 0 && this.t - b.droppedAt > 4) { b.pouring = true; b.tank = Math.max(0, b.tank - 1 / this.tankOf(b)); this.spill(b); } else if (!pad.pour) b.tank = Math.min(1, b.tank + this.refill() / this.tankOf(b));
     if (pad.whistle && b.blowsAt === Infinity && this.t - b.whistleAt > 24) { b.whistleAt = this.t; b.blowsAt = this.t + WHISTLE[b.who]; this.say('whistle', b.x, b.y, b.who); }
     if (this.t >= b.blowsAt) { b.blowsAt = Infinity; this.bombsOf(b).forEach((o, i) => { o.due = Math.min(o.due, this.t + i * 6); }); }
   }
 
-  private slide(b: Body, dx: number, dy: number) {
+  protected slide(b: Body, dx: number, dy: number) {
     const clear = (x: number, y: number) => {
       const c0 = Math.round(x), onRamp = kind(c0, Math.round(y)) === 'r';
       for (let cy = Math.round(y - RADIUS); cy <= Math.round(y + RADIUS); cy++) for (let cx = Math.round(x - RADIUS); cx <= Math.round(x + RADIUS); cx++) {
@@ -156,40 +167,40 @@ export class Sim {
   }
 
   /** Tin against tin: they can shove, but not stand in the same place. */
-  private jostle() {
+  protected jostle() {
     const a = this.kettle, b = this.pot, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); if (d >= 0.72 || a.lives <= 0 || b.lives <= 0 || Math.abs(floorAt(a.x, a.y) - floorAt(b.x, b.y)) > 0.5) return;
     const k = Math.min(0.06, (0.72 - d) * 0.5), nx = d > 1e-3 ? dx / d : 1, ny = d > 1e-3 ? dy / d : 0; this.slide(a, -nx * k, -ny * k); this.slide(b, nx * k, ny * k);
   }
 
-  private spill(b: Body) {
+  protected spill(b: Body) {
     const p = this.spout(b), home = siteOf(b.x, b.y), brew = b.who === 'kettle' ? WATER : COFFEE; if (home < 0) return;
     // Pour out as far as the spout reaches, stopping at whatever is in the way.
     let x = b.x, y = b.y, last = home; for (let i = 1; i <= 8; i++) { const qx = b.x + (p.x - b.x) * i / 8, qy = b.y + (p.y - b.y) * i / 8, s = siteOf(qx, qy); if (s < 0 || !open[s] || this.has(cellOf(s)) || Math.abs(floorAt(siteX(s), siteY(s)) - floorAt(siteX(last), siteY(last))) > 0.3) break; x = qx; y = qy; last = s; }
     const still = Math.hypot(b.vx, b.vy) < 0.012, r = still ? 0.36 : 0.27, h = floorAt(x, y);
-    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const sx = x + i / N, sy = y + j / N, d = Math.hypot(i, j) / N, s = siteOf(sx, sy); if (d > r || s < 0 || !open[s] || this.has(cellOf(s)) || Math.abs(floorAt(sx, sy) - h) > 0.3) continue; this.wet[s] = 1; this.brew[s] = brew; }
+    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const sx = x + i / N, sy = y + j / N, d = Math.hypot(i, j) / N, s = siteOf(sx, sy); if (d > r || s < 0 || !open[s] || this.has(cellOf(s)) || Math.abs(floorAt(sx, sy) - h) > 0.3) continue; if (this.wet[s] < 0.12) this.wetAt[s] = this.t; this.wet[s] = 1; this.brew[s] = brew; }
   }
 
   /** Ramps drain downhill; everything dries in the end. */
-  private dribble() {
+  protected dribble() {
     if (this.t % 3 === 0) for (let s = SITES - GW - 1; s >= 0; s--) if (ramp[s] && this.wet[s] > 0.35) {
-      const below = s + GW; if (this.wet[below] < 0.35 && open[below] && !this.has(cellOf(below)) && (ramp[below] || siteY(below) < 5.2)) { this.wet[below] = this.wet[s] * 0.985; this.brew[below] = this.brew[s]; }
+      const below = s + GW; if (this.wet[below] < 0.35 && open[below] && !this.has(cellOf(below)) && (ramp[below] || siteY(below) < 5.2)) { if (this.wet[below] < 0.12) this.wetAt[below] = this.t; this.wet[below] = this.wet[s] * 0.985; this.brew[below] = this.brew[s]; }
     }
     if (this.t % 6 === 0) for (let s = 0; s < SITES; s++) if (this.wet[s] > 0) this.wet[s] = Math.max(0, this.wet[s] - 6 / DRY);
   }
 
-  private bang(b: Bomb) {
+  protected bang(b: Bomb) {
     this.bombs = this.bombs.filter(o => o !== b); this.say('bang', b.x, b.y, b.who); const s = siteOf(b.x, b.y); if (s < 0) return;
     this.fires.push({ front: [s], left: Math.round(REACH * N), core: this.t, seen: new Set([s]), x: b.x, y: b.y }); this.touch(s, 1, this.t, true);
   }
 
-  private touch(s: number, big: number, core: number, bomb: boolean) {
+  protected touch(s: number, big: number, core: number, bomb: boolean) {
     const x = siteX(s), y = siteY(s), coffee = this.wet[s] > 0.2 && this.brew[s] === COFFEE; this.wet[s] = 0; this.burnt[s] = this.lastFire = this.t;
     const i = s % GW, j = Math.floor(s / GW), key = (i * 7 + j * 13) % (bomb ? 7 : 5); if (key === 0) this.puffs.push({ x, y, at: this.t, big, coffee, core });
     for (const b of this.bombs) if (b.due > this.t + 3 && Math.hypot(b.x - x, b.y - y) < 0.36 && Math.abs(floorAt(b.x, b.y) - floorAt(x, y)) < 0.4) b.due = this.t + 3;
   }
-  private smash(cell: number) { if (this.has(cell)) { this.sugar.set(cell, this.t); this.say('sugar', cell % W, Math.floor(cell / W)); } }
+  protected smash(cell: number) { if (this.has(cell)) { this.sugar.set(cell, this.t); this.say('sugar', cell % W, Math.floor(cell / W)); } }
 
-  private run() {
+  protected run() {
     for (const f of this.fires) {
       const bomb = f.seen !== null;
       for (let k = 0; k < (bomb ? BURST : RUN); k++) {
@@ -212,14 +223,16 @@ export class Sim {
     this.fires = this.fires.filter(f => f.front.length && f.left > 0);
   }
   /** A bomb has reached something wet: let it run on by itself. */
-  private light(s: number) { const f = this.fires.find(o => o.seen === null && o.core === this.t); if (f) f.front.push(s); else { this.fires.push({ front: [s], left: 1e9, core: this.t, seen: null, x: 0, y: 0 }); this.say('fizz', siteX(s), siteY(s)); } }
+  protected light(s: number) { const f = this.fires.find(o => o.seen === null && o.core === this.t); if (f) f.front.push(s); else { this.fires.push({ front: [s], left: 1e9, core: this.t, seen: null, x: 0, y: 0 }); this.say('fizz', siteX(s), siteY(s)); } }
+  /** Every site with fire on it that could still go somewhere. */
+  protected alight(): Iterable<number> { return this.fires.flatMap(f => f.front); }
   /** Is anything still running along a trail? For the sound of it. */
   get running() { return this.fires.reduce((n, f) => n + (f.seen === null ? f.front.length : 0), 0); }
 
   /** Where the front of each running trail is, for lighting it. */
   heads() { return this.fires.filter(f => f.seen === null && f.front.length).map(f => { let x = 0, y = 0; for (const s of f.front) { x += siteX(s); y += siteY(s); } return { x: x / f.front.length, y: y / f.front.length }; }); }
 
-  private burn(b: Body) {
+  protected burn(b: Body) {
     if (this.safe(b) || b.lives <= 0 || this.over) return; const h = floorAt(b.x, b.y);
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
       const s = siteOf(b.x + i / N, b.y + j / N); if (s < 0 || Math.hypot(i, j) > 2.3 || this.t - this.burnt[s] > 7 || Math.abs(floorAt(siteX(s), siteY(s)) - h) > 0.4) continue;
@@ -239,7 +252,7 @@ export class Sim {
     const blast = (b: Bomb) => { const s0 = siteOf(b.x, b.y); if (s0 < 0) return; const seen = new Set([s0]); let front = [s0]; while (front.length) { const next: number[] = []; for (const s of front) { if (!out[s]) out[s] = 1; wetFrom(s); for (const n of links[s]) if (!seen.has(n) && !this.has(cellOf(n)) && Math.hypot(siteX(n) - b.x, siteY(n) - b.y) <= REACH) { seen.add(n); next.push(n); } } front = next; } };
     for (const p of pending) { p.done = true; blast(p.b); }
     // Whatever is already alight will get wherever it's going.
-    for (const f of this.fires) for (const s of f.front) for (const n of links[s]) wetFrom(n);
+    for (const s of this.alight()) for (const n of links[s]) wetFrom(n);
     while (line.length) { const s = line.pop()!; for (const n of links[s]) if (!this.has(cellOf(n))) wetFrom(n); if (bombs !== this.bombs) for (const b of this.bombs) if (!pending.some(p => p.b === b) && Math.hypot(b.x - siteX(s), b.y - siteY(s)) < 0.36) { pending.push({ b, done: true }); blast(b); } }
     return out;
   }

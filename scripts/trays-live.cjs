@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Plays the built slice like a person would: real keys, then real thumbs. node scripts/trays-live.cjs [outDir] */
 const path = require('path'), http = require('http'), fs = require('fs'), assert = require('assert'); const { chromium, devices } = require('playwright');
-const root = path.resolve(__dirname, '..', 'dist-trays'), out = path.resolve(process.argv[2] || 'shots'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
+const root = path.resolve(__dirname, '..', process.env.OUT || 'dist-trays'), out = path.resolve(process.argv[2] || 'shots'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
 (async () => {
   const server = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0].replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); }); await new Promise(k => server.listen(0, '127.0.0.1', k)); fs.mkdirSync(out, { recursive: true });
   const url = `http://127.0.0.1:${server.address().port}/`, browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), errors = [], mode = p => p.evaluate(() => document.body.dataset.mode);
