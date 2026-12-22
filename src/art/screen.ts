@@ -1,0 +1,184 @@
+/** Composes a frame: clockwork, room, and as little writing as we can get away with. */
+import { ACTS, C, T, TAU, backOut, clamp, disc, ease, fade, glow, hash, lerp, mix, oval, rect, smooth, type Ctx } from './ink.ts';
+import { drawBackdrop } from './room.ts';
+import { drawScene, type SceneMode } from './scene.ts';
+import { drawTape } from './tape.ts';
+import { cup, drawKettle } from './cast.ts';
+import { key, letter, measure } from './letters.ts';
+import { LEVELS } from '../levels.ts';
+import { LOOP, type Sim } from '../sim.ts';
+import type { Game } from '../game.ts';
+
+export type View = { w: number; h: number; dpr: number; time: number };
+const TITLE = 'FULL STEAM AGAIN';
+
+export function drawFrame(ctx: Ctx, g: Game, v: View) {
+  const { w, h, time } = v, u = Math.min(w / 960, h / 600);
+  if (g.phase === 'ending') { drawEnding(ctx, g, v, u); return overlay(ctx, g, v, u); }
+  const act = ACTS[g.level.act];
+  drawBackdrop(ctx, w, h, act, (g.phase === 'ready' ? 0 : g.t / 60) * 0.42 + g.index);
+
+  const titleK = g.titleUp ? 1 : 1 - smooth(g.titleGone / 0.8);
+  const mode: SceneMode = g.phase === 'ready' ? 'ready' : g.phase === 'rewind' ? 'rewind' : g.phase === 'replay' ? 'replay' : 'run';
+  const s = smooth(1 - g.slide);
+  if (g.leaving) place(ctx, g.leaving.sim, g.leaving.t, 'replay', g, v, u, 0, -s * w * 1.05);
+  place(ctx, g.sim, g.t, mode, g, v, u, titleK, g.leaving ? (1 - s) * w * 1.05 : 0);
+
+  if (g.phase === 'rewind' || (g.phase === 'replay' && g.t > 0 && g.rate > 0 && g.sim.t === g.t)) drawTracking(ctx, w, h, time, g.phase === 'rewind' ? 1 : 0);
+  vignette(ctx, w, h);
+  if (g.flash > 0) { ctx.fillStyle = fade(C.cream, g.flash * 0.35); ctx.fillRect(0, 0, w, h); }
+
+  drawHeader(ctx, g, v, u, titleK);
+  const tapeW = 460 * u, rows = g.level.selves;
+  ctx.save(); ctx.translate((w - tapeW) / 2, h - (22 + rows * 13) * u); ctx.scale(u, u); ctx.globalAlpha = 1 - titleK * 0.5;
+  drawTape(ctx, g.sim, g.t, 0, 0, 460, { mode: g.phase, time }); ctx.restore();
+  drawKeys(ctx, g, v, u);
+  overlay(ctx, g, v, u);
+}
+
+function place(ctx: Ctx, sim: Sim, t: number, mode: SceneMode, g: Game, { w, h, dpr, time }: View, u: number, titleK: number, dx: number) {
+  const b = sim.board, bw = b.w * T, bh = b.h * T;
+  const top = lerp(74, 190, titleK) * u, bottom = (54 + sim.level.selves * 13) * u;
+  const zoom = Math.min((w - 40 * u) / (bw + 20), (h - top - bottom) / (bh + 24), 1.75 * u) * (1 + g.punch);
+  const q = g.trauma ** 2 * 13 * u, sx = q * Math.sin(time * 87.3), sy = q * Math.cos(time * 71.9);
+  ctx.save();
+  ctx.translate(w / 2 + dx + sx, top + (h - top - bottom) / 2 + sy); ctx.rotate(g.trauma ** 2 * 0.012 * Math.sin(time * 63)); ctx.scale(zoom, zoom); ctx.translate(-bw / 2, -bh / 2 - 4);
+  // Layer caches are keyed by a steady zoom, so a punch-in doesn't repaint the room.
+  const steady = Math.min((w - 40 * u) / (bw + 20), (h - (sim === g.sim && titleK > 0.5 ? 190 : 74) * u - bottom) / (bh + 24), 1.75 * u) * dpr;
+  drawScene(ctx, sim, t, { mode, time, scale: Math.min(4, Math.round(steady * 20) / 20), hints: sim === g.sim && g.phase !== 'replay' ? g.hints() : [] });
+  ctx.restore();
+}
+
+/** Worn-tape shimmer while time runs backwards. */
+function drawTracking(ctx: Ctx, w: number, h: number, time: number, k: number) {
+  if (k <= 0) return;
+  ctx.fillStyle = fade(C.mint, 0.055); ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 5; i++) { const n = Math.floor(time * 24) + i * 31, y = hash(n) * h, th = 2 + hash(n, 1) * h * 0.02; ctx.fillStyle = fade(i % 2 ? C.mint : C.cream, 0.05 + hash(n, 2) * 0.08); ctx.fillRect(0, y, w, th); }
+}
+
+let vig: { w: number; h: number; g: CanvasGradient } | null = null;
+function vignette(ctx: Ctx, w: number, h: number) {
+  if (!vig || vig.w !== w || vig.h !== h) {
+    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+    g.addColorStop(0, 'rgba(10,4,14,0)'); g.addColorStop(1, 'rgba(10,4,14,0.62)'); vig = { w, h, g };
+  }
+  ctx.fillStyle = vig.g; ctx.fillRect(0, 0, w, h);
+}
+
+function drawHeader(ctx: Ctx, g: Game, { w, time }: View, u: number, titleK: number) {
+  if (g.titleUp || g.titleGone < 1.4) drawTitle(ctx, w / 2, 40 * u, 46 * u, time, g.titleUp ? 0 : g.titleGone);
+  const k = 1 - titleK, enterK = ease(1 - g.slide);
+  if (k > 0.01) {
+    const n = `${g.index + 1}`, name = g.level.name, size = 16 * u, gap = 14 * u;
+    const nw = measure(n, { size }), tw = measure(name, { size }), x0 = w / 2 - (nw + gap + tw) / 2, y = (20 - (1 - enterK) * 30) * u;
+    letter(ctx, n, x0, y, { size, color: C.copper, alpha: k }); letter(ctx, name, x0 + nw + gap, y, { size, alpha: k });
+  }
+  if (g.phase === 'replay') {
+    const on = Math.sin(time * 5) > -0.3;
+    if (on) { ctx.fillStyle = C.gold; ctx.beginPath(); const x = w / 2 - 44 * u, y = 49 * u; ctx.moveTo(x, y); ctx.lineTo(x + 11 * u, y + 6 * u); ctx.lineTo(x, y + 12 * u); ctx.fill(); }
+    letter(ctx, 'encore', w / 2 + 6 * u, 49.5 * u, { size: 11 * u, align: 'center', color: C.gold });
+    return;
+  }
+  const line = g.toastAge < 4 ? g.toast : g.phase === 'ready' || g.phase === 'run' ? g.level.say?.[Math.min(g.echoes.length, g.level.say.length - 1)] ?? '' : '';
+  if (!line) return;
+  const a = g.toastAge < 4 ? clamp((4 - g.toastAge) * 2) : clamp(g.phase === 'ready' ? g.wait * 4 + (g.t > 0 ? 1 : 0) : 1) * (1 - g.slide);
+  letter(ctx, line, w / 2, lerp(49, 124, titleK) * u, { size: 11.5 * u, align: 'center', color: g.toastAge < 4 ? C.gold : mix(C.cream, '#b79ab8', 0.25), alpha: a });
+}
+
+/** Bent copper pipe. Blown sky-high by the first blast. */
+export function drawTitle(ctx: Ctx, cx: number, y: number, size: number, time: number, gone: number) {
+  let x = cx - measure(TITLE, { size }) / 2;
+  [...TITLE].forEach((ch, i) => {
+    const adv = ch === ' ' ? (3.2 / 6) * size : measure(ch, { size }) + (1.7 / 6) * size;
+    if (ch !== ' ') {
+      const vx = (x - cx) * 1.6 + (hash(i, 1) - 0.5) * 300, vy = -520 - hash(i, 2) * 320, dy = gone ? vy * gone + 1500 * gone * gone : Math.sin(time * 2 + i * 0.5) * size * 0.035;
+      ctx.save(); ctx.translate(x + adv / 2 + (gone ? vx * gone : 0), y + size / 2 + dy * (size / 46)); ctx.rotate(gone * (hash(i, 3) - 0.5) * 16);
+      const at = (dx: number, d2: number, color: string, weight: number) => letter(ctx, ch, -adv / 2 + (0.85 / 6) * size + dx, -size / 2 + d2, { size, color, weight });
+      const wgt = size / 5;
+      at(0, size * 0.09, C.ink, wgt * 1.75); at(0, 0, C.ink, wgt * 1.75); at(0, 0, C.copperDark, wgt * 1.12); at(0, -wgt * 0.06, C.copper, wgt * 0.84); at(-wgt * 0.12, -wgt * 0.2, C.copperLight, wgt * 0.24);
+      ctx.restore();
+      if (!gone && hash(i, 7) < 0.45) for (let k = 0; k < 2; k++) { const u = (time * 0.35 + hash(i, k)) % 1; disc(ctx, x + adv / 2 + Math.sin(u * 5 + i) * size * 0.1, y - size * 0.15 - u * size * 0.7, size * (0.04 + u * 0.13), fade(C.steam, (1 - u) * 0.3)); }
+    }
+    x += adv;
+  });
+}
+
+function drawKeys(ctx: Ctx, g: Game, { w, h }: View, u: number) {
+  if (g.picking || g.controls.touch) return;
+  const size = 8.5 * u, row = (items: [string, string, boolean?][], x: number, right: boolean) => {
+    let y = h - 34 * u;
+    for (const [k, label, lit] of items) {
+      const kw = Math.max(size * 2.1, measure(k, { size }) + size * 1.3), lw = measure(label, { size });
+      const x0 = right ? x - kw - lw - 9 * u : x;
+      ctx.globalAlpha = lit ? 1 : 0.5; key(ctx, k, x0, y, lit, size); letter(ctx, label, x0 + kw + 9 * u, y + size * 0.55, { size, color: lit ? C.gold : C.cream }); ctx.globalAlpha = 1;
+      y -= 25 * u;
+    }
+  };
+  if (g.phase === 'replay') return row([['X', 'next']], w - 22 * u, true);
+  const left: [string, string, boolean?][] = [], right: [string, string, boolean?][] = [];
+  if (g.index >= 1) left.push(['X', 'blow']);
+  if (g.index >= 3) left.push(['shift', 'hurry', g.controls.hurry]);
+  right.push(['esc', 'rooms']);
+  if (g.tries >= 2) right.push(['H', g.hinting ? 'hide hint' : 'hint', g.tries >= 3 && !g.hinting]);
+  if (g.tries >= 4 && g.index < LEVELS.length - 1) right.push(['N', 'skip room']);
+  if (g.echoes.length || g.phase === 'run') right.push(['Z', g.phase === 'run' ? 'scrap this take' : 'take one back', g.toastAge < 4 && g.toast.startsWith('no more')]);
+  row(left, 22 * u, false); row(right, w - 22 * u, true);
+}
+
+// --- Rooms --------------------------------------------------------------------------------------
+
+export function roomTile(g: Game, i: number, w: number, h: number, u: number) {
+  const s = 66 * u, gap = 14 * u, cols = g.columns, rows = Math.ceil(LEVELS.length / cols);
+  const x0 = w / 2 - (cols * s + (cols - 1) * gap) / 2, y0 = h / 2 - (rows * s + (rows - 1) * gap) / 2 + 10 * u;
+  return { x: x0 + (i % cols) * (s + gap), y: y0 + Math.floor(i / cols) * (s + gap), s };
+}
+function overlay(ctx: Ctx, g: Game, { w, h, time }: View, u: number) {
+  if (!g.picking) return;
+  ctx.fillStyle = fade(C.ink, 0.86); ctx.fillRect(0, 0, w, h);
+  letter(ctx, 'rooms', w / 2, 62 * u, { size: 26 * u, align: 'center', color: C.copper });
+  LEVELS.forEach((l, i) => {
+    const { x, y, s } = roomTile(g, i, w, h, u), open = g.save.finished || i <= g.save.reached, done = g.save.done.includes(i), on = i === g.pick, act = ACTS[l.act];
+    if (on) rect(ctx, x - 5 * u, y - 5 * u, s + 10 * u, s + 10 * u, C.gold, 17 * u);
+    rect(ctx, x, y, s, s, open ? act.top : '#2c2030', 13 * u); rect(ctx, x, y + s * 0.76, s, s * 0.24, open ? act.face : '#241a28', [0, 0, 13 * u, 13 * u]);
+    letter(ctx, String(i + 1), x + s / 2, y + s * 0.25, { size: s * 0.3, align: 'center', color: open ? C.cream : '#57465c' });
+    if (done) for (let k = 0; k < Math.min(5, l.selves); k++) disc(ctx, x + s / 2 + (k - (Math.min(5, l.selves) - 1) / 2) * s * 0.15, y + s * 0.88, s * 0.045, C.gold);
+  });
+  const l = LEVELS[g.pick];
+  letter(ctx, l.name, w / 2, h - 84 * u, { size: 16 * u, align: 'center' });
+  letter(ctx, l.selves === 1 ? 'just you' : `${l.selves} of you`, w / 2, h - 54 * u, { size: 10 * u, align: 'center', color: C.mint });
+  void time;
+}
+
+// --- Tea ----------------------------------------------------------------------------------------
+
+function drawEnding(ctx: Ctx, g: Game, { w, h, time }: View, u: number) {
+  const act = ACTS[1], a = g.endingAge;
+  drawBackdrop(ctx, w, h, act, a * 0.12);
+  const floorY = h * 0.5;
+  rect(ctx, 0, floorY, w, h, act.floor); rect(ctx, 0, floorY - 5 * u, w, 7 * u, act.rim);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, w / 2, h * 0.72, 420 * u, C.copper, 0.34); ctx.restore();
+  const n = Math.min(64, Math.max(8, g.save.pops)), per = 13, z = 1.35 * u;
+  for (let i = n - 1; i >= 0; i--) {
+    const row = Math.floor(i / per), col = i % per, inRow = Math.min(per, n - row * per), depth = 1 - row * 0.09;
+    const tx = w / 2 + (col - (inRow - 1) / 2) * 62 * u * depth + (row % 2) * 20 * u, ty = h * 0.8 - row * 36 * u, late = 0.6 + i * 0.05 + hash(i) * 0.3, k = ease((a - late) / 1.3);
+    if (k <= 0) continue;
+    const from = i % 2 ? w + 80 * u : -80 * u, x = lerp(from, tx, k), there = k >= 0.995;
+    ctx.save(); ctx.translate(x, ty); ctx.scale(z * depth, z * depth); oval(ctx, 0, 0, 17, 6, fade(C.ink, 0.4));
+    drawKettle(ctx, { face: there ? 2 : from < tx ? 1 : 3, side: from < tx ? 1 : -1, walk: x / (40 * u), moving: !there, pressure: 0.05, time: time + i * 0.21, echo: true, happy: there && Math.sin(time * 1.5 - i * 0.35) > 0.72 });
+    ctx.restore();
+  }
+  const hero = backOut((a - 0.2) / 0.6);
+  if (hero > 0) {
+    ctx.save(); ctx.translate(w / 2, h * 0.93); ctx.scale(2.5 * u * hero, 2.5 * u * hero); oval(ctx, 0, 0, 19, 7, fade(C.ink, 0.45));
+    drawKettle(ctx, { face: 2, side: 1, walk: 0, moving: false, pressure: 0.08, time, happy: Math.sin(time * 1.1) > 0.4 });
+    ctx.save(); ctx.translate(0, -48 + Math.sin(time * 2.6) * 0.5); ctx.rotate(-0.12); ctx.beginPath(); for (const [x, y] of [[-12, 4], [-14, -9], [-7, -3], [0, -12], [7, -3], [14, -9], [12, 4]]) ctx.lineTo(x, y); ctx.closePath(); ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.lineWidth = 4.5; ctx.stroke(); ctx.fillStyle = C.gold; ctx.fill(); ctx.restore();
+    ctx.restore();
+    for (const k of [-1, 1, -2, 2]) { ctx.save(); ctx.translate(w / 2 + k * 78 * u, h * 0.955); ctx.scale(1.9 * u * hero, 1.9 * u * hero); oval(ctx, 0, 0, 12, 4, fade(C.ink, 0.4)); cup(ctx, time, k + 5); ctx.restore(); }
+  }
+  letter(ctx, 'Tea is served', w / 2, 52 * u - (1 - backOut((a - 0.5) / 0.7)) * 140 * u, { size: 44 * u, align: 'center', color: C.gold, casing: 0.45, weight: 8.5 * u, wave: i => Math.sin(time * 2.4 + i * 0.5) * 3 * u });
+  const s = g.save, mins = Math.floor(s.seconds / 60), secs = Math.floor(s.seconds % 60), lines = [`you blew your top ${s.pops} times`, `longest chain ×${s.chain}`, `${mins} min ${secs} s. it felt like eight`];
+  lines.forEach((t, i) => letter(ctx, t, w / 2, (122 + i * 24) * u, { size: 11.5 * u, align: 'center', alpha: clamp((a - 1.4 - i * 0.5) * 2) }));
+  if (a > 4) { const kw = key(ctx, 'X', w / 2 - 92 * u, 208 * u, Math.sin(time * 4) > 0, 9 * u); letter(ctx, 'put the kettle on again', w / 2 - 92 * u + kw + 10 * u, 213 * u, { size: 9 * u, color: C.copperLight }); }
+  vignette(ctx, w, h);
+  void LOOP; void TAU;
+}

@@ -1,65 +1,48 @@
-import { Sound } from './audio';
-import { Effects } from './feedback';
 import './style.css';
-import { CONFIG as C } from './config';
-import { Input } from './input';
-import { Game } from './game';
-import { render } from './render';
+import { Audio } from './audio.ts';
+import { Controls } from './input.ts';
+import { Game } from './game.ts';
+import { drawFrame, roomTile } from './art/screen.ts';
+import { LEVELS } from './levels.ts';
+
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-const ctx = canvas.getContext('2d');
-if (!ctx) throw new Error('Canvas 2D is required.');
-const context = ctx;
-const input = new Input(), game = new Game(), sound=new Sound(), effects=new Effects();
-let epoch=game.epoch;
-/** `?qa=1` hands the clock to the deterministic capture bridge in qa.ts (never loaded otherwise). */
-const qaMode = new URLSearchParams(location.search).has('qa');
-// Dev-only handle for inspecting state from the console; stripped from production builds.
-if(import.meta.env.DEV)(window as unknown as {__game:Game}).__game=game;
-const BEST_KEY='boiler-king.best';
-try{const saved=Number(localStorage.getItem(BEST_KEY));if(saved>0)game.bestTime=saved;}catch{ /* storage may be blocked in iframes */ }
-let savedBest=game.bestTime;
-const unlock=(event:Event)=>{if(event instanceof KeyboardEvent&&(event.repeat||event.ctrlKey||event.metaKey||event.altKey))return;void sound.unlock();};
-window.addEventListener('keydown',unlock);canvas.addEventListener('pointerdown',unlock);
-let frame = 0, last = 0, accumulator = 0;
-let suspended = !qaMode && (document.hidden || !document.hasFocus());
+const ctx = canvas.getContext('2d', { alpha: false })!;
+const audio = new Audio();
+const controls = new Controls(canvas, () => audio.unlock());
+const game = new Game(controls, audio);
+
+let w = 0, h = 0, dpr = 1;
 function resize() {
-  const side = Math.min(window.innerWidth, window.innerHeight);
-  const pixels = Math.round(side * Math.min(window.devicePixelRatio || 1, C.dprCap));
-  canvas.width = pixels; canvas.height = pixels;
-  context.setTransform(pixels / C.size, 0, 0, pixels / C.size, 0, 0);
+  dpr = Math.min(2, devicePixelRatio || 1); w = innerWidth; h = innerHeight;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
 }
-function focusChanged() { if(qaMode)return; suspended = document.hidden || !document.hasFocus(); input.clear(); last = 0; accumulator = 0; game.sync();sound.state(game.soundEnabled,!suspended); }
-/** One fixed 60 Hz simulation step plus its feedback fan-out. Shared by the real loop and the QA bridge. */
-function tick() {
-  game.update(input);
-  if(epoch!==game.epoch){effects.reset();sound.reset();epoch=game.epoch;}
-  sound.state(game.soundEnabled,true);effects.update(C.step);effects.accept(game.events);sound.accept(game.events);game.events=[];
-  sound.fuse(game.bombs.some(b=>b.fuse<.7),!game.dead&&game.bombs.some(b=>Number.isFinite(b.fuse)));
-  if(game.bestTime!==savedBest){savedBest=game.bestTime;if(!qaMode)try{localStorage.setItem(BEST_KEY,String(savedBest));}catch{ /* best time is a nicety */ }}
-}
-function loop(now: number) {
-  if (last === 0) last = now;
-  if (!suspended && !qaMode) {
-    accumulator += Math.min((now - last) / 1000, C.step * C.maxTicks);
-    let ticks = 0;
-    while (accumulator >= C.step && ticks < C.maxTicks) { tick(); accumulator -= C.step; ticks++; }
-  }
-  last = now;
-  render(context, game, input, suspended ? 1 : qaMode ? 1 : accumulator / C.step, suspended, effects);
-  frame = requestAnimationFrame(loop);
-}
-window.addEventListener('resize', resize);
-window.addEventListener('blur', focusChanged);
-window.addEventListener('focus', focusChanged);
-document.addEventListener('visibilitychange', focusChanged);
-resize(); frame = requestAnimationFrame(loop);
-if (qaMode) void import('./qa').then(m => m.install({
-  game, input, effects, tick,
-  draw: () => render(context, game, input, 1, false, effects),
-  canvas,
-  reset: () => { game.bestTime = null; savedBest = null; },
-}));
-if (import.meta.hot) import.meta.hot.dispose(() => {
-  cancelAnimationFrame(frame); input.dispose();sound.dispose();effects.reset();window.removeEventListener('keydown',unlock);canvas.removeEventListener('pointerdown',unlock);
-  window.removeEventListener('resize', resize); window.removeEventListener('blur', focusChanged); window.removeEventListener('focus', focusChanged); document.removeEventListener('visibilitychange', focusChanged);
+addEventListener('resize', resize); resize();
+
+canvas.addEventListener('pointerdown', e => {
+  if (!game.picking) return;
+  const u = Math.min(w / 960, h / 600);
+  const hit = LEVELS.findIndex((_, i) => { const r = roomTile(game, i, w, h, u); return e.clientX >= r.x && e.clientY >= r.y && e.clientX <= r.x + r.s && e.clientY <= r.y + r.s; });
+  if (hit >= 0) game.go(hit);
 });
+
+function draw(seconds: number) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawFrame(ctx, game, { w, h, dpr, time: seconds });
+}
+
+// `?bench` hands the clock to the caller so captures and tests are exact. See scripts/shots.cjs.
+if (new URLSearchParams(location.search).has('bench')) {
+  let now = 0;
+  Object.assign(window, {
+    bench: { game, controls, advance(seconds: number) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { now += 1 / 60; game.update(1 / 60); } draw(now); return now; } },
+  });
+  draw(0);
+} else {
+  let last = performance.now();
+  const frame = (now: number) => {
+    game.update(Math.min(0.05, (now - last) / 1000)); last = now;
+    draw(now / 1000);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}

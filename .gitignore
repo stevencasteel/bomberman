@@ -1,5 +1,5 @@
 node_modules
 dist/
+shots/
 .DS_Store
-bomberman-web.zip
-qa-output/
+*.zip
