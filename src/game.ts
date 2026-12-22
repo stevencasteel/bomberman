@@ -10,8 +10,8 @@ type Save = { reached: number; done: number[]; pops: number; chain: number; seco
 const KEY = 'full-steam-again.v1';
 const FRESH: Save = { reached: 0, done: [], pops: 0, chain: 1, seconds: 0, finished: false, muted: false };
 
-function load(): Save {
-  try { return { ...FRESH, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Save> }; } catch { return { ...FRESH }; }
+function load(key: string): Save {
+  try { return { ...FRESH, ...JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Save> }; } catch { return { ...FRESH }; }
 }
 
 export class Game {
@@ -23,7 +23,7 @@ export class Game {
   coming: Forecast[] = [];
   /** Loop time being shown, in ticks. Fractional, and not always going forwards. */
   t = 0;
-  save = load();
+  save: Save;
 
   /** Room sliding in from the right: 1 = just started, 0 = settled. */
   slide = 0; leaving: { sim: Sim; t: number } | null = null;
@@ -44,18 +44,23 @@ export class Game {
   onNight = () => {};
   /** Best night-shift time in seconds, if there is one. */
   nightBest = 0;
+  /** Whether there is a night shift to open at all. */
+  hasNight = true;
 
   private acc = 0; private freeze = 0; private slow = 0; private hold = 0;
   private from = 0; private over = 1; private age = 0; private keep = false;
   readonly controls: Controls; readonly audio: Audio;
 
-  constructor(controls: Controls, audio: Audio) {
-    this.controls = controls; this.audio = audio;
+  readonly rooms: Level[]; private readonly key: string;
+
+  /** Another front end can bring its own running order and keep its own save. */
+  constructor(controls: Controls, audio: Audio, rooms = LEVELS, key = KEY) {
+    this.controls = controls; this.audio = audio; this.rooms = rooms; this.key = key; this.save = load(key);
     audio.muted = this.save.muted;
     this.enter(this.save.finished ? 0 : this.save.reached);
   }
 
-  get level(): Level { return LEVELS[this.index]; }
+  get level(): Level { return this.rooms[this.index]; }
   /** Is anything worth waiting for still in the air? */
   private get busy() {
     const s = this.sim;
@@ -63,7 +68,7 @@ export class Game {
   }
 
   private enter(index: number) {
-    this.index = clamp(index, 0, LEVELS.length - 1);
+    this.index = clamp(index, 0, this.rooms.length - 1);
     this.echoes = []; this.tries = 0; this.hinting = false; this.toastAge = 9;
     this.begin();
   }
@@ -74,7 +79,7 @@ export class Game {
     this.phase = 'ready';
     this.audio.rewindBand(); this.audio.whistle(0);
   }
-  private persist() { try { localStorage.setItem(KEY, JSON.stringify(this.save)); } catch { /* private windows keep no secrets */ } }
+  private persist() { try { localStorage.setItem(this.key, JSON.stringify(this.save)); } catch { /* private windows keep no secrets */ } }
   private say(text: string) { this.toast = text; this.toastAge = 0; }
 
   update(dt: number) {
@@ -85,7 +90,7 @@ export class Game {
     if (this.slide > 0) { this.slide = Math.max(0, this.slide - dt / 0.75); if (this.slide === 0) this.leaving = null; }
     if (this.phase !== 'ending' && !document.hidden) this.save.seconds += dt;
     if (c.took('mute')) { this.save.muted = !this.save.muted; this.audio.mute(this.save.muted); this.persist(); this.say(this.save.muted ? 'sound off' : 'sound on'); }
-    if ((this.picking || this.titleUp) && c.took('night')) return this.night();
+    if (this.hasNight && (this.picking || this.titleUp) && c.took('night')) return this.night();
     if (this.picking) return this.choose();
     if (c.took('rooms')) { this.picking = true; this.pick = this.index; c.flush(); this.audio.duck(0); this.audio.whistle(0); this.audio.blip(); return; }
 
@@ -101,7 +106,7 @@ export class Game {
     if (this.phase === 'rewind') return this.rewinding(dt);
 
     if (c.took('hint')) { this.hinting = !this.hinting; this.audio.blip(this.hinting); }
-    if (c.took('skip') && this.tries >= 4 && this.index < LEVELS.length - 1) return this.advance();
+    if (c.took('skip') && this.tries >= 4 && this.index < this.rooms.length - 1) return this.advance();
     if (c.took('reset') && (this.echoes.length || this.t > 0)) { this.echoes = []; this.audio.peel(); return this.rewind(false, 0.5); }
     if (c.took('undo')) {
       if (this.phase === 'run' && !this.sim.won) return this.rewind(false, 0.5);
@@ -198,7 +203,7 @@ export class Game {
   private celebrate() {
     this.audio.whistle(0);
     if (!this.save.done.includes(this.index)) this.save.done.push(this.index);
-    this.save.reached = Math.max(this.save.reached, Math.min(LEVELS.length - 1, this.index + 1));
+    this.save.reached = Math.max(this.save.reached, Math.min(this.rooms.length - 1, this.index + 1));
     this.persist();
     const king = this.level.king;
     this.phase = 'replay'; this.from = king?.armor === 6 ? this.sim.t : Math.min(this.sim.t, this.sim.wonAt + 50); this.t = 0; this.age = -0.45; this.controls.flush();
@@ -225,7 +230,7 @@ export class Game {
 
   private advance() {
     this.audio.duck(0, 0.05); this.audio.whistle(0);
-    if (this.index === LEVELS.length - 1) {
+    if (this.index === this.rooms.length - 1) {
       this.phase = 'ending'; this.endingAge = 0; this.t = 0; this.save.finished = true; this.persist(); this.audio.rewindBand(); this.controls.flush();
       return;
     }
@@ -239,11 +244,11 @@ export class Game {
 
   readonly columns = 6;
   private choose() {
-    const c = this.controls, d = c.nudge(), top = this.save.finished ? LEVELS.length - 1 : this.save.reached;
+    const c = this.controls, d = c.nudge(), top = this.save.finished ? this.rooms.length - 1 : this.save.reached;
     if (d !== null) {
       // The night shift has the end of the last row to itself, and is always open.
-      const night = LEVELS.length, from = this.pick === night && d === 0 ? night + 1 : this.pick, to = from + [-this.columns, 1, this.columns, -1][d];
-      const next = d === 2 && to > night ? night : d === 1 && this.pick === top ? night : this.pick === night && d === 3 ? top : to;
+      const night = this.hasNight ? this.rooms.length : Infinity, from = this.pick === night && d === 0 ? night + 1 : this.pick, to = from + [-this.columns, 1, this.columns, -1][d];
+      const next = d === 2 && to > night ? night : d === 1 && this.pick === top && this.hasNight ? night : this.pick === night && d === 3 ? top : to;
       if (next >= 0 && (next <= top || next === night)) { this.pick = next; this.audio.blip(); }
     }
     if (c.took('rooms') || c.took('undo')) { this.picking = false; this.audio.blip(false); }
@@ -252,8 +257,8 @@ export class Game {
   }
   night() { this.picking = false; this.controls.clear(); this.audio.blip(); this.audio.duck(0); this.audio.whistle(0); this.persist(); this.onNight(); }
   go(index: number) {
-    if (index === LEVELS.length) return this.night();
-    if (index > (this.save.finished ? LEVELS.length - 1 : this.save.reached)) return;
+    if (this.hasNight && index === this.rooms.length) return this.night();
+    if (index > (this.save.finished ? this.rooms.length - 1 : this.save.reached)) return;
     this.picking = false; this.titleUp = false; this.titleGone = 9; this.slide = 0; this.leaving = null;
     this.enter(index); this.controls.flush(); this.audio.blip();
   }

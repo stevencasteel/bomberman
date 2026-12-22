@@ -16,9 +16,15 @@
     "night": "vite arena --host 127.0.0.1 --port 5181",
     "night:build": "tsc --noEmit -p arena && vite build arena",
     "night:shots": "npm run night:build && node scripts/night.cjs shots",
-    "night:test": "vite build arena --ssr tests/check.ts --outDir ../dist-check --logLevel error && node dist-check/check.js"
+    "night:test": "vite build arena --ssr tests/check.ts --outDir ../dist-check --logLevel error && node dist-check/check.js",
+    "kitchen": "vite kitchen --host 127.0.0.1 --port 5182",
+    "kitchen:build": "tsc --noEmit -p kitchen && vite build kitchen"
   },
   "devDependencies": {
+    "@fontsource/caprasimo": "^5.3.1",
+    "@fontsource/fraunces": "^5.3.2",
+    "@types/three": "^0.188.0",
+    "three": "^0.188.0",
     "typescript": "7.0.2",
     "vite": "8.2.2"
   }
