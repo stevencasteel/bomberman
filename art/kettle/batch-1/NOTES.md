@@ -218,3 +218,45 @@ Three pieces of furniture for stacking trays on. A pile of three well-used cloth
 Beautifully made real objects photographed for a stop-motion film: believable materials, small imperfections, crisp readable shapes that still work at thumbnail size. They fill the frame with nothing cropped and clear gaps between them. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
 ~~~
 
+## [W1](W1.png)
+
+References in order — [blockouts/W1.jpg](blockouts/W1.jpg), [H1.png](H1.png), [M1.png](M1.png)
+
+~~~text
+Canvas: 16:9. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+Early morning, low clear sun and long blue shadows across a white linen cloth with blue stripes. The arenas are a sunny yellow enamel tray on the cloth and a round pale mint tray on a stack of white plates, joined by a wooden spoon. A full toast rack makes a fence, boiled eggs in blue cups stand like towers, and jars of jam and marmalade glow with the sun through them. The copper kettle pours a clear trail; the aluminium coffee pot waits on the round tray; an hourglass and a corkscrew are closing in. Fresh, bright and optimistic.
+
+A frame from a stop-motion film that is also a playable game: a real miniature set on a real kitchen surface, photographed from exactly the camera angle in the block-out. No fire or smoke anywhere. Both feet on tray. Each pot has a clearly visible black handle. The spoon rests ON TOP of both tray rims. A very distinct glossy blue-tinted water trail curves across the tray behind the copper kettle, exactly as in image one. The spout can only pour water. The trail must connect the silver tea infuser and kettle feet. Coral pink sand in hourglass. Characters are real kitchenware with small glass bead eyes and no other facial features. Every character, trail and tray edge must be easy to read at a glance. No people, text, interface, neon, gears or pipes.
+~~~
+
+## [W2](W2.png)
+
+References in order — [blockouts/W2.jpg](blockouts/W2.jpg), [H1.png](H1.png), [M1.png](M1.png)
+
+~~~text
+Canvas: 16:9. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+A ridged stainless steel draining board on a rainy afternoon, everything wet. The arenas are a dark speckled roasting tin and a white enamel tray with a red rim balanced on an upturned blue mixing bowl, joined by a wooden spoon. A rack of coloured plates stands behind like a row of doors. Drifts of soap suds hide things. There are already puddles everywhere, so any blast could go further than you meant. Cool window light with one warm lamp, crisp reflections. The copper kettle, the aluminium coffee pot, an egg timer and a corkscrew are mid-fight.
+
+A frame from a stop-motion film that is also a playable game: a real miniature set on a real kitchen surface, photographed from exactly the camera angle in the block-out. No fire or smoke anywhere. Both feet on tray. Each pot has a clearly visible black handle. The spoon rests ON TOP of both tray rims. A very distinct glossy blue-tinted water trail curves across the tray behind the copper kettle, exactly as in image one. The spout can only pour water. The yellow timer has two black bead eyes in the lower white half. Characters are real kitchenware with small glass bead eyes and no other facial features. Every character, trail and tray edge must be easy to read at a glance. No people, text, interface, neon, gears or pipes.
+~~~
+
+## [W3](W3.png)
+
+References in order — [blockouts/W3.jpg](blockouts/W3.jpg), [H1.png](H1.png), [M1.png](M1.png)
+
+~~~text
+Canvas: 16:9. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The last fight, late at night. A big, rounded, cream enamel 1950s cooker turns out to have been watching all along: two white dials with black centres make its eyes, chrome trims make its frowning brows, a row of control knobs makes its teeth and the glowing oven window is its mouth. It stares down at the tiny copper kettle and the aluminium coffee pot, who stand side by side on a cream tray on its hob, enemies no longer. Blue gas flames roar under a frying pan and a griddle. Orange oven light from below, one warm lamp above, a dark kitchen behind. Enormous, funny and frightening. The cooker is the only character in the game with a whole face, made entirely from its ordinary parts. It is a household cooker, not a machine or a robot.
+
+A frame from a stop-motion film that is also a playable game: a real miniature set on a real kitchen surface, photographed from exactly the camera angle in the block-out. Fire and steam are hand-teased cotton wool, lit from inside. Characters are real kitchenware with small glass bead eyes and no other facial features. Every character, trail and tray edge must be easy to read at a glance. No people, text, interface, neon, gears or pipes.
+~~~
+
