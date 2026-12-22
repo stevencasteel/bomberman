@@ -2,7 +2,7 @@ import './style.css';
 import { Audio } from './audio.ts';
 import { Controls } from './input.ts';
 import { Game } from './game.ts';
-import { drawFrame, roomTile } from './art/screen.ts';
+import { drawFrame, roomTile, touchButtons } from './art/screen.ts';
 import { LEVELS } from './levels.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -19,10 +19,15 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 canvas.addEventListener('pointerdown', e => {
-  if (!game.picking) return;
   const u = Math.min(w / 960, h / 600);
-  const hit = LEVELS.findIndex((_, i) => { const r = roomTile(game, i, w, h, u); return e.clientX >= r.x && e.clientY >= r.y && e.clientX <= r.x + r.s && e.clientY <= r.y + r.s; });
-  if (hit >= 0) game.go(hit);
+  if (game.picking) {
+    const hit = LEVELS.findIndex((_, i) => { const r = roomTile(game, i, w, h, u); return e.clientX >= r.x && e.clientY >= r.y && e.clientX <= r.x + r.s && e.clientY <= r.y + r.s; });
+    controls.fire(hit < 0 ? 'rooms' : null);
+    if (hit >= 0) game.go(hit);
+  } else if (e.pointerType !== 'mouse') {
+    const button = touchButtons(w, u).find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r * 1.35);
+    if (button) controls.fire(button.action);
+  }
 });
 
 function draw(seconds: number) {

@@ -165,7 +165,12 @@ function drawFutures(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
     }
     ctx.fill();
     const p = centre(sim, s.track.cell), soon = clamp(1 - left / 100), r = 15;
-    if (o.mode === 'ready' || soon > 0) region(ctx, sim.flood(s.track.cell, 1).cells, w, C.mint, o.mode === 'ready' ? 0.045 : 0.05 + soon * 0.12, o.mode === 'ready' ? 0.22 : 0.15 + soon * 0.6);
+    if (o.mode === 'ready' || soon > 0) {
+      const a = o.mode === 'ready' ? 0.1 : soon * (0.22 + 0.1 * Math.sin(t * 0.6)), k = 3.5;
+      ctx.fillStyle = fade(C.mint, a); ctx.beginPath();
+      for (const c of sim.flood(s.track.cell, 1).cells) ctx.roundRect((c % w) * T + k, Math.floor(c / w) * T + k, T - k * 2, T - k * 2, 9);
+      ctx.fill();
+    }
     disc(ctx, p.x, p.y, r + 4, fade(C.ink, 0.5));
     ctx.lineCap = 'butt';
     ctx.strokeStyle = fade(C.mint, 0.22); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke();
@@ -180,7 +185,7 @@ function drawSoot(ctx: Ctx, sim: Sim, t: number) {
     const a = t - b.t - b.dist[i] * WAVE;
     if (a < 4 || sim.board.tiles[c] !== TILE.floor) return;
     const k = 1 - b.dist[i] / (reachOf(b.power) + 1.5), x = ((c % w) + 0.5) * T, y = (Math.floor(c / w) + 0.5) * T;
-    oval(ctx, x + (hash(c, 1) - 0.5) * 12, y + (hash(c, 2) - 0.5) * 12, 12 + k * 20, 9 + k * 16, fade(C.ink, 0.1 + k * 0.32), hash(c, 3) * 3);
+    oval(ctx, x + (hash(c, 1) - 0.5) * 18, y + (hash(c, 2) - 0.5) * 18, 20 + k * 18, 16 + k * 15, fade(C.ink, 0.08 + k * 0.26), hash(c, 3) * 3);
   });
 }
 
@@ -215,24 +220,33 @@ function billow(a: number, hold: number, end: number): number {
 function drawFire(ctx: Ctx, sim: Sim, t: number) {
   const { w } = sim.board, live = sim.blasts.filter(b => b.t <= t && t - b.t < 60);
   if (!live.length) return;
-  ([[33, 13, 34, 0], [25, 9, 25, 1], [16, 5, 17, 2]] as const).forEach(([size, hold, end, shade]) => {
-    for (const b of live) {
-      const tone = heat(b.power)[shade];
-      ctx.beginPath();
-      b.cells.forEach((c, i) => {
-        const a = t - b.t - b.dist[i] * WAVE, g = billow(a, hold, end);
-        if (g <= 0.02) return;
-        const edge = b.dist[i] === reachOf(b.power) ? 0.86 : 1, x = ((c % w) + 0.5) * T, y = (Math.floor(c / w) + 0.5) * T;
-        for (let k = 0; k < 2; k++) {
-          const an = hash(c, k, b.t) * TAU, off = 6 + hash(c, k + 5) * 5, r = size * g * edge * (0.86 + 0.24 * hash(c, k + 9, b.t));
-          const px = x + Math.cos(an + a * 0.04) * off, py = y + Math.sin(an + a * 0.04) * off;
-          ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
-        }
-      });
-      ctx.fillStyle = shade === 0 ? mix(tone, '#5b4460', clamp((t - b.t - 14) / 22)) : tone;
-      ctx.fill();
-    }
-  });
+  // Four bands, outermost first. Each band covers less of the blast than the last, so the heat gathers at the origin.
+  for (const [size, hold, end, shade, spread] of [[35, 13, 35, 0, 1], [31, 10, 27, 1, 0.88], [30, 7, 20, 2, 0.6]] as const) for (const b of live) {
+    const reach = reachOf(b.power), limit = (reach + 0.5) * spread, a0 = t - b.t;
+    ctx.beginPath();
+    b.cells.forEach((c, i) => {
+      const d = b.dist[i], near = clamp((limit - d) / (spread * 1.6)), g = billow(a0 - d * WAVE, hold, end) * lerp(0.35, 1, near);
+      if (g <= 0.04 || near <= 0) return;
+      const x = ((c % w) + 0.5) * T, y = (Math.floor(c / w) + 0.5) * T;
+      for (let k = 0; k < 2; k++) {
+        const an = hash(c, k, b.t) * TAU + a0 * 0.05 * (k ? 1 : -1), off = 5 + hash(c, k + 5) * 6, r = size * g * (0.84 + 0.22 * hash(c, k + 9, b.t));
+        const px = x + Math.cos(an) * off, py = y + Math.sin(an) * off;
+        ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU);
+      }
+    });
+    const tone = heat(b.power)[shade];
+    ctx.fillStyle = shade === 0 ? mix(tone, '#4b3853', clamp((a0 - 14) / 20)) : tone;
+    ctx.fill();
+  }
+  ctx.save(); ctx.beginPath();
+  sim.board.tiles.forEach((tile, c) => { if (tile === TILE.floor || tile === TILE.grate) ctx.rect((c % w) * T - 0.5, Math.floor(c / w) * T - 0.5, T + 1, T + 1); });
+  ctx.clip();
+  for (const b of live) {
+    const a = t - b.t; if (a > 16) continue;
+    const u = a / 16, p = centre(sim, b.cell);
+    ctx.strokeStyle = fade(heat(b.power)[2], (1 - u) * 0.8); ctx.lineWidth = 2 + 10 * (1 - u); ctx.beginPath(); ctx.arc(p.x, p.y, lerp(12, (reachOf(b.power) + 0.8) * T, ease(u)), 0, TAU); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** Light, wreckage and noise that sit on top of everybody. */
@@ -242,7 +256,7 @@ function drawAfter(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
   for (const b of sim.blasts) {
     const a = t - b.t; if (a < 0 || a > 50) continue;
     const p = centre(sim, b.cell), k = a < 5 ? a / 5 : 1 - (a - 5) / 45, R = (reachOf(b.power) + 1.4) * T;
-    glow(ctx, p.x, p.y, R * 1.25, heat(b.power)[1], 0.5 * k); glow(ctx, p.x, p.y, R * 0.6, heat(b.power)[2], 0.4 * k * k);
+    glow(ctx, p.x, p.y, R * 1.3, heat(b.power)[0], 0.42 * k);
   }
   if (sim.live.popAt > t && sim.snuffedAt > t) { const p = posOf(sim.live, t), pr = clamp(t / LOOP); glow(ctx, p.x, p.y, 58 + pr * 40, pr > 0.6 ? '#ff6a3a' : C.copper, 0.16 + pr * 0.3); }
   ctx.restore();
@@ -294,7 +308,6 @@ function drawAfter(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
   for (const b of sim.blasts) {
     const a = t - b.t; if (a < 0 || a > 62) continue;
     const p = centre(sim, b.cell), h = heat(b.power);
-    if (a < 18) { const u = a / 18; ctx.strokeStyle = fade(h[2], (1 - u) * 0.9); ctx.lineWidth = 2 + 9 * (1 - u); ctx.beginPath(); ctx.arc(p.x, p.y, lerp(12, (reachOf(b.power) + 0.5) * T, ease(u)), 0, TAU); ctx.stroke(); }
     if (a < 9) { const k = Math.sin((a / 9) * Math.PI), n = 8 + b.power * 2; ctx.fillStyle = h[2]; ctx.beginPath(); for (let i = 0; i < n * 2; i++) { const r = (i % 2 ? 0.42 : 1) * (34 + b.power * 13) * k * (0.8 + hash(i, b.t) * 0.4), an = (i / (n * 2)) * TAU + b.t; ctx.lineTo(p.x + Math.cos(an) * r, p.y + Math.sin(an) * r); } ctx.fill(); }
   }
   for (const b of sim.blasts) if (b.power > 1) {
@@ -322,7 +335,18 @@ function finale(ctx: Ctx, sim: Sim, t: number) {
   if (!king || king.armor < 6) return;
   const p = centre(sim, king.cell), x = p.x + T, y = p.y + T, s = (t - king.diedAt - 34) / HZ;
   if (s < 0) return;
-  if (s < 0.9) { const u = s / 0.9; for (const [k, tone] of [[1, '#ef3f8f'], [0.78, '#ffc933'], [0.5, '#fffbe0']] as const) { ctx.fillStyle = tone; ctx.beginPath(); for (let i = 0; i < 14; i++) { const an = (i / 14) * TAU, d = 78 * ease(u * 1.6) * k, r = 62 * k * backOut(clamp(u * 4)) * (1 - smooth((u - 0.35) / 0.65)); if (r > 0) { ctx.moveTo(x + Math.cos(an) * d + r, y + Math.sin(an) * d); ctx.arc(x + Math.cos(an) * d, y + Math.sin(an) * d, r, 0, TAU); } } ctx.fill(); } }
+  // Three quick ones across his chest, then all of him.
+  for (const [wait, dx, dy, big] of [[0, -40, -30, 0.55], [0.1, 42, -8, 0.6], [0.2, 0, -10, 1.5]] as const) {
+    const u = (s - wait) / (0.5 + big * 0.35); if (u <= 0 || u >= 1) continue;
+    for (const [k, tone, end] of [[1, '#f0407f', 1], [0.8, '#ffc933', 0.82], [0.56, '#fffbe0', 0.6]] as const) {
+      ctx.fillStyle = tone; ctx.beginPath();
+      const g = backOut(clamp(u * 5)) * (1 - smooth((u - 0.3) / (end - 0.3))) * big;
+      if (g <= 0) continue;
+      ctx.arc(x + dx, y + dy, 96 * k * g, 0, TAU);
+      for (let i = 0; i < 13; i++) { const an = (i / 13) * TAU + hash(i, 8), d = 96 * k * big * ease(u * 2.4), r = (44 + hash(i, 9) * 26) * k * g; ctx.moveTo(x + dx + Math.cos(an) * d + r, y + dy + Math.sin(an) * d); ctx.arc(x + dx + Math.cos(an) * d, y + dy + Math.sin(an) * d, r, 0, TAU); }
+      ctx.fill();
+    }
+  }
   for (let i = 0; i < 22; i++) {
     const an = (i / 22) * TAU + hash(i), d = (1 - Math.exp(-s * 2.6)) * (120 + hash(i, 1) * 170), z = Math.max(0, (320 + hash(i, 2) * 160) * s - 420 * s * s);
     ctx.save(); ctx.translate(x + Math.cos(an) * d, y + Math.sin(an) * d * 0.7 - z); ctx.rotate(an + s * 8 * Math.exp(-s * 1.2)); const L = 9 + hash(i, 3) * 13;

@@ -6,6 +6,8 @@
 import { LOOP } from './sim.ts';
 
 const SIXTEENTH = LOOP / 64;
+/** Resting level of the band against the bangs. */
+const BAND = 0.72;
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 /** Am, F, Dm, E7. */
 const CHORDS = [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 62]];
@@ -33,7 +35,7 @@ export class Audio {
     squash.threshold.value = -16; squash.ratio.value = 5; squash.attack.value = 0.004; squash.release.value = 0.16;
     this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.8;
     this.master.connect(squash).connect(ctx.destination);
-    this.band = ctx.createGain(); this.band.gain.value = 0.5; this.band.connect(this.master);
+    this.band = ctx.createGain(); this.band.gain.value = BAND; this.band.connect(this.master);
     this.fx = ctx.createGain(); this.fx.gain.value = 0.9; this.fx.connect(this.master);
 
     this.hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -79,12 +81,12 @@ export class Audio {
     }
   }
   rewindBand() { this.next = 0; }
-  duck(level: number, over = 0.04) { if (this.ctx) this.band.gain.setTargetAtTime(level * 0.5, this.ctx.currentTime, over); }
+  duck(level: number, over = 0.04) { if (this.ctx) this.band.gain.setTargetAtTime(level * BAND, this.ctx.currentTime, over); }
 
   private beat(i: number, t: number, players: number, len: number) {
     const bar = i >> 4, s = i & 15, chord = CHORDS[bar], eighth = i >> 1;
     // You: a ticking clock and a heartbeat.
-    if (s % 4 === 0) this.ping(t, s % 8 ? 1500 : 1900, 0.028, 0.09, 'square');
+    if (s % 4 === 0) this.ping(t, s % 8 ? 1500 : 1900, 0.03, 0.2, 'square');
     if (s === 0 || s === 8) this.thump(t, 118, 46, 0.14, 0.5);
     if (s === 0 || s === 6) this.tuba(t, ROOTS[bar], 0.2, 0.32);
     if (players >= 2) {
@@ -92,12 +94,12 @@ export class Audio {
       if (s % 8 === 4) for (const m of chord) this.reed(t, m + 12, len * 1.5, 0.07);
     }
     if (players >= 3) {
-      if (s % 2 === 0) this.puff(t, s % 4 === 2 ? 0.07 : 0.03, s % 4 === 2 ? 0.075 : 0.035);
-      if (s === 4 || s === 12) this.anvil(t, 0.12); if (s === 11 && bar % 2) this.anvil(t, 0.05);
+      if (s % 2 === 0) this.puff(t, s % 4 === 2 ? 0.08 : 0.035, s % 4 === 2 ? 0.2 : 0.09);
+      if (s === 4 || s === 12) this.anvil(t, 0.22); if (s === 11 && bar % 2) this.anvil(t, 0.1);
     }
-    if (players >= 4 && s % 2 === 0) { const arp = [0, 1, 2, 1, 0, 2, 1, 2][eighth % 8]; this.box(t, chord[arp] + 24, 0.085); }
+    if (players >= 4 && s % 2 === 0) { const arp = [0, 1, 2, 1, 0, 2, 1, 2][eighth % 8]; this.box(t, chord[arp] + 24, 0.15); }
     if (players >= 5 && s % 2 === 0 && TUNE[eighth]) this.pipe(t, TUNE[eighth], len * (TUNE[(eighth + 1) % 32] ? 1.9 : 3.6), 0.12);
-    if (players >= 6) { if (s % 2 === 0 && UNDER[eighth]) this.pipe(t, UNDER[eighth], len * 6, 0.075); if (s % 4 === 3) this.puff(t, 0.05, 0.03); }
+    if (players >= 6) { if (s % 2 === 0 && UNDER[eighth]) this.pipe(t, UNDER[eighth], len * 6, 0.1); if (s % 4 === 3) this.puff(t, 0.05, 0.08); }
   }
 
   private env(t: number, peak: number, attack: number, decay: number, out: AudioNode): GainNode {

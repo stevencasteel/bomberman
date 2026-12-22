@@ -48,13 +48,24 @@ export function layersOf(level: Level, b: Board, scale: number): Layers {
 
 const at = (b: Board, x: number, y: number) => (x < 0 || y < 0 || x >= b.w || y >= b.h ? TILE.void : b.tiles[y * b.w + x]);
 
+/** Many cells, one path, one fill: no seams. Corners are rounded only where the shape really turns. */
+function mass(ctx: Ctx, cells: [number, number][], solid: (x: number, y: number) => boolean, fill: string, r: number, grow = 0, drop = 0) {
+  ctx.fillStyle = fill; ctx.beginPath();
+  for (const [x, y] of cells) {
+    const u = solid(x, y - 1), d = solid(x, y + 1), l = solid(x - 1, y), e = solid(x + 1, y);
+    const x0 = x * T - (l ? 0 : grow), y0 = y * T - (u ? 0 : grow), x1 = x * T + T + (e ? 0 : grow), y1 = y * T + T + (d ? 0 : grow + drop);
+    ctx.roundRect(x0, y0, x1 - x0, y1 - y0, [u || l ? 0 : r, u || e ? 0 : r, d || e ? 0 : r, d || l ? 0 : r]);
+  }
+  ctx.fill();
+}
+
 function paintFloor(ctx: Ctx, b: Board, act: Act, shell: boolean[]) {
   // The slab everything stands on.
-  for (let c = 0; c < shell.length; c++) if (shell[c] || (b.tiles[c] !== TILE.wall && b.tiles[c] !== TILE.void)) {
-    const x = (c % b.w) * T, y = Math.floor(c / b.w) * T;
-    rect(ctx, x - 5, y - 5, T + 10, T + 10 + 20, C.ink, 14);
-  }
-  for (let c = 0; c < shell.length; c++) if (shell[c]) rect(ctx, (c % b.w) * T, Math.floor(c / b.w) * T, T, T + 20, mix(act.face, C.ink, 0.45), 9);
+  const inside = (x: number, y: number) => { if (x < 0 || y < 0 || x >= b.w || y >= b.h) return false; const c = y * b.w + x; return shell[c] || (b.tiles[c] !== TILE.wall && b.tiles[c] !== TILE.void); };
+  const all: [number, number][] = [];
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (inside(x, y)) all.push([x, y]);
+  mass(ctx, all, inside, C.ink, 14, 4.5, 20);
+  mass(ctx, all, inside, mix(act.face, C.ink, 0.42), 10, 0, 19);
 
   for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
     const t = at(b, x, y), px = x * T, py = y * T;
@@ -100,28 +111,29 @@ function paintWalls(ctx: Ctx, b: Board, act: Act, shell: boolean[]) {
   const open = (x: number, y: number) => { const t = at(b, x, y); return t === TILE.floor || t === TILE.grate; };
   const cells: [number, number][] = [];
   for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (wall(x, y)) cells.push([x, y]);
-  const R = 10;
-  const corners = (x: number, y: number) => [
-    !wall(x, y - 1) && !wall(x - 1, y) ? R : 0, !wall(x, y - 1) && !wall(x + 1, y) ? R : 0,
-    !wall(x, y + 1) && !wall(x + 1, y) ? R : 0, !wall(x, y + 1) && !wall(x - 1, y) ? R : 0,
-  ];
+  mass(ctx, cells, wall, C.ink, 12, 2.6);
+  mass(ctx, cells, wall, act.face, 10);
+  // Tops, cut short wherever a front face shows below them.
+  ctx.fillStyle = act.top; ctx.beginPath();
   for (const [x, y] of cells) {
-    const r = corners(x, y);
-    ctx.fillStyle = C.ink; ctx.beginPath();
-    ctx.roundRect(x * T - 2.5, y * T - 2.5, T + 5, T + 5, r.map(v => (v ? v + 2 : 0))); ctx.fill();
+    const low = open(x, y + 1), u = wall(x, y - 1), l = wall(x - 1, y), e = wall(x + 1, y), d = wall(x, y + 1);
+    const r = low ? 6 : 10;
+    ctx.roundRect(x * T, y * T, T, low ? T - FACE : T, [u || l ? 0 : 10, u || e ? 0 : 10, d || e ? 0 : r, d || l ? 0 : r]);
   }
-  for (const [x, y] of cells) rect(ctx, x * T, y * T, T, T, act.face, corners(x, y));
+  ctx.fill();
+  const worn = mix(act.top, act.face, 0.38), lit = mix(act.top, act.rim, 0.42);
   for (const [x, y] of cells) {
-    const low = open(x, y + 1), r = corners(x, y);
-    const h = low ? T - FACE : T;
-    rect(ctx, x * T, y * T, T, h, act.top, low ? [r[0], r[1], wall(x + 1, y) ? 0 : 5, wall(x - 1, y) ? 0 : 5] : r);
+    const px = x * T, py = y * T, low = open(x, y + 1), h = low ? T - FACE : T, n = hash(x, y, 7);
+    // Courses of brick, just enough to stop the walls being blank.
+    for (let k = 0; k < 3; k++) if (hash(x, y, k + 20) < 0.42) { const bx = px + 6 + hash(x, y, k + 30) * 18, by = py + 8 + k * (h / 3.2); line(ctx, [bx, by, bx + 8 + hash(x, y, k + 40) * 10, by], worn, 2); }
     if (low) {
-      rect(ctx, x * T, y * T + h - 2.5, T, 2.5, act.rim);
-      if (hash(x, y, 7) < 0.3) for (let i = 0; i < 3; i++) rect(ctx, x * T + 14 + i * 8, y * T + h + 5, 4, 7, mix(act.face, C.ink, 0.5), 2);
-      else { disc(ctx, x * T + 8, y * T + h + 8, 1.8, act.top); disc(ctx, x * T + T - 8, y * T + h + 8, 1.8, act.top); }
-    } else if (open(x, y - 1)) rect(ctx, x * T, y * T, T, 2, mix(act.top, act.rim, 0.45), [r[0], r[1], 0, 0]);
-    if (open(x + 1, y) && !low) rect(ctx, x * T + T - 2, y * T, 2, T, mix(act.top, act.face, 0.6));
-    if (open(x - 1, y) && !low) rect(ctx, x * T, y * T, 2, T, mix(act.top, act.rim, 0.4));
+      rect(ctx, px, py + h - 2.5, T, 2.5, act.rim);
+      const fy = py + h;
+      if (n < 0.3) paintProp(ctx, px + T / 2, fy, act);
+      else { disc(ctx, px + 8, fy + 8.5, 1.8, act.top); disc(ctx, px + T - 8, fy + 8.5, 1.8, act.top); }
+    } else if (open(x, y - 1)) rect(ctx, px, py, T, 2, lit);
+    if (open(x + 1, y)) rect(ctx, px + T - 2, py, 2, h, worn);
+    if (open(x - 1, y)) rect(ctx, px, py, 2, h, lit);
   }
   // Pipe mouths.
   let pair = 0;
@@ -130,12 +142,30 @@ function paintWalls(ctx: Ctx, b: Board, act: Act, shell: boolean[]) {
     if (seen.has(a)) continue;
     seen.add(a); seen.add(z);
     const tint = [C.gold, C.mint, C.roseLight][pair++ % 3];
+    // The run between two mouths, when it's a straight one, laid over the wall so you can see where it goes.
+    const ax = a % b.w, ay = Math.floor(a / b.w), zx = z % b.w, zy = Math.floor(z / b.w);
+    if (ay === zy && Math.abs(zx - ax) > 1) {
+      const x0 = (Math.min(ax, zx) + 0.5) * T, x1 = (Math.max(ax, zx) + 0.5) * T, y = (ay + 0.5) * T;
+      rect(ctx, x0, y - 13, x1 - x0, 26, C.ink); rect(ctx, x0, y - 10, x1 - x0, 20, C.copperDark); rect(ctx, x0, y - 7.5, x1 - x0, 6, C.copper);
+      for (let x = x0 + T / 2; x < x1; x += T) rect(ctx, x - 4, y - 14, 8, 28, C.ink, 3), rect(ctx, x - 2, y - 11.5, 4, 23, tint, 1.5);
+    }
     for (const c of [a, z]) {
       const x = c % b.w, y = Math.floor(c / b.w);
-      const d = [0, 1, 2, 3].find(k => open(x + DX[k], y + DY[k])) ?? 1;
+      const d = [1, 3, 2, 0].find(k => open(x + DX[k], y + DY[k])) ?? 1;
       paintMouth(ctx, x * T + T / 2, y * T + T / 2, d, tint);
     }
   }
+}
+
+/** Something on the wall: cups in the scullery, dials in the boilerworks, embers in the furnace. */
+function paintProp(ctx: Ctx, x: number, y: number, act: Act) {
+  if (act === ACTS[1]) {
+    line(ctx, [x - 17, y + 3, x + 17, y + 3], mix(act.face, C.ink, 0.5), 2);
+    for (const [k, tone] of [[-11, C.cream], [0, C.mint], [11, C.roseLight]] as const) { rect(ctx, x + k - 4, y + 4, 8, 8.5, mix(tone, act.face, 0.32), [1, 1, 4, 4]); rect(ctx, x + k - 4, y + 4, 8, 2, mix(tone, act.face, 0.05), 1); }
+  } else if (act === ACTS[2]) {
+    disc(ctx, x, y + 7.5, 8.2, C.ink); disc(ctx, x, y + 7.5, 6.2, C.cream); line(ctx, [x, y + 7.5, x + 3, y + 4], C.hot, 1.8);
+    for (const k of [-1, 1]) { line(ctx, [x + k * 9, y + 7.5, x + k * 20, y + 7.5], mix(C.copper, act.face, 0.35), 3.4); }
+  } else for (let i = -2; i <= 2; i++) { rect(ctx, x + i * 7 - 2.6, y + 3, 5.2, 10, C.ink, 2.4); rect(ctx, x + i * 7 - 1.5, y + 5.5, 3, 6.4, i % 2 ? C.gold : C.copper, 1.5); }
 }
 
 function paintMouth(ctx: Ctx, x: number, y: number, dir: number, tint: string) {

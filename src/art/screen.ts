@@ -79,7 +79,7 @@ function drawHeader(ctx: Ctx, g: Game, { w, time }: View, u: number, titleK: num
     letter(ctx, 'encore', w / 2 + 6 * u, 49.5 * u, { size: 11 * u, align: 'center', color: C.gold });
     return;
   }
-  const line = g.toastAge < 4 ? g.toast : g.phase === 'ready' || g.phase === 'run' ? g.level.say?.[Math.min(g.echoes.length, g.level.say.length - 1)] ?? '' : '';
+  const line = g.toastAge < 4 ? g.toast : g.phase === 'ready' || g.phase === 'run' ? (g.controls.touch && g.index === 0 ? 'drag to walk. tap to blow your top.' : g.level.say?.[Math.min(g.echoes.length, g.level.say.length - 1)] ?? '') : '';
   if (!line) return;
   const a = g.toastAge < 4 ? clamp((4 - g.toastAge) * 2) : clamp(g.phase === 'ready' ? g.wait * 4 + (g.t > 0 ? 1 : 0) : 1) * (1 - g.slide);
   letter(ctx, line, w / 2, lerp(49, 124, titleK) * u, { size: 11.5 * u, align: 'center', color: g.toastAge < 4 ? C.gold : mix(C.cream, '#b79ab8', 0.25), alpha: a });
@@ -103,8 +103,23 @@ export function drawTitle(ctx: Ctx, cx: number, y: number, size: number, time: n
   });
 }
 
+export const touchButtons = (w: number, u: number) => {
+  const r = Math.max(22, 22 * u), y = r + 12;
+  return [
+    { action: 'rooms' as const, label: '*', x: r + 14, y, r }, { action: 'undo' as const, label: '←', x: w - r - 14, y, r }, { action: 'hint' as const, label: '?', x: w - r * 3.4 - 14, y, r },
+  ];
+};
+
 function drawKeys(ctx: Ctx, g: Game, { w, h }: View, u: number) {
-  if (g.picking || g.controls.touch) return;
+  if (g.picking) return;
+  if (g.controls.touch) {
+    for (const b of touchButtons(w, u)) {
+      if (b.action === 'undo' && !g.echoes.length && g.phase !== 'run') continue;
+      if (b.action === 'hint' && g.tries < 2) continue;
+      disc(ctx, b.x, b.y, b.r, '#ffffff1f'); letter(ctx, b.label, b.x, b.y - b.r * 0.36, { size: b.r * 0.72, align: 'center' });
+    }
+    return;
+  }
   const size = 8.5 * u, row = (items: [string, string, boolean?][], x: number, right: boolean) => {
     let y = h - 34 * u;
     for (const [k, label, lit] of items) {
@@ -121,7 +136,7 @@ function drawKeys(ctx: Ctx, g: Game, { w, h }: View, u: number) {
   right.push(['esc', 'rooms']);
   if (g.tries >= 2) right.push(['H', g.hinting ? 'hide hint' : 'hint', g.tries >= 3 && !g.hinting]);
   if (g.tries >= 4 && g.index < LEVELS.length - 1) right.push(['N', 'skip room']);
-  if (g.echoes.length || g.phase === 'run') right.push(['Z', g.phase === 'run' ? 'scrap this take' : 'take one back', g.toastAge < 4 && g.toast.startsWith('no more')]);
+  if (!g.sim.won && (g.echoes.length || g.phase === 'run')) right.push(['Z', g.phase === 'run' ? 'scrap this take' : 'take one back', g.toastAge < 4 && g.toast.startsWith('no more')]);
   row(left, 22 * u, false); row(right, w - 22 * u, true);
 }
 

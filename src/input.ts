@@ -77,6 +77,8 @@ export class Controls {
     if (b(5) || b(7)) { this.hurry = true; this.padDown.add(99); } else if (this.padDown.delete(99)) this.hurry = false;
   }
 
+  /** For on-screen buttons: acts as a key, and forgets the finger that pressed it. */
+  fire(a: Action | null) { this.drag = null; this.dirs = []; this.tap = null; if (a) this.fired.add(a); }
   took(a: Action) { return this.fired.delete(a); }
   peek(a: Action) { return this.fired.has(a); }
   get wantsToMove() { return this.dirs.length > 0 || this.tap !== null; }

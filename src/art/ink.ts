@@ -32,7 +32,7 @@ export const ACTS: Record<1 | 2 | 3, Act> = {
 const HEAT: [string, string, string][] = [
   ['#e8452f', '#ff9a34', '#fff1c4'],
   ['#ff7a1f', '#ffc933', '#fffbe0'],
-  ['#ef3f8f', '#ff9d6b', '#fff6d8'],
+  ['#f0407f', '#ffb84a', '#fff8dc'],
   ['#8b4dff', '#ff7fd1', '#fff4fb'],
   ['#2f7dff', '#7fe0ff', '#ffffff'],
   ['#18c9b0', '#c8ffef', '#ffffff'],
