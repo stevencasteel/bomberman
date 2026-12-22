@@ -5,6 +5,7 @@ import { Game } from './game.ts';
 import { drawFrame, roomTile, touchButtons, unit } from './art/screen.ts';
 import { LEVELS } from './levels.ts';
 import * as cast from './art/cast.ts';
+import * as originals from './art/originals.ts';
 import * as ink from './art/ink.ts';
 import * as room from './art/room.ts';
 import * as screen from './art/screen.ts';
@@ -43,7 +44,7 @@ function draw(seconds: number) {
 if (new URLSearchParams(location.search).has('bench')) {
   let now = 0;
   Object.assign(window, {
-    bench: { game, controls, art: { ...cast, ...ink, ...room, ...screen }, advance(seconds: number) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { now += 1 / 60; game.update(1 / 60); } draw(now); return now; } },
+    bench: { game, controls, art: { ...cast, ...originals, ...ink, ...room, ...screen }, advance(seconds: number) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { now += 1 / 60; game.update(1 / 60); } draw(now); return now; } },
   });
   draw(0);
 } else {

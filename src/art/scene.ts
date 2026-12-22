@@ -5,7 +5,8 @@
 import { C, T, TAU, backOut, clamp, disc, ease, fade, glow, hash, heat, lerp, line, mix, oval, rect, smooth, type Ctx } from './ink.ts';
 import { letter } from './letters.ts';
 import { layersOf } from './room.ts';
-import { drawCrate, drawGate, drawImp, drawKeg, drawKettle, drawKing, drawLid, drawPlate } from './cast.ts';
+import { drawGate, drawKeg, drawKettle, drawLid, drawPlate } from './cast.ts';
+import { MINION_COLORS, drawCrate, drawCrown, drawImp, drawKing, drawPart } from './originals.ts';
 import { GAPE, HZ, LINGER, LOOP, STEP, TILE, WAVE, impAt, reachOf, type Forecast, type Self, type Sim } from '../sim.ts';
 
 export type SceneMode = 'ready' | 'run' | 'rewind' | 'replay';
@@ -82,7 +83,7 @@ export function drawScene(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
   const put = (y: number, draw: () => void) => cast.push({ y, draw });
   const stand = (x: number, y: number, draw: () => void) => { ctx.save(); ctx.translate(x, y); draw(); ctx.restore(); };
 
-  for (const c of board.crates) if (!gone(sim.crateGone.get(c) ?? Infinity)) put(Math.floor(c / w) * T + 40, () => drawCrate(ctx, (c % w) * T, Math.floor(c / w) * T));
+  for (const c of board.crates) if (!gone(sim.crateGone.get(c) ?? Infinity)) put(Math.floor(c / w) * T + 40, () => drawCrate(ctx, (c % w) * T, Math.floor(c / w) * T, level.act === 3));
   for (const g of board.gates) {
     const openAt = (k: number) => (sim.gateLog[clamp(k, 0, sim.t)] >> g.id & 1);
     let shut = 0; const n = 8;
@@ -138,7 +139,7 @@ function putKing(sim: Sim, cell: number, t: number, o: SceneOpts, put: (y: numbe
   put(y - 12, () => stand(x, y, () => drawKing(ctx, {
     time: o.mode === 'ready' ? o.time : t / HZ, armor: king.armor, stage: king.armor >= 6 ? 2 : king.armor - 3,
     flinch: hit ? clamp(1 - (t - hit.t) / 30) : dead ? clamp(1 - since / 50) : 0, jump, gape: dead ? 1 : clamp(gapeAt(sim, t)), lookX: (me.x - x) / d, lookY: (me.y - y) / d,
-    dying: dead ? (last ? clamp(since / 34) : clamp(1 - since / 60)) : 0, rage: 0,
+    dying: dead ? (last ? clamp(since / 34) : clamp(1 - since / 60)) : 0,
   })));
 }
 
@@ -324,7 +325,7 @@ function drawAfter(ctx: Ctx, sim: Sim, t: number, o: SceneOpts) {
     if (s < 0.07) { ctx.save(); ctx.translate(x, y + FEET); ctx.scale(1 + s * 6, 1 - s * 5); oval(ctx, 0, -14, 18, 16, '#fff'); ctx.restore(); }
     for (let k = 0; k < 10; k++) {
       const an = (k / 10) * TAU + hash(i.id, k), d = (1 - Math.exp(-s * 7)) * (30 + hash(i.id, k, 1) * 34), r = (5 + hash(i.id, k, 2) * 6) * (1 - ease(s / 0.8));
-      disc(ctx, x + Math.cos(an) * d, y + Math.sin(an) * d - s * 22, r + 2.4 * clamp(r), C.ink); disc(ctx, x + Math.cos(an) * d, y + Math.sin(an) * d - s * 22, r, k % 3 ? C.rose : C.roseLight);
+      disc(ctx, x + Math.cos(an) * d, y + Math.sin(an) * d - s * 22, r + 2.4 * clamp(r), C.ink); disc(ctx, x + Math.cos(an) * d, y + Math.sin(an) * d - s * 22, r, k % 3 ? MINION_COLORS[i.path.length > 1 ? 1 : 0] : '#ffffff');
     }
     if (i.armor > 1) { const z = Math.max(0, 330 * s - 520 * s * s); ctx.save(); ctx.globalAlpha = clamp((0.9 - s) * 5); ctx.translate(x + s * 34, y - z); ctx.rotate(s * 13); oval(ctx, 0, 0, 20, 11, C.ink); oval(ctx, 0, -1, 17, 8, C.iron); oval(ctx, 0, 0, 12, 4.5, C.ironDark); ctx.restore(); }
   }
@@ -386,15 +387,13 @@ function finale(ctx: Ctx, sim: Sim, t: number) {
       ctx.fill();
     }
   }
+  const PARTS = ['stack', 'plate', 'gauge', 'bolt', 'fist', 'plate', 'wheel', 'bolt', 'spike', 'pipe', 'bolt'] as const;
   for (let i = 0; i < 22; i++) {
     const an = (i / 22) * TAU + hash(i), d = (1 - Math.exp(-s * 2.6)) * (120 + hash(i, 1) * 170), z = Math.max(0, (320 + hash(i, 2) * 160) * s - 420 * s * s);
-    ctx.save(); ctx.translate(x + Math.cos(an) * d, y + Math.sin(an) * d * 0.7 - z); ctx.rotate(an + s * 8 * Math.exp(-s * 1.2)); const L = 9 + hash(i, 3) * 13;
-    rect(ctx, -L - 3, -9, L * 2 + 6, 18, C.ink, 5); rect(ctx, -L, -6, L * 2, 12, ['#6b5f84', '#8c86a6', C.goldDark, '#50466a'][i % 4], 3); ctx.restore();
+    ctx.save(); ctx.translate(x + Math.cos(an) * d, y + Math.sin(an) * d * 0.7 - z); ctx.rotate(an + s * 8 * Math.exp(-s * 1.2)); ctx.scale(1.15, 1.15); drawPart(ctx, PARTS[i % PARTS.length]); ctx.restore();
   }
   // The crown takes the long way down.
   const f = Math.min(s, 1.5), cz = 560 * f - 373 * f * f;
-  ctx.save(); ctx.translate(x, y + 30 - Math.max(0, cz)); ctx.rotate(s < 1.5 ? f * 9.42 : 0.12);
-  ctx.beginPath(); for (const [a, b] of [[-30, 12], [-35, -18], [-18, -4], [0, -26], [18, -4], [35, -18], [30, 12]]) ctx.lineTo(a, b); ctx.closePath(); ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.lineWidth = 8; ctx.stroke(); ctx.fillStyle = C.gold; ctx.fill(); rect(ctx, -30, 5, 60, 7, C.goldDark, 3);
-  ctx.restore();
+  ctx.save(); ctx.translate(x, y + 34 - Math.max(0, cz)); drawCrown(ctx, 0, 0, s < 1.5 ? f * 9.42 : 0.12, true); ctx.restore();
 }
 
