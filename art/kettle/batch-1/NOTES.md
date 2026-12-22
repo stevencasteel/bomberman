@@ -86,3 +86,45 @@ The rival: a very tall, thin, slightly leaning chrome percolator with a black fo
 A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
 ~~~
 
+## [E1](E1.png)
+
+References in order — [blockouts/E1.jpg](blockouts/E1.jpg)
+
+~~~text
+Canvas: square. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+A small enemy: a round-bottomed wind-up egg timer, white enamel below and butter yellow above, with black minute marks round the dial and a chunky white grip on top with one red pointer. Two black bead eyes are half hidden by the edge of the dial, which gives it a permanent scowl. It can't fall over, so it rocks after you, ticking, and rings just before it goes off. Tilted mid-rock, furious and tiny.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [E2](E2.png)
+
+References in order — [blockouts/E2.jpg](blockouts/E2.jpg)
+
+~~~text
+Canvas: square. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+A small enemy: a teal-painted wooden hourglass caught tumbling end over end. Coral pink sand runs through clear glass, and its eyes are two loose black beads lying on top of the sand inside, so they drop to the other end every time it flips. Dizzy, determined, running out of time.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [E3](E3.png)
+
+References in order — [blockouts/E3.jpg](blockouts/E3.jpg)
+
+~~~text
+Canvas: square. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+A small enemy: a chrome winged corkscrew balanced on the tip of its screw, with a bright red ring for a head, a bell-shaped body with two black bead eyes, and two lever arms with red grips thrown high in the air. As it drills down into the tray its arms go up, as if cheering. Manic and delighted with itself.
+
+A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
