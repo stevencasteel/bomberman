@@ -1,10 +1,10 @@
 /** Keyboard, gamepad and touch, boiled down to: which way, blow, and a few one-shot actions. */
 import type { Dir, Input } from './sim.ts';
 
-export type Action = 'pop' | 'undo' | 'reset' | 'hint' | 'mute' | 'rooms' | 'skip';
+export type Action = 'pop' | 'undo' | 'reset' | 'hint' | 'mute' | 'rooms' | 'skip' | 'night';
 const DIRS: Record<string, Dir> = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 const ACTIONS: Record<string, Action> = {
-  KeyX: 'pop', Space: 'pop', Enter: 'pop', KeyZ: 'undo', Backspace: 'undo', KeyR: 'reset', KeyH: 'hint', KeyM: 'mute', Escape: 'rooms', KeyP: 'rooms', KeyN: 'skip',
+  KeyX: 'pop', Space: 'pop', Enter: 'pop', KeyZ: 'undo', Backspace: 'undo', KeyR: 'reset', KeyH: 'hint', KeyM: 'mute', Escape: 'rooms', KeyP: 'rooms', KeyN: 'skip', KeyG: 'night',
 };
 
 export class Controls {

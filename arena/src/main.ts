@@ -7,11 +7,13 @@ import { CONFIG as C } from './config';
 import { Input } from './input';
 import { Game } from './game';
 import { render } from './render';
+import { footerKeyAt } from './render/hud';
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d');
 if (!ctx) throw new Error('Canvas 2D is required.');
 const context = ctx;
 const input = new Input(), game = new Game(), sound=new Sound(), band=new Band(), effects=new Effects();
+input.touch(canvas);
 let epoch=game.epoch;
 /** `?qa=1` hands the clock to the deterministic capture bridge in qa.ts (never loaded otherwise). */
 const qaMode = new URLSearchParams(location.search).has('qa');
@@ -33,6 +35,8 @@ function resize() {
 function focusChanged() { if(qaMode)return; suspended = document.hidden || !document.hasFocus(); input.clear(); last = 0; accumulator = 0; game.sync();sound.state(game.soundEnabled,!suspended);if(suspended){band.duck(0,0.02);band.whistle(0);} }
 /** One fixed 60 Hz simulation step plus its feedback fan-out. Shared by the real loop and the QA bridge. */
 function tick() {
+  if (!qaMode) input.poll();
+  if (input.take('rooms')) leave();
   game.update(input);
   music();
   if(epoch!==game.epoch){effects.reset();sound.reset();epoch=game.epoch;}
@@ -40,6 +44,17 @@ function tick() {
   sound.fuse(game.bombs.some(b=>b.fuse<.7),!game.dead&&game.bombs.some(b=>Number.isFinite(b.fuse)));
   if(game.bestTime!==savedBest){savedBest=game.bestTime;if(!qaMode)try{localStorage.setItem(BEST_KEY,String(savedBest));}catch{ /* best time is a nicety */ }}
 }
+/** Back up to the rooms: they are the page around this one, or the page above it. */
+function leave() {
+  input.clear(); band.duck(0, 0.02); band.whistle(0);
+  if (location.hash === '#from-the-rooms' && parent !== window) parent.postMessage('full-steam:rooms', '*'); else if (!qaMode) location.href = '../index.html';
+}
+// The footer's keys can be tapped, too.
+canvas.addEventListener('pointerdown', e => {
+  const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * C.size, y = (e.clientY - r.top) / r.height * C.size;
+  if (y < C.size - 50) return;
+  const hit = footerKeyAt(x); if (hit) input.tap(hit);
+}, true);
 let bar = 0;
 /** The band keeps the shift's time: past selves go off on its beats, and each one brings an instrument. */
 function music() {

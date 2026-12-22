@@ -280,7 +280,7 @@ function paintWorksFloor(g: Ctx, floor: Floor) {
   g.fillStyle = '#9fc4c9';
   g.font = '800 15px ui-monospace, SFMono-Regular, Menlo, monospace';
   g.textAlign = 'center';
-  g.fillText('B-01', 7.5 * T, 6.5 * T + 6);
+  g.fillText(`B-0${FLOORS.indexOf(floor) + 1}`, 7.5 * T, 6.5 * T + 6);
   g.globalAlpha = 1;
   // Cool work-light pools baked into the deck.
   g.globalCompositeOperation = 'lighter';

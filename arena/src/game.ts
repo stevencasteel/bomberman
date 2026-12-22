@@ -346,7 +346,7 @@ export class Game {
       this.emit('echo', t.x[0], t.y[0]);
     }
     this.take = { x: [], y: [], face: [], walk: [] };
-    if (this.floor === 1) { if (this.pops === 1) this.say('THAT TAKE LOOPS BEHIND YOU NOW', 3.4); else if (this.pops === 3) this.say('GET CAUGHT IN YOUR OWN STEAM: STRONGER BANG', 3.6); }
+    if (this.floor === 1) { if (this.pops === 1) this.say('THAT TAKE LOOPS BEHIND YOU NOW', 3.4); else if (this.pops === 3) this.say('GET CAUGHT IN YOUR OWN STEAM: BIGGER BANG', 3.6); }
   }
 
   private steam(col: number, row: number, power: number, from: number, base: number, by: Set<number> | null) {
@@ -627,7 +627,7 @@ export class Game {
     this.emit('explode',x,y,bomb.id%5);
     // A flame-triggered bomb extends its chain if the previous link blew within the window; otherwise it starts one.
     const combo:Combo=bomb.combo&&this.time-bomb.combo.at<=C.comboWindow?bomb.combo:{count:0,at:0};
-    combo.count++;combo.at=this.time;if(combo.count>=2)this.emit('combo',x,y,combo.count);
+    combo.count++;combo.at=this.time;
     this.bombs = this.bombs.filter(b => b.id !== bomb.id);
     const cells = [{ col: bomb.col, row: bomb.row }];
     for (const [dx, dy] of Object.values(DIRECTIONS)) for (let n = 1; n <= bomb.range; n++) {

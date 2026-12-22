@@ -4,11 +4,16 @@
 
 ![Cover](public/cover.png)
 
-A one-button puzzle game about chain-reacting with your own past selves. Nineteen short rooms, the last three with a cross king in them. Runs in a browser, no downloads, no asset files: every picture, letter and note is made in code.
+A one-button game about chain-reacting with your own past selves, played two ways:
+
+- **The rooms.** Nineteen short, hand-made puzzles where time really does rewind. The last three have a cross king in them.
+- **The night shift.** The same kettle in real time, on five floors of imps, two bomb-dropping rivals and the Boiler King. Nothing rewinds; your last few takes just keep looping behind you. Press G on the title, or pick it from the room list.
+
+Runs in a browser, no downloads, no asset files: every picture, letter and note is made in code.
 
 [Play it](https://stevencasteel.github.io/bomberman/)
 
-## How it works
+## How the rooms work
 
 - **A loop is eight seconds.** Walk somewhere and blow (or wait, and you will anyway). Time rewinds, and that take plays back beside you while you record the next one.
 - **Blasts don't hurt you. They set you off.** Anyone caught in one goes off a beat later, and reaches one step further. So don't run from the blast: run into it.
@@ -29,6 +34,16 @@ A one-button puzzle game about chain-reacting with your own past selves. Ninetee
 
 Gamepads work. On a phone: drag to walk, tap to blow, second finger to hurry.
 
+## How the night shift works
+
+- **Blow, and that take loops.** A mint you walks the same steps and goes off in the same place, on the beat, over and over. You can keep three, then more.
+- **Your steam never hurts you.** Everyone else's bombs do, and so do imps. But a bomb caught in your steam goes off early.
+- **Get caught in a past self's steam and your next bang is bigger.** That's how you get through the King's plating.
+- **The Welder and the Hood** hunt you, drop bombs, and race you to the pickups: one more self, reach, speed, a spare kettle, and a whistle that sets every self off at once.
+- Out of kettles? You start the same floor over, not the shift.
+
+Arrows / WASD walk, X / Space blows, C whistles, Esc goes back to the rooms.
+
 ## Things worth noticing
 
 - **The rewind is real.** All art is a pure function of the loop's event log and a time `t`. Running `t` backwards puts the planks back into crates, so there is no separate rewind effect, and the replay after each room is the actual loop.
@@ -45,7 +60,10 @@ npm run dev
 | Command | |
 | --- | --- |
 | `npm test` | Plays every room's authored solution headlessly, and proves smaller crews can't cheese them |
-| `npm run build` | Typecheck and production build |
+| `npm run build` | Typecheck and build both modes into `dist/` |
+| `npm run night` | Dev server for the night shift; run it beside `npm run dev` to go through the door |
+| `npm run night:test` | Checks the floors and rules, then a bot plays six whole shifts |
+| `npm run classic` | The original bomber game, still playable |
 | `npm run shots` | Exact captures of seventeen key moments, driven through the real build |
 | `npm run check` | All of the above; fails on any console or page error |
 | `node tests/solve.ts 6 2` | Brute-force room 7 with two selves |
@@ -60,7 +78,10 @@ npm run dev
 | `src/levels.ts` | The rooms, as text, each with a scripted solution |
 | `src/game.ts` | Record, rewind, stack, celebrate |
 | `src/art/` | Palette and helpers, pipe lettering, room painter, cast, scene, tape, screen |
+| `src/art/originals.ts` | Imps, King, crates and machine blocks, taken line for line from the original game |
+| `arena/` | The night shift |
+| `classic/` | The original game, with its own notes and cover |
 | `src/audio.ts` | The band and the bangs |
 | `docs/DESIGN.md` | Why it is the way it is, and how to add a room |
 
-This repository used to hold a bomber game; it was replaced wholesale. The last version of that is at commit `72851ea`.
+This grew out of a bomber game. That one is kept whole in `classic/`, exactly as it was at commit `72851ea`, which also has its test captures.

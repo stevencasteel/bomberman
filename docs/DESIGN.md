@@ -32,6 +32,17 @@ Past selves are recordings of *positions*. They walk through crates and gates th
 
 Before each take the game runs the past selves on their own (`forecast` in `src/sim.ts`) and draws what they will really do: when, where, and at what strength. The live outline uses the same forecast, so stepping into a past self's blast visibly grows your reach. The puzzle is meant to be *what should I do*, never *what will happen*.
 
+## The night shift
+
+The rooms ask *what should I do*. The night shift asks *can I do it with a welder behind me*. Same kettle, same rule that blasts set you off, but the clock never stops and nothing rewinds.
+
+- A take is only as long as you made it: blow after two seconds and that self loops every two. Every loop is rounded up to a whole beat of the band, so selves drift in and out of step in time with the music.
+- You choose where your past goes off by where you walk now. The floor fills up with your own habits.
+- Rivals keep their bombs and their brains from the original game. Your steam is safe to you, so the thing to fear is always somebody else's.
+- It has lives, but running out only costs the floor.
+
+The floors keep the original tile sets, blocks, rivals and King. The rooms use the same painters (`src/art/originals.ts`), so the two modes look like one place.
+
 ## The King
 
 He keeps his mouth shut until he has stomped, then gapes for exactly one bar (`GAPE`). Stomps are marked on the tape. So a boss room asks for three things at once: somewhere safe to be at the stomp, a chain long enough for his number, and the last link landing while he's winded.
@@ -61,7 +72,7 @@ A blind first run (an AI player working from screenshots alone, so good at arith
 
 ## Art direction
 
-- One warm hero (copper), one cool memory (mint), one enemy (rose), one warning (hazard yellow). Nothing else gets those colours.
+- One warm hero (copper), one cool memory (mint), one warning (hazard yellow). Enemies are the loud ones: pink valve-imps, green piston-imps.
 - Heat has a colour. Links burn orange, gold, rose, violet, blue, so you can read a chain without the numbers.
 - Three acts: scullery plum, boilerworks blue, furnace charcoal. Each has its own thing on the walls.
 - Thick ink outline, flat fills, one highlight. If a detail doesn't read at half size, it goes.

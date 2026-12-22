@@ -1,5 +1,5 @@
 import {
-  CONFIG as C, LABELS, PALETTE as P, STAGING, type Direction, type Theme,
+  CONFIG as C, LABELS, PALETTE as P, STAGING, type Action, type Direction, type Theme,
 } from '../config';
 import { FLOORS, KING_FLOOR } from '../floors';
 import { PICKED } from '../game';
@@ -1149,7 +1149,7 @@ function teachCallout(ctx: Ctx, game: Game, input: Input) {
   const alpha = calloutAlpha(game);
   if (alpha <= 0.01) return;
 
-  // Content: ← ↑ ↓ → MOVE · X BOMB (· C DETONATE once Remote is earned).
+  // Content: ← ↑ ↓ → MOVE · X BLOW (· C WHISTLE once it is found).
   const cap = 17, capH = 16, capGap = 2;
   const items: { w: number; draw: (x: number, y: number) => void }[] = [];
   const word = (label: string, color: string) => {
@@ -1160,11 +1160,14 @@ function teachCallout(ctx: Ctx, game: Game, input: Input) {
     items.push({ w, draw: (x, y) => keycap(ctx, x, y + 0.5, w, capH, input.down(action), glyph, 11) });
   const space = (w: number) => items.push({ w, draw: () => undefined });
   const dot = () => items.push({ w: 14, draw: (x, y) => disc(ctx, x + 7, y + 8.5, 1.6, '#5fd4c8') });
-  for (const [i, d] of (['left', 'up', 'down', 'right'] as const).entries()) { if (i) space(capGap); key(d, d); }
-  space(6); word('MOVE', '#e3eeea');
-  dot();
-  key(LABELS.bomb, 'bomb', 19); space(6); word('BLOW YOUR TOP', '#e3eeea');
-  if (game.remote) { dot(); key(LABELS.detonate, 'detonate', 19); space(6); word('WHISTLE', P.pickupRemote); }
+  if (input.touched) { word('DRAG TO WALK', '#e3eeea'); dot(); word('TAP TO BLOW YOUR TOP', '#e3eeea'); }
+  else {
+    for (const [i, d] of (['left', 'up', 'down', 'right'] as const).entries()) { if (i) space(capGap); key(d, d); }
+    space(6); word('MOVE', '#e3eeea');
+    dot();
+    key(LABELS.bomb, 'bomb', 19); space(6); word('BLOW YOUR TOP', '#e3eeea');
+  }
+  if (game.remote && !input.touched) { dot(); key(LABELS.detonate, 'detonate', 19); space(6); word('WHISTLE', P.pickupRemote); }
   const padX = 9;
   const w = items.reduce((t, it) => t + it.w, 0) + padX * 2;
   const h = CALLOUT_H;
@@ -1221,6 +1224,10 @@ function teachCallout(ctx: Ctx, game: Game, input: Input) {
   ctx.letterSpacing = '0px';
 }
 
+const footerKeys: [number, number, Action][] = [];
+/** Which of the footer's keys is under this x, for fingers and mice. */
+export const footerKeyAt = (x: number): Action | null => footerKeys.find(([l, r]) => x >= l && x <= r)?.[2] ?? null;
+
 function paintFooter(ctx: Ctx, game: Game, input: Input) {
   const y = FOOTER_Y;
   bandBackground(ctx, y, false, game.stage, furnaceHeat(game));
@@ -1235,6 +1242,10 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
   if (shown > 0.01) {
     ctx.globalAlpha = shown * (game.stage === 1 ? 0.78 : lerp(0.78, 1, teach));
     const kx = 12, ky = y + 6;
+    if (input.touched) {
+      say(ctx, 'DRAG TO WALK', kx, y + 21, 11, '#d6e5e4', 'left', 800, 0.8);
+      say(ctx, game.remote ? 'TAP TO BLOW · 2ND FINGER WHISTLES' : 'TAP TO BLOW', kx, y + 38, 11, '#d6e5e4', 'left', 800, 0.8);
+    } else {
     keycap(ctx, kx + 22, ky, 20, 17, input.down('up'), 'up');
     keycap(ctx, kx, ky + 19, 20, 17, input.down('left'), 'left');
     keycap(ctx, kx + 22, ky + 19, 20, 17, input.down('down'), 'down');
@@ -1247,6 +1258,7 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
     if (game.remote) {
       keycap(ctx, kx + 198, y + 10, 28, 26, input.down('detonate'), LABELS.detonate, 15);
       say(ctx, 'WHISTLE', kx + 232, y + 30, 11, P.pickupRemote, 'left', 800, 0.5);
+    }
     }
     ctx.globalAlpha = 1;
   }
@@ -1287,17 +1299,21 @@ function paintFooter(ctx: Ctx, game: Game, input: Input) {
 
   // System keys, right-aligned.
   const sys: [string, string, string][] = [
+    [LABELS.rooms, 'ROOMS', '#b3c7cb'],
     [LABELS.hint, 'HELP', '#b3c7cb'],
     [LABELS.mute, game.soundEnabled ? 'SOUND' : 'MUTED', game.soundEnabled ? '#b3c7cb' : P.alert],
     [LABELS.restart, 'RESET', '#b3c7cb'],
   ];
   let sx = C.size - 10;
+  footerKeys.length = 0;
   for (let i = sys.length - 1; i >= 0; i--) {
-    const [key, label, color] = sys[i];
+    const [key, label, color] = sys[i], right = sx;
     sx -= measure(ctx, label, 11, 700, 0.5);
     say(ctx, label, sx, y + 29, 11, color, 'left', 700, 0.5);
-    sx -= 22;
-    keycap(ctx, sx, y + 15, 18, 18, key === LABELS.mute && !game.soundEnabled, key, 11);
+    const wide = key.length > 1 ? 28 : 18;
+    sx -= wide + 4;
+    keycap(ctx, sx, y + 15, wide, 18, key === LABELS.mute && !game.soundEnabled, key, wide > 18 ? 9.5 : 11);
+    footerKeys.push([sx - 5, right + 5, (['rooms', 'hint', 'mute', 'restart'] as const)[i]]);
     sx -= 11;
   }
 }
@@ -1365,7 +1381,7 @@ function paintShutter(ctx: Ctx, y0: number, top: boolean, accent: string) {
     disc(ctx, bx, mid, 2.4, '#04080b');
     disc(ctx, bx - 0.3, mid - 0.3, 1.5, '#4a5a62');
   }
-  const caption = top ? ['BOSS ENCOUNTER', 'STAGE 02 / 02'] : ['ARENA SEALED', 'PRESSURE RISING'];
+  const caption = top ? ['LAST ORDERS', 'FLOOR 05 / 05'] : ['DOORS SEALED', 'PRESSURE RISING'];
   for (const [i, label] of caption.entries()) {
     const tx = i === 0 ? 32 : ARENA_W - 24 - measure(ctx, label, 11, 800, 2.5);
     poly(ctx, [tx - 8, mid - 3.5, tx - 4.5, mid, tx - 8, mid + 3.5, tx - 11.5, mid], accent);
@@ -1470,7 +1486,7 @@ function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number, po
   }
 
   // Kicker with flanking rules.
-  const kicker = 'STAGE 02 · THE FURNACE';
+  const kicker = 'FLOOR 05 · THE FURNACE';
   const ky = y + 37;
   const kw = measure(ctx, kicker, 12, 800, 4);
   say(ctx, kicker, MID, ky, 12, '#ffc79a', 'center', 800, 4);
@@ -1517,7 +1533,7 @@ function paintTitleCard(ctx: Ctx, cy: number, spacing: number, shine: number, po
   }
 
   // Call to action chip on the plate's lower edge.
-  const cta = 'BOMB THE BOSS';
+  const cta = 'CHAIN HIM TO BITS';
   const cw = measure(ctx, cta, 12, 800, 2.5) + 50;
   const chipY = y + h - 12;
   banner(ctx, MID - cw / 2, chipY, cw, 26, '#ff8a3c', 5);
@@ -1638,8 +1654,8 @@ function statWell(ctx: Ctx, x: number, y: number, w: number, label: string, valu
 function noticeColor(notice: string) {
   if (notice.startsWith('RIVAL A')) return P.rivalA;
   if (notice.startsWith('RIVAL B')) return P.rivalB;
-  if (notice.startsWith('BOMB CAPACITY')) return BOMB_UP;
-  if (notice.startsWith('FLAME')) return P.pickupFire;
+  if (notice === PICKED.bomb) return '#7df2d0';
+  if (notice === PICKED.fire) return P.pickupFire;
   if (notice.startsWith('SPEED')) return P.pickupSpeed;
   if (notice.startsWith('LIFE')) return P.pickupHeart;
   if (notice.startsWith('REMOTE')) return P.pickupRemote;
@@ -1749,7 +1765,7 @@ export function drawOverlays(ctx: Ctx, game: Game, suspended: boolean) {
     const cy = ARENA_TOP + ARENA_H / 2;
     banner(ctx, MID - 160, cy - 44, 320, 88, P.notice, 6);
     headline(ctx, 'PAUSED', MID, cy + 2, 28, '#eef6f2', 4, '#05090c', 5);
-    say(ctx, 'CLICK TO RETURN TO THE ARENA', MID, cy + 28, 11, '#a9bfc3', 'center', 700, 1.5);
+    say(ctx, 'CLICK TO GET BACK TO WORK', MID, cy + 28, 11, '#a9bfc3', 'center', 700, 1.5);
   }
   ctx.restore();
   ctx.letterSpacing = '0px';

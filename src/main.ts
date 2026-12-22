@@ -2,7 +2,7 @@ import './style.css';
 import { Audio } from './audio.ts';
 import { Controls } from './input.ts';
 import { Game } from './game.ts';
-import { drawFrame, roomTile, touchButtons, unit } from './art/screen.ts';
+import { drawFrame, nightDoor, roomTile, touchButtons, unit } from './art/screen.ts';
 import { LEVELS } from './levels.ts';
 import * as cast from './art/cast.ts';
 import * as originals from './art/originals.ts';
@@ -24,15 +24,32 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 canvas.addEventListener('pointerdown', e => {
-  const u = unit(w, h);
+  const u = unit(w, h), door = nightDoor(w, h, u);
+  if (!game.picking && game.titleUp && e.clientX >= door.x && e.clientX <= door.x + door.w && e.clientY >= door.y && e.clientY <= door.y + door.h) { controls.fire('night'); return; }
   if (game.picking) {
-    const hit = LEVELS.findIndex((_, i) => { const r = roomTile(game, i, w, h, u); return e.clientX >= r.x && e.clientY >= r.y && e.clientX <= r.x + r.s && e.clientY <= r.y + r.s; });
+    const hit = [...LEVELS, null].findIndex((_, i) => { const r = roomTile(game, i, w, h, u); return e.clientX >= r.x && e.clientY >= r.y && e.clientX <= r.x + r.w && e.clientY <= r.y + r.s; });
     controls.fire(hit < 0 ? 'rooms' : null);
     if (hit >= 0) game.go(hit);
   } else if (e.pointerType !== 'mouse') {
     const button = touchButtons(w, u).find(o => Math.hypot(e.clientX - o.x, e.clientY - o.y) < o.r * 1.35);
     if (button) controls.fire(button.action);
   }
+});
+
+/** The night shift is its own page, laid over this one so the rooms are exactly as you left them. */
+let away: HTMLIFrameElement | null = null;
+const best = () => { try { game.nightBest = Number(localStorage.getItem('night-shift.best')) || 0; } catch { /* no storage, no records */ } };
+best();
+game.onNight = () => {
+  if (away) return;
+  away = document.createElement('iframe');
+  away.title = 'Night shift'; away.allow = 'autoplay; gamepad; fullscreen'; away.src = `${import.meta.env.DEV ? 'http://127.0.0.1:5181/' : './night/index.html'}#from-the-rooms`;
+  away.onload = () => { away?.contentWindow?.focus(); };
+  document.body.append(away);
+};
+addEventListener('message', e => {
+  if (!away || e.source !== away.contentWindow || e.data !== 'full-steam:rooms') return;
+  away.remove(); away = null; best(); controls.clear(); canvas.focus();
 });
 
 function draw(seconds: number) {
@@ -50,8 +67,8 @@ if (new URLSearchParams(location.search).has('bench')) {
 } else {
   let last = performance.now();
   const frame = (now: number) => {
-    game.update(Math.min(0.05, (now - last) / 1000)); last = now;
-    draw(now / 1000);
+    if (!away) { game.update(Math.min(0.05, (now - last) / 1000)); draw(now / 1000); }
+    last = now;
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

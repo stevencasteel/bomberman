@@ -77,10 +77,11 @@ export const BINDINGS = {
   bomb: 'KeyX',
   restart: 'KeyR',
   hint: 'KeyH',
+  rooms: 'Escape',
 } as const;
 export type Action = keyof typeof BINDINGS;
 export const LABELS: Record<Action, string> = {
-  up: '↑', down: '↓', left: '←', right: '→', mute: 'M', detonate: 'C', bomb: 'X', restart: 'R', hint: 'H',
+  up: '↑', down: '↓', left: '←', right: '→', mute: 'M', detonate: 'C', bomb: 'X', restart: 'R', hint: 'H', rooms: 'ESC',
 };
 
 /** Per-stage environment colors. Stage 1 is cool workshop steel; stage 2 is the furnace room. */

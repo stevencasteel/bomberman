@@ -40,6 +40,11 @@ export class Game {
   idle = 0;
   rate = 1;
 
+  /** Set by the page: opens the night shift over the top of this. */
+  onNight = () => {};
+  /** Best night-shift time in seconds, if there is one. */
+  nightBest = 0;
+
   private acc = 0; private freeze = 0; private slow = 0; private hold = 0;
   private from = 0; private over = 1; private age = 0; private keep = false;
   readonly controls: Controls; readonly audio: Audio;
@@ -80,6 +85,7 @@ export class Game {
     if (this.slide > 0) { this.slide = Math.max(0, this.slide - dt / 0.75); if (this.slide === 0) this.leaving = null; }
     if (this.phase !== 'ending' && !document.hidden) this.save.seconds += dt;
     if (c.took('mute')) { this.save.muted = !this.save.muted; this.audio.mute(this.save.muted); this.persist(); this.say(this.save.muted ? 'sound off' : 'sound on'); }
+    if ((this.picking || this.titleUp) && c.took('night')) return this.night();
     if (this.picking) return this.choose();
     if (c.took('rooms')) { this.picking = true; this.pick = this.index; c.flush(); this.audio.duck(0); this.audio.whistle(0); this.audio.blip(); return; }
 
@@ -235,14 +241,18 @@ export class Game {
   private choose() {
     const c = this.controls, d = c.nudge(), top = this.save.finished ? LEVELS.length - 1 : this.save.reached;
     if (d !== null) {
-      const next = this.pick + [-this.columns, 1, this.columns, -1][d];
-      if (next >= 0 && next <= top) { this.pick = next; this.audio.blip(); }
+      // The night shift has the end of the last row to itself, and is always open.
+      const night = LEVELS.length, from = this.pick === night && d === 0 ? night + 1 : this.pick, to = from + [-this.columns, 1, this.columns, -1][d];
+      const next = d === 2 && to > night ? night : d === 1 && this.pick === top ? night : this.pick === night && d === 3 ? top : to;
+      if (next >= 0 && (next <= top || next === night)) { this.pick = next; this.audio.blip(); }
     }
     if (c.took('rooms') || c.took('undo')) { this.picking = false; this.audio.blip(false); }
     if (c.took('pop')) this.go(this.pick);
     c.flush();
   }
+  night() { this.picking = false; this.controls.clear(); this.audio.blip(); this.audio.duck(0); this.audio.whistle(0); this.persist(); this.onNight(); }
   go(index: number) {
+    if (index === LEVELS.length) return this.night();
     if (index > (this.save.finished ? LEVELS.length - 1 : this.save.reached)) return;
     this.picking = false; this.titleUp = false; this.titleGone = 9; this.slide = 0; this.leaving = null;
     this.enter(index); this.controls.flush(); this.audio.blip();

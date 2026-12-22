@@ -11,7 +11,7 @@ const SCENES = {
   '03-chain': blast(3, 9),
   '04-welder': `q => { q.floor(2); (${blast(2, 7)})(q); }`,
   '05-hood': `q => { q.floor(3); (${blast(3, 10)})(q); }`,
-  '06-both': `q => { q.floor(4); q.play(3000, g => g.bombs.length > 2); }`,
+  '06-both': `q => { q.floor(4); q.play(3000, g => g.floor > 4 || (g.rivals.every(r => r.hp > 0) && g.bombs.length > 1 && g.echoes.length > 1)); }`,
   '07-king-intro': `q => { q.floor(5); q.step(48); }`,
   '08-king-attack': `q => { q.floor(5); q.play(6000, g => g.boss.state === 'telegraph' && g.boss.timer < .3 && g.echoes.length > 1); }`,
   '09-king-chain': `q => { q.floor(5); (${blast(3, 8)})(q); }`,

@@ -27,8 +27,8 @@ const root = path.resolve(__dirname, '..', 'dist'), out = path.resolve(process.a
     kettle(176, 472, 2.9, -0.1, { echo: true, face: 1, time: 2.2 }); kettle(454, 472, 2.9, 0.1, { echo: true, face: 3, side: -1, time: 2.6 });
     kettle(cx, 470, 4.9, 0, { pressure: 0.86, time: 3.46 });
     for (const [px, py, r] of [[52, 232, 8], [588, 222, 9], [104, 196, 5], [540, 188, 6]]) { A.disc(x, px, py, r + 3, C.ink); A.disc(x, px, py, r, C.rose); }
-    put(556, 312, 1.7, 0.7, () => A.drawImp(x, { time: 0.2, id: 1, asleep: false, dir: 3, armor: 1, flinch: 0 }));
-    put(70, 308, 1.5, -0.6, () => A.drawImp(x, { time: 0.4, id: 2, asleep: false, dir: 1, armor: 3, flinch: 0 }));
+    put(546, 296, 1.75, 0.3, () => A.drawImp(x, { time: 0.2, id: 1, asleep: true, dir: 3, armor: 1, flinch: 0 }));
+    put(74, 326, 1.6, -0.4, () => A.drawImp(x, { time: 0.4, id: 2, asleep: false, dir: 1, armor: 3, flinch: 0 }));
     A.drawTitle(x, cx, 26, 57, 0.4, 0, 'FULL STEAM'); A.drawTitle(x, cx, 102, 57, 1.3, 0, 'AGAIN');
     return c.toDataURL('image/png');
   });

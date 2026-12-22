@@ -2,7 +2,7 @@
 
 **Title:** Full Steam Again
 **Tagline:** You are a kettle. You blow up every eight seconds. Chain-react with yourself.
-**Tags:** puzzle, time-loop, one-button, short, cute, steampunk, singleplayer
+**Tags:** action, puzzle, time-loop, one-button, short, cute, steampunk, singleplayer
 **Embed:** 1280 x 800, fullscreen button on, mobile friendly
 **Cover:** `public/cover.png` (upload it in the page settings)
 
@@ -12,6 +12,10 @@ You are a kettle. Every eight seconds you blow your top. Then time rewinds, and 
 
 ARROWS walk · X blow · SHIFT hurry · Z take one back · H hint · ESC rooms · M mute. Gamepad and touch work too.
 
-Nineteen short rooms and a very cross king. Every past self joins the band.
+**The rooms:** nineteen short puzzles where time rewinds, and a very cross king.
+
+**The night shift:** the same kettle in real time. Five floors of imps, two rivals who drop bombs, and no rewinds: your last few takes just keep going off behind you. Press G on the title.
+
+Every past self joins the band.
 
 Everything on screen and in your ears is made in code: no images, fonts or sound files.
