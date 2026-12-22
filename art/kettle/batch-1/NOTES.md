@@ -128,3 +128,51 @@ A small enemy: a chrome winged corkscrew balanced on the tip of its screw, with 
 A real stop-motion puppet built from genuine kitchenware: believable metal and enamel, small dents, worn edges, water marks, soft reflections. Its only facial feature is a pair of glossy glass bead eyes; no mouth, eyebrows, hands or cartoon face, so the pose, lid, spout and handle do all the acting. Bold silhouette that reads instantly in solid black. Plain domestic kitchenware: no gears, gauges, pipes, exposed rivets, goggles or neon. It fills the frame, nearly touching the edges, with nothing cropped. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
 ~~~
 
+## [G1](G1.png)
+
+References in order — [blockouts/G1.jpg](blockouts/G1.jpg), [H1.png](H1.png), [M1.png](M1.png), [look/tray.jpg](look/tray.jpg)
+
+~~~text
+Canvas: 16:9. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The whole battlefield at night: three enamel trays stacked at different heights on a dark oak table. A cream tray with a navy rim lies on the table. A teal tray rests on a pile of old cookbooks. A round red tray sits on top of a decorated biscuit tin. A wooden spoon makes a ramp between two of them and a butter knife makes a bridge. The copper kettle hero walks across the cream tray pouring a thin, clear, shining trail of water that leads back to its bomb, a steel tea infuser ball on a chain. On the teal tray the aluminium coffee pot pours its own trail of black coffee back to a foil coffee pod. Two yellow egg timers, an hourglass and a corkscrew are hunting. Sugar cubes, shortbread and a jam jar make walls you can blow up. One warm lamp overhead, cold moonlight through a window frame, red gingham cloth in the corner.
+
+A frame from a stop-motion film that is also a playable game: a real miniature set on a real kitchen surface, photographed from exactly the camera angle in the block-out. Fire and steam are hand-teased cotton wool, lit from inside. Characters are real kitchenware with small glass bead eyes and no other facial features. Every character, trail and tray edge must be easy to read at a glance. No people, text, interface, neon, gears or pipes.
+
+Keep the shining clear trail blue-tinted and continuous across the cream enamel, the coffee trail dark. Use the last reference only for lighting.
+~~~
+
+## [G2](G2.png)
+
+References in order — [blockouts/G2.jpg](blockouts/G2.jpg), [H1.png](H1.png), [look/blast.jpg](look/blast.jpg)
+
+~~~text
+Canvas: 16:9. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+The big moment. The copper kettle has just whistled: both boots off the ground, trunk straight up, a jet of steam shooting out, lid flying. That sets off its trail. Fire is racing along the water it poured in a ring around two horrified yellow egg timers: white hot at the front, then yellow, orange and red, and cooling to pale cotton-wool steam where it started. The rest of the wet ring still shines, waiting. A short branch of water leads from the ring towards the kettle and stops just short of its feet: that gap is the only thing keeping it safe. The fire lights the cream enamel tray around it. Dark oak table, night.
+
+A frame from a stop-motion film that is also a playable game: a real miniature set on a real kitchen surface, photographed from exactly the camera angle in the block-out. Fire and steam are hand-teased cotton wool, lit from inside. Characters are real kitchenware with small glass bead eyes and no other facial features. Every character, trail and tray edge must be easy to read at a glance. No people, text, interface, neon, gears or pipes.
+
+Leave a clearly visible dry gap of one boot width. Only the two yellow timers are inside the ring. Last reference for cotton texture only, omit all lettering.
+~~~
+
+## [G3](G3.png)
+
+References in order — [blockouts/G3.jpg](blockouts/G3.jpg), [H1.png](H1.png), [M1.png](M1.png), [look/blast.jpg](look/blast.jpg)
+
+~~~text
+Canvas: 16:9. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+Water runs downhill, and so does fire. On a teal tray raised high on cookbooks and biscuit tins, the copper kettle jumps for joy beside a trail that runs over the edge. The water falls as a clear, thin, glassy sheet to the cream tray below and spreads across it to the feet of the aluminium coffee pot. The blast is following it down: cotton-wool steam above, orange and yellow tumbling over the rim, white hot halfway down the fall. The coffee pot leans back from it, lid popping, far too late. An egg timer watches. Dark oak table, one warm lamp, night.
+
+A frame from a stop-motion film that is also a playable game: a real miniature set on a real kitchen surface, photographed from exactly the camera angle in the block-out. Fire and steam are hand-teased cotton wool, lit from inside. Characters are real kitchenware with small glass bead eyes and no other facial features. Every character, trail and tray edge must be easy to read at a glance. No people, text, interface, neon, gears or pipes.
+
+A single continuous glistening blue-tinted water path leads from the white hot descending flame directly to the silver coffee pot base, leaving the timer safely off the path. Last reference for cotton texture only, omit lettering.
+~~~
+
