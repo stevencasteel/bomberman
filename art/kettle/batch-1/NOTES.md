@@ -176,3 +176,45 @@ A frame from a stop-motion film that is also a playable game: a real miniature s
 A single continuous glistening blue-tinted water path leads from the white hot descending flame directly to the silver coffee pot base, leaving the timer safely off the path. Last reference for cotton texture only, omit lettering.
 ~~~
 
+## [P1](P1.png)
+
+References in order — [blockouts/P1.jpg](blockouts/P1.jpg)
+
+~~~text
+Canvas: landscape. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+Two ordinary kitchen items for brewing drinks, side by side. Left, the kettle's: a round steel mesh tea infuser ball with a latch and a loose chain, tea leaves showing dark through the holes. Right, the coffee pot's: a fluted burgundy foil coffee pod with a wide gold lid, tipped towards us, the lid gently domed.
+
+Beautifully made real objects photographed for a stop-motion film: believable materials, small imperfections, crisp readable shapes that still work at thumbnail size. They fill the frame with nothing cropped and clear gaps between them. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [P2](P2.png)
+
+References in order — [blockouts/P2.jpg](blockouts/P2.jpg)
+
+~~~text
+Canvas: landscape. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+Three kinds of wall, from weakest to strongest. A little pile of rough white sugar cubes that will burst into sparkling grit. A stack of golden shortbread fingers with fork holes that will snap and crumble. A heavy jar of dark red jam under a red gingham cloth cap tied with string, which will crack first and then leave a sticky puddle.
+
+Beautifully made real objects photographed for a stop-motion film: believable materials, small imperfections, crisp readable shapes that still work at thumbnail size. They fill the frame with nothing cropped and clear gaps between them. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
+## [P3](P3.png)
+
+References in order — [blockouts/P3.jpg](blockouts/P3.jpg)
+
+~~~text
+Canvas: 16:9. Use the largest available resolution.
+
+Turn the attached rough 3D block-out into a finished photograph. Keep its silhouette, proportions, colours, pose and camera angle. It is only a sketch, so replace every surface and make it far more appealing, detailed and alive.
+
+Three pieces of furniture for stacking trays on. A pile of three well-used cloth-bound cookbooks in red, green and mustard. A round blue biscuit tin with a gold line and a row of cream medallions, slightly dented. A scalloped cake stand in pale mint china with one old hairline crack.
+
+Beautifully made real objects photographed for a stop-motion film: believable materials, small imperfections, crisp readable shapes that still work at thumbnail size. They fill the frame with nothing cropped and clear gaps between them. Plain flat mid-grey background, no floor, scenery, cast shadow, text or logo. Warm key light from the upper left, cool fill from the right, everything in sharp focus.
+~~~
+
