@@ -5,16 +5,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { heat } from '../../src/art/ink.ts';
 import { HZ, LINGER, LOOP, STEP, WAVE, impAt, reachOf, type Forecast, type Imp, type Self, type Sim } from '../../src/sim.ts';
 import { TAU, backOut, clamp, ease, hash, lerp, smooth, toss } from './motion.ts';
 import { Floor } from './floor.ts';
-import { Finish, LIGHTS, photographed } from './plate.ts';
+import { Film } from './film.ts';
+import { LIGHTS, photographed } from './plate.ts';
 import { Puffs } from './steam.ts';
 
 type Shot = { at: number[]; to: number[]; fov: number; aspect: number; cx: number; cy: number; w: number; h: number; top: number; gamma: number; lamp: number[]; moon: number[] };
@@ -52,10 +48,10 @@ function pose(s: Self, t: number) {
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(24, 1.6, 0.1, 200);
-  private readonly composer: EffectComposer; private readonly bloom: UnrealBloomPass; private readonly finish: ShaderPass;
+  private readonly film = new Film();
   private rooms = new Map<number, Room>(); private skies = new Map<number, THREE.Texture>(); private models = new Map<string, THREE.Object3D>();
   private readonly surface = photographed(); private readonly tray = new THREE.Mesh(new THREE.BufferGeometry(), this.surface); private readonly table = new THREE.Mesh(new THREE.PlaneGeometry(80, 60).rotateX(-Math.PI / 2), this.surface);
-  private readonly shade = new THREE.ShadowMaterial({ color: '#0b0404', opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); private readonly shadeTray = new THREE.Mesh(this.tray.geometry, this.shade); private readonly shadeTable = new THREE.Mesh(this.table.geometry, this.shade);
+  private readonly shade = new THREE.ShadowMaterial({ color: '#0b0404', opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); private readonly shadeTray = new THREE.Mesh(this.tray.geometry, this.shade); private readonly shadeTable = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.shade);
   private readonly lamp = new THREE.SpotLight('#ffb070', 1, 0, 0.62, 0.8, 2); private readonly moon = new THREE.DirectionalLight('#7ea6ff', 1.1); private readonly fires = Array.from({ length: LIGHTS }, () => new THREE.PointLight('#ff8a3c', 0, 0, 1.7));
   readonly floor = new Floor(); private readonly puffs = new Puffs();
   private fresh: Puppet[] = []; private aged: Puppet[] = []; private lids: THREE.Object3D[] = []; private imps: Puppet[] = []; private hats: Puppet[] = []; private chests: Puppet[] = [];
@@ -65,8 +61,9 @@ export class Stage {
   private readonly tmp = new THREE.Object3D(); private readonly col = new THREE.Color(); private readonly hot = new THREE.Color(); private readonly rim = new THREE.Color(); private readonly quat = new THREE.Quaternion();
 
   constructor(canvas: HTMLCanvasElement) {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; // Film does its own developing.
+    r.toneMapping = THREE.NoToneMapping;
     this.scene.background = new THREE.Color('#000'); this.scene.environmentIntensity = 1.5;
     const L = this.lamp; L.castShadow = true; L.shadow.mapSize.set(2048, 2048); L.shadow.radius = 5; L.shadow.bias = -0.0004; L.shadow.normalBias = 0.02;
     this.shadeTray.receiveShadow = this.shadeTable.receiveShadow = true; this.table.position.y = -0.045; this.shadeTable.position.y = -0.043; this.shadeTray.renderOrder = this.shadeTable.renderOrder = 1; this.floor.mesh.renderOrder = 2;
@@ -79,9 +76,6 @@ export class Stage {
     const fog = document.createElement('canvas'); fog.width = fog.height = 64; const f = fog.getContext('2d')!, e = f.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 8; i++) e.addColorStop(i / 8, `rgba(255,255,255,${(1 - i / 8) ** 2})`); f.fillStyle = e; f.fillRect(0, 0, 64, 64);
     this.mist = inst(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fog), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 160, false); this.mist.renderOrder = 5;
     this.scene.add(this.tray, this.table, this.shadeTray, this.shadeTable, this.floor.mesh, L, L.target, this.moon, ...this.fires, this.puffs.mesh);
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.20, 0.55, 1.05); this.finish = new ShaderPass(Finish);
-    this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass()); this.composer.addPass(this.finish);
   }
 
   async load(base: string, rooms: { index: number; act: number }[], progress: (k: number) => void) {
@@ -107,10 +101,10 @@ export class Stage {
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.062, 24, 18).scale(1, 1.12, 0.4), new THREE.MeshStandardMaterial({ color: '#0b0709', roughness: 0.08 })), glint = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff4de' })); pupil.position.set(0, -0.012, 0.078); glint.position.set(-0.022, 0.026, 0.098); ball.add(pupil, glint);
   }
 
-  resize(w: number, h: number, dpr: number) { this.w = w; this.h = h; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); this.finish.uniforms.size.value.set(w, h); this.camera.aspect = w / h; }
+  resize(w: number, h: number, dpr: number) { this.w = w; this.h = h; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.film.setSize(w, h, dpr); this.camera.aspect = w / h; }
 
   private enter(index: number, room: Room) {
-    const s = room.shot, u = this.surface.uniforms; this.current = room; this.currentIndex = index;
+    const s = room.shot, u = this.surface.uniforms; this.current = room; this.currentIndex = index; this.shadeTable.scale.set(s.w + 5, 1, s.h + 5);
     this.tray.geometry = this.shadeTray.geometry = room.tray; u.photo.value = room.photo; u.paint.value = room.paint; u.top.value = s.top; u.gamma.value = s.gamma;
     const eye = new THREE.PerspectiveCamera(s.fov, s.aspect, 0.1, 100); v3(s.at, eye.position); eye.lookAt(v3(s.to)); eye.updateMatrixWorld(); u.view.value.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
     v3(s.lamp, this.lamp.position); this.lamp.target.position.set(0, 0, 0); const d = this.lamp.position.length(); this.lamp.intensity = d * d * (room.act === 1 ? 3.4 : 3.8); this.lamp.shadow.camera.near = d * 0.5; this.lamp.shadow.camera.far = d * 1.6;
@@ -136,10 +130,10 @@ export class Stage {
     this.bits.count = this.sparks.count = this.planks.count = this.blobs.count = this.mist.count = 0; this.puffs.begin();
     this.cast(sim, t, o); this.steam(sim, t); this.wreck(sim, t); this.light(sim, t);
     this.floor.draw(sim, t, o, room.shot, room.act);
-    this.puffs.material.uniforms.frame.value = Math.floor(o.time * 12); this.puffs.end();
+    this.puffs.end(this.camera);
     for (const i of [this.bits, this.sparks, this.planks, this.blobs, this.mist]) { i.instanceMatrix.needsUpdate = true; if (i.instanceColor) i.instanceColor.needsUpdate = true; }
-    const f = this.finish.uniforms; f.time.value = o.time; f.back.value = o.mode === 'rewind' ? 1 : 0; f.lit.value = o.lit; f.flash.value = o.flash;
-    this.composer.render();
+    const f = this.film.grade.uniforms; f.time.value = o.time; f.back.value = o.mode === 'rewind' ? 1 : 0; f.lit.value = o.lit; f.flash.value = o.flash;
+    this.film.render(this.renderer, this.scene, this.camera);
   }
 
   private blob(x: number, z: number, r: number, a = 1) { const b = this.blobs, m = this.tmp; m.position.set(x, 0.008, z); m.rotation.set(0, 0, 0); m.scale.set(r * 2 * a, 1, r * 2 * a); m.updateMatrix(); b.setMatrixAt(b.count++, m.matrix); }

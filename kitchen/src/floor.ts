@@ -11,7 +11,7 @@ const alpha = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16)
 export class Floor {
   readonly canvas = document.createElement('canvas'); private readonly ctx = this.canvas.getContext('2d')!; private readonly map = new THREE.CanvasTexture(this.canvas);
   readonly mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  private key = ''; private readonly wax: CanvasPattern;
+  private key = ''; private shown = ''; private drawn = -1; private readonly wax: CanvasPattern;
   constructor() {
     const g = document.createElement('canvas'); g.width = g.height = 256; const c = g.getContext('2d')!, d = c.createImageData(256, 256); for (let i = 0; i < 65536; i++) { const x = i & 255, y = i >> 8, n = hash(x, y) * 0.6 + hash(x >> 1, y >> 1, 3) * 0.4; d.data[i * 4 + 3] = n > 0.68 ? 165 : n > 0.5 ? 60 : 0; } c.putImageData(d, 0, 0); this.wax = this.ctx.createPattern(g, 'repeat')!;
     this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 8; }
@@ -19,6 +19,8 @@ export class Floor {
   draw(sim: Sim, t: number, o: Frame, shot: { cx: number; cy: number }, act: number) {
     const { w, h, tiles } = sim.board, c = this.ctx, key = `${w}x${h}:${shot.cx}`;
     if (key !== this.key) { this.key = key; this.canvas.width = w * PX; this.canvas.height = h * PX; this.map.dispose(); this.mesh.scale.set(w, 1, h); this.mesh.position.set((w - 1) / 2 - shot.cx, 0.007, (h - 1) / 2 - shot.cy); }
+    // Every other frame is plenty, unless something about the room has changed.
+    const now = `${key}:${o.mode}:${sim.blasts.length}`; if (now === this.shown && o.time >= this.drawn && o.time - this.drawn < 0.024) return; this.shown = now; this.drawn = o.time;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.canvas.width, this.canvas.height); c.setTransform(PX, 0, 0, PX, 0, 0); c.lineCap = c.lineJoin = 'round';
     const pen = act === 1 ? '#26406f' : '#f1e4c6', mint = act === 1 ? '#0b5c47' : '#b6f5dc', hot = act === 1 ? '#c2410c' : '#ffc04d', mid = (cell: number) => [cell % w + 0.5, Math.floor(cell / w) + 0.5];
     // Soot stays where it fell for the rest of the loop.

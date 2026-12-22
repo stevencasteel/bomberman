@@ -38,6 +38,17 @@ All of the rules. `kitchen/` draws the same `src/sim.ts`, `src/game.ts`, `src/le
 
 `node scripts/kitchen.cjs shots` captures sixteen exact moments from the real build and fails on any page error; the first also prints what the busiest moment costs to draw.
 
+## How it stays quick
+
+- `src/film.ts` goes from scene to screen in one full-size pass; the glow is worked out at a quarter size.
+- The smoke's shape and fluff are looked up in two small blocks of noise made at the start, and the nearest puffs are drawn first so hidden ones cost little.
+- Lettering is drawn once and reused. Pencil marks are redrawn every other frame.
+- If frames come late it draws a step coarser, and goes back if that didn't help.
+
+Press **F**, or open the page with `#speed` on the end, for frames a second, graphics time and the name of the graphics card.
+
+`scripts/live.cjs` plays the ordinary page on its own clock with real keys. `scripts/reel.cjs` films whole rooms at sixty frames a second, however slow the machine doing the filming.
+
 ## Not done
 
-Thirteen rooms, the King, the red trays, the steam pipes. It has only been drawn by a software renderer so far, so how fast it runs on real graphics cards and phones is unmeasured; it lowers its own resolution if it can't keep up.
+Thirteen rooms, the King, the red trays, the steam pipes. It has only been drawn by a software renderer so far, so how fast it runs on real graphics cards and phones is unmeasured.

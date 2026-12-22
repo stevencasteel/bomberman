@@ -14,7 +14,7 @@ const PLAY = `(q, until) => { const { game: g, controls: c } = q, W = 'URDL'; co
 const pop = (n, after) => `g => g.phase === 'run' && g.sim.blasts.some(b => b.power >= ${n} && g.t - b.t >= ${after})`;
 const SCENES = {
   // Not a picture so much as a bill: what the busiest moment costs, leaving out the graphics card.
-  '0-cost': [6, `(q, play) => { play(q, ${pop(3, 14)}); const r = q.stage.renderer, c = q.stage.composer, render = c.render; r.info.autoReset = false; r.info.reset(); q.show(); q.bill = { calls: r.info.render.calls, triangles: r.info.render.triangles }; c.render = () => {}; const from = performance.now(); for (let i = 0; i < 40; i++) q.show(); q.bill.scriptMs = +((performance.now() - from) / 40).toFixed(2); c.render = render; }`],
+  '0-cost': [6, `(q, play) => { play(q, ${pop(3, 14)}); const r = q.stage.renderer, c = q.stage.film, render = c.render; r.info.autoReset = false; r.info.reset(); q.show(); q.bill = { calls: r.info.render.calls, triangles: r.info.render.triangles }; c.render = () => {}; const from = performance.now(); for (let i = 0; i < 40; i++) q.show(); q.bill.scriptMs = +((performance.now() - from) / 40).toFixed(2); c.render = render; }`],
   '1-title': [0, `(q, play) => q.quiet(60)`],
   '1-pop': [0, `(q, play) => play(q, ${pop(1, 5)})`],
   '1-after': [0, `(q, play) => play(q, ${pop(1, 40)})`],

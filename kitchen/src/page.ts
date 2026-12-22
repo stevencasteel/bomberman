@@ -10,14 +10,21 @@ const BIG = 'Caprasimo, Georgia, serif', SMALL = '600 1px Fraunces, Georgia, ser
 export const unit = (w: number, h: number) => (w < h ? Math.min(w / 560, h / 900) : Math.min(w / 960, h / 600));
 
 export class Page {
-  private readonly ctx: Ctx; private paper: HTMLCanvasElement | null = null; private paperKey = '';
+  private readonly ctx: Ctx; private paper: HTMLCanvasElement | null = null; private paperKey = ''; private dpr = 1;
   private readonly canvas: HTMLCanvasElement;
   constructor(canvas: HTMLCanvasElement) { this.canvas = canvas; this.ctx = canvas.getContext('2d')!; }
-  resize(w: number, h: number, dpr: number) { this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr); this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); this.paperKey = ''; }
+  resize(w: number, h: number, dpr: number) { this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr); this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); this.paperKey = ''; this.dpr = dpr; this.cut.clear(); }
 
+  /** Each piece of lettering is drawn once, shadow and all, then reused. */
+  private readonly cut = new Map<string, { c: HTMLCanvasElement; x: number; y: number }>();
   private text(s: string, x: number, y: number, size: number, o: { color?: string; align?: CanvasTextAlign; big?: boolean; a?: number; soft?: number } = {}) {
-    const c = this.ctx; if ((o.a ?? 1) <= 0.01) return; c.save(); c.globalAlpha *= clamp(o.a ?? 1); c.font = o.big ? `${size}px ${BIG}` : SMALL.replace('1px', `${size}px`); c.textAlign = o.align ?? 'left'; c.textBaseline = 'alphabetic';
-    c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = size * (o.soft ?? 0.5); c.shadowOffsetY = size * 0.06; c.fillStyle = o.color ?? CREAM; c.fillText(s, x, y); c.restore();
+    const a = clamp(o.a ?? 1); if (a <= 0.01) return; const { color = CREAM, align = 'left', big = false, soft = 0.5 } = o, key = `${s}|${size}|${color}|${align}|${big}|${soft}`; let k = this.cut.get(key);
+    if (!k) {
+      const c = document.createElement('canvas').getContext('2d')!, font = big ? `${size}px ${BIG}` : SMALL.replace('1px', `${size}px`), pad = size * (soft + 0.5) + 4; c.font = font; c.textAlign = align; const m = c.measureText(s), left = Math.ceil(m.actualBoundingBoxLeft + pad), up = Math.ceil(m.actualBoundingBoxAscent + pad);
+      c.canvas.width = Math.ceil((left + m.actualBoundingBoxRight + pad) * this.dpr); c.canvas.height = Math.ceil((up + m.actualBoundingBoxDescent + pad) * this.dpr); c.scale(this.dpr, this.dpr); c.font = font; c.textAlign = align; c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = size * soft * this.dpr; c.shadowOffsetY = size * 0.06 * this.dpr; c.fillStyle = color; c.fillText(s, left, up);
+      if (this.cut.size > 160) this.cut.clear(); this.cut.set(key, k = { c: c.canvas, x: left, y: up });
+    }
+    const c = this.ctx, was = c.globalAlpha; c.globalAlpha = was * a; c.drawImage(k.c, x - k.x, y - k.y, k.c.width / this.dpr, k.c.height / this.dpr); c.globalAlpha = was;
   }
 
   draw(g: Game, stage: Stage, mode: Mode, w: number, h: number, time: number, titleK: number) {
@@ -56,8 +63,8 @@ export class Page {
   /** A strip of till roll: eight seconds, one pencil line per self. */
   private strip(g: Game, w: number, h: number, u: number, time: number, mode: Mode, a: number) {
     const c = this.ctx, sim = g.sim, rows = sim.level.selves, W = 500, H = 27 + rows * 13; if (a <= 0) return;
-    const key = `${rows}:${u.toFixed(2)}`; if (key !== this.paperKey) { this.paperKey = key; this.paper = till(W, H, u * 2); }
-    c.save(); c.globalAlpha = a; c.translate(w / 2 - (W / 2) * u, h - (H + 14) * u - (w < h ? h * 0.13 : 0)); c.scale(u, u); c.rotate(-0.006); c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 12 * u; c.shadowOffsetY = 5 * u; c.drawImage(this.paper!, -8, -8, W + 16, H + 16); c.shadowColor = 'transparent';
+    const key = `${rows}:${u.toFixed(2)}`; if (key !== this.paperKey) { this.paperKey = key; this.paper = till(W, H, u * this.dpr); }
+    c.save(); c.globalAlpha = a; c.translate(w / 2 - (W / 2) * u, h - (H + 14) * u - (w < h ? h * 0.13 : 0)); c.scale(u, u); c.rotate(-0.006); c.drawImage(this.paper!, -EDGE, -EDGE, W + 2 * EDGE, H + 2 * EDGE);
     const x0 = 34, x1 = W - 34, at = (k: number) => x0 + clamp(k / LOOP, 0, 1.015) * (x1 - x0), green = '#2c7f68', red = '#b8431c', chains = new Map<number, { x: number; y: number }[]>();
     for (let n = 0; n < rows; n++) {
       const s = sim.selves[n], y = 23 + n * 13, live = !!s?.live, ink = !s ? '#b9a98a' : live || mode === 'replay' ? red : green, seed = n * 50;
@@ -103,10 +110,12 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/([.!?
 /** A ruled pencil line, not quite steady. */
 function rule(c: Ctx, x0: number, x1: number, y: number, color: string, width: number, seed: number, dash = 0) { if (x1 <= x0) return; c.save(); c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; if (dash) c.setLineDash([dash, dash * 1.3]); c.beginPath(); c.moveTo(x0, y); for (let x = x0 + 18; x < x1; x += 18) c.lineTo(x, y + (hash(x, seed) - 0.5) * 1.1); c.lineTo(x1, y); c.stroke(); c.restore(); }
 function star(c: Ctx, x: number, y: number, r: number, color: string) { c.fillStyle = color; c.beginPath(); for (let i = 0; i < 16; i++) { const q = i % 2 ? r * 0.48 : r * (0.85 + hash(i, r) * 0.3), a = (i / 16) * Math.PI * 2; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); }
+/** Room round the paper for its shadow. */
+const EDGE = 24;
 /** Paper with a torn end, a tea stain and faint printing. */
 function till(W: number, H: number, k: number) {
-  const s = document.createElement('canvas'); s.width = Math.ceil((W + 16) * k); s.height = Math.ceil((H + 16) * k); const c = s.getContext('2d')!; c.scale(k, k); c.translate(8, 8); c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= W; x += 10) c.lineTo(x, (hash(x, 1) - 0.5) * 0.7); for (let i = 0; i <= 12; i++) c.lineTo(W + (i % 2 ? 0 : 4) - 1, (i / 12) * H); for (let x = W; x >= 0; x -= 10) c.lineTo(x, H + (hash(x, 2) - 0.5) * 0.7); for (let i = 12; i >= 0; i--) c.lineTo(i % 2 ? 0 : -4, (i / 12) * H); c.closePath();
-  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#e9d9b6'); g.addColorStop(0.5, '#e2cfa8'); g.addColorStop(1, '#cdb78c'); c.fillStyle = g; c.fill(); c.clip();
+  const s = document.createElement('canvas'); s.width = Math.ceil((W + 2 * EDGE) * k); s.height = Math.ceil((H + 2 * EDGE) * k); const c = s.getContext('2d')!; c.scale(k, k); c.translate(EDGE, EDGE); c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= W; x += 10) c.lineTo(x, (hash(x, 1) - 0.5) * 0.7); for (let i = 0; i <= 12; i++) c.lineTo(W + (i % 2 ? 0 : 4) - 1, (i / 12) * H); for (let x = W; x >= 0; x -= 10) c.lineTo(x, H + (hash(x, 2) - 0.5) * 0.7); for (let i = 12; i >= 0; i--) c.lineTo(i % 2 ? 0 : -4, (i / 12) * H); c.closePath();
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#e9d9b6'); g.addColorStop(0.5, '#e2cfa8'); g.addColorStop(1, '#cdb78c'); c.fillStyle = g; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 12 * k; c.shadowOffsetY = 5 * k; c.fill(); c.shadowColor = 'transparent'; c.clip();
   for (let i = 0; i < 2600; i++) { c.fillStyle = hash(i, 3) > 0.5 ? 'rgba(90,60,30,.055)' : 'rgba(255,250,235,.10)'; c.fillRect(hash(i, 4) * W, hash(i, 5) * H, 1 + hash(i, 6) * 2.5, 0.7); }
   c.strokeStyle = 'rgba(120,70,30,.20)'; c.lineWidth = 3; c.beginPath(); c.arc(W * 0.83, H * 1.1, H * 0.85, 0, 7); c.stroke(); c.lineWidth = 1; c.beginPath(); c.arc(W * 0.83, H * 1.1, H * 0.85 - 3, 0, 7); c.stroke();
   const x0 = 34, x1 = W - 34; for (let i = 0; i <= 16; i++) { const x = x0 + (i / 16) * (x1 - x0); c.fillStyle = `rgba(70,45,25,${i % 2 ? 0.28 : 0.55})`; c.fillRect(x - 0.4, 3, 0.8, i % 2 ? 4 : 8); if (i % 4 === 0) { c.fillStyle = 'rgba(70,45,25,.13)'; c.fillRect(x - 0.4, 12, 0.8, H - 18); } }
