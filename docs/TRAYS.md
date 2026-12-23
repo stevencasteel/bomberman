@@ -13,8 +13,9 @@ Keep pouring and it chases you, eating the line right behind your heels. Lead it
 | C, L or Shift (hold) | X, right trigger | Pour. Popping things tops you up |
 | Z, J or Space | B, Y, right shoulder | Whistle: your bombs go off |
 | Esc or P · M · F | | Pause · mute · frame rate |
+| Q, when paused or on the title | Back | All rooms |
 
-On a phone, drag to move and use the three buttons.
+On a phone, drag to move and use the three buttons. *Pause* is at the top right, and shows the way back to the rooms.
 
 ## Worth finding out for yourself
 
@@ -37,9 +38,10 @@ On a phone, drag to move and use the three buttons.
 - The first version was a duel with a much meaner coffee pot (`trays/src/rival.ts`). It still passes its tests and is waiting for a job as a boss.
 
 ```sh
-npm run trays          # play it at 127.0.0.1:5183
-npm run trays:test     # the rules, the thief, and stand-in cooks
-npm run trays:build && node scripts/trays.cjs shots && node scripts/trays-live.cjs shots
+npm run dev            # play it at 127.0.0.1:5173/breakfast/, or press B on the title
+npm run test:breakfast # the rules, the thief, and stand-in cooks
+npm test               # those, the duel's, and everybody else's
+npm run build && node scripts/trays.cjs shots && node scripts/trays-live.cjs shots
 ```
 
 To rebuild the models and the set, from `kitchen/blender`, with the same Python and `HDR` folder that `all.sh` asks for:

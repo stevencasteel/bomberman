@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/* Exact captures of the night shift. npm run night:build && node scripts/night.cjs <outDir> [name ...] ; exits 1 on any page error. */
+/* Exact captures of the night shift. npm run build && node scripts/night.cjs <outDir> [name ...] ; exits 1 on any page error. */
 const fs = require('fs'), path = require('path'), http = require('http');
 const { chromium } = require('playwright');
-const root = path.resolve(__dirname, '..', 'dist-arena'), out = path.resolve(process.argv[2] || 'shots'), only = process.argv.slice(3);
+const root = path.resolve(__dirname, '..', 'dist', 'night'), out = path.resolve(process.argv[2] || 'shots'), only = process.argv.slice(3);
 const [vw, vh] = (process.env.SIZE || '1280x800').split('x').map(Number), dsf = Number(process.env.DPR || 1);
 const blast = (n, after) => `q => { q.play(6000, g => g.steams.some(s => s.power >= ${n} && g.tick - s.born === ${after})); }`;
 const SCENES = {

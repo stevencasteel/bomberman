@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Films the real build playing its own rooms, sixty frames a second whatever this machine can manage, then joins them with ffmpeg.
-   npm run kitchen:build && node scripts/reel.cjs <out.mp4> [rooms, e.g. 3,6] ; SIZE, WORKERS, BUILD */
+   npm run build && node scripts/reel.cjs <out.mp4> [rooms, e.g. 3,6] ; SIZE, WORKERS, BUILD */
 const fs = require('fs'), path = require('path'), http = require('http'), os = require('os'), { execFileSync } = require('child_process'), { chromium } = require('playwright');
-const root = path.resolve(process.env.BUILD || path.join(__dirname, '..', 'dist-kitchen')), out = path.resolve(process.argv[2] || 'reel.mp4'), rooms = process.argv[3] || '3,6', [width, height] = (process.env.SIZE || '1280x720').split('x').map(Number), workers = Number(process.env.WORKERS || 3);
+const root = path.resolve(process.env.BUILD || path.join(__dirname, '..', 'dist', 'kitchen')), out = path.resolve(process.argv[2] || 'reel.mp4'), rooms = process.argv[3] || '3,6', [width, height] = (process.env.SIZE || '1280x720').split('x').map(Number), workers = Number(process.env.WORKERS || 3);
 const PLAY = fs.readFileSync(path.join(__dirname, 'kitchen.cjs'), 'utf8').match(/const PLAY = `([\s\S]*?)`;/)[1];
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reel-')), type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };

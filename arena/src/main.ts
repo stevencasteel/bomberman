@@ -1,3 +1,4 @@
+import { goHome, hush, quiet } from '../../src/doors.ts';
 import { Sound } from './audio';
 import { Band } from './band';
 import { LOOP } from './config';
@@ -22,6 +23,7 @@ if(import.meta.env.DEV)(window as unknown as {__game:Game}).__game=game;
 const BEST_KEY='night-shift.best';
 try{const saved=Number(localStorage.getItem(BEST_KEY));if(saved>0)game.bestTime=saved;}catch{ /* storage may be blocked in iframes */ }
 let savedBest=game.bestTime;
+if(!qaMode)game.soundEnabled=!quiet();
 const unlock=(event:Event)=>{if(event instanceof KeyboardEvent&&(event.repeat||event.ctrlKey||event.metaKey||event.altKey))return;void sound.unlock();band.unlock();};
 window.addEventListener('keydown',unlock);canvas.addEventListener('pointerdown',unlock);
 let frame = 0, last = 0, accumulator = 0;
@@ -44,10 +46,9 @@ function tick() {
   sound.fuse(game.bombs.some(b=>b.fuse<.7),!game.dead&&game.bombs.some(b=>Number.isFinite(b.fuse)));
   if(game.bestTime!==savedBest){savedBest=game.bestTime;if(!qaMode)try{localStorage.setItem(BEST_KEY,String(savedBest));}catch{ /* best time is a nicety */ }}
 }
-/** Back up to the rooms: they are the page around this one, or the page above it. */
 function leave() {
   input.clear(); band.duck(0, 0.02); band.whistle(0);
-  if (location.hash === '#from-the-rooms' && parent !== window) parent.postMessage('full-steam:rooms', '*'); else if (!qaMode) location.href = '../index.html';
+  if (!qaMode) goHome();
 }
 // The footer's keys can be tapped, too.
 canvas.addEventListener('pointerdown', e => {
@@ -58,7 +59,7 @@ canvas.addEventListener('pointerdown', e => {
 let bar = 0;
 /** The band keeps the shift's time: past selves go off on its beats, and each one brings an instrument. */
 function music() {
-  if (band.muted === game.soundEnabled) band.mute(!game.soundEnabled);
+  if (band.muted === game.soundEnabled) { band.mute(!game.soundEnabled); if (!qaMode) hush(!game.soundEnabled); }
   const at = game.tick % LOOP.maxTake;
   if (at < bar) band.rewindBand();
   bar = at;

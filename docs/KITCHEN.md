@@ -1,6 +1,6 @@
 # The test kitchen
 
-Six rooms rebuilt to find out what this game should look like. `npm run kitchen` to play it, `npm run kitchen:build` to build it into `dist-kitchen/`.
+Six rooms rebuilt to find out what this game should look like. Press K on the title to play it; `npm run dev` serves it at `/kitchen/`, and `npm run build` builds it into `dist/kitchen/`.
 
 ## What was wrong
 

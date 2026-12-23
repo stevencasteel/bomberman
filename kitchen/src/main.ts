@@ -1,6 +1,7 @@
 import './style.css';
 import { Audio } from '../../src/audio.ts';
 import { Controls } from '../../src/input.ts';
+import { wayHome } from '../../src/doors.ts';
 import { Game } from '../../src/game.ts';
 import { LEVELS } from '../../src/levels.ts';
 import { Page, unit } from './page.ts';
@@ -13,9 +14,10 @@ const query = new URLSearchParams(location.search), SET = query.has('rooms') ? q
 const table = document.querySelector<HTMLCanvasElement>('#table')!, canvas = document.querySelector<HTMLCanvasElement>('#game')!, wait = document.querySelector<HTMLElement>('#wait')!;
 const bench = query.has('bench');
 const audio = new Audio(), controls = new Controls(canvas, () => audio.unlock()), game = new Game(controls, audio, SET.map(i => LEVELS[i]), bench ? `bench.${Math.random()}` : 'full-steam-again.kitchen');
+game.doors = [];
+wayHome(() => game.titleUp || game.picking || game.phase === 'ending');
 let stage: Stage; const page = new Page(canvas);
 try { stage = new Stage(table); } catch (e) { wait.textContent = 'This needs WebGL 2, and this browser has it turned off.'; throw e; }
-game.hasNight = false;
 if (game.save.finished) game.save.reached = SET.length - 1;
 
 let w = 0, h = 0;

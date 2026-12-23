@@ -1,5 +1,6 @@
 /** The flow around the rules: record a take, rewind, stack it with the others, celebrate, move on. */
 import { Audio } from './audio.ts';
+import { DOORS, hush, quiet, type Door } from './doors.ts';
 import { Controls } from './input.ts';
 import { LEVELS, type Level } from './levels.ts';
 import { HZ, IDLE, LINGER, LOOP, Sim, WAVE, boardOf, forecast, reachOf, type Forecast, type Track } from './sim.ts';
@@ -40,12 +41,14 @@ export class Game {
   idle = 0;
   rate = 1;
 
-  /** Set by the page: opens the night shift over the top of this. */
-  onNight = () => {};
+  /** Set by the page: opens another part of the game over the top of this. */
+  onDoor = (_: Door) => {};
   /** Best night-shift time in seconds, if there is one. */
   nightBest = 0;
-  /** Whether there is a night shift to open at all. */
-  hasNight = true;
+  /** Biggest breakfast, in pieces of popcorn. */
+  breakfastBest = 0;
+  /** What else there is to open from here. In the room list they come after the last room. */
+  doors: readonly Door[] = DOORS;
 
   private acc = 0; private freeze = 0; private slow = 0; private hold = 0;
   private from = 0; private over = 1; private age = 0; private keep = false;
@@ -56,7 +59,7 @@ export class Game {
   /** Another front end can bring its own running order and keep its own save. */
   constructor(controls: Controls, audio: Audio, rooms = LEVELS, key = KEY) {
     this.controls = controls; this.audio = audio; this.rooms = rooms; this.key = key; this.save = load(key);
-    audio.muted = this.save.muted;
+    audio.muted = this.save.muted = quiet() ?? this.save.muted;
     this.enter(this.save.finished ? 0 : this.save.reached);
   }
 
@@ -89,8 +92,8 @@ export class Game {
     this.toastAge += dt; if (!this.titleUp) this.titleGone += dt;
     if (this.slide > 0) { this.slide = Math.max(0, this.slide - dt / 0.75); if (this.slide === 0) this.leaving = null; }
     if (this.phase !== 'ending' && !document.hidden) this.save.seconds += dt;
-    if (c.took('mute')) { this.save.muted = !this.save.muted; this.audio.mute(this.save.muted); this.persist(); this.say(this.save.muted ? 'sound off' : 'sound on'); }
-    if (this.hasNight && (this.picking || this.titleUp) && c.took('night')) return this.night();
+    if (c.took('mute')) { this.save.muted = !this.save.muted; this.audio.mute(this.save.muted); hush(this.save.muted); this.persist(); this.say(this.save.muted ? 'sound off' : 'sound on'); }
+    if (this.picking || this.titleUp) for (const d of this.doors) if (c.took(d)) return this.leave(d);
     if (this.picking) return this.choose();
     if (c.took('rooms')) { this.picking = true; this.pick = this.index; c.flush(); this.audio.duck(0); this.audio.whistle(0); this.audio.blip(); return; }
 
@@ -246,18 +249,30 @@ export class Game {
   private choose() {
     const c = this.controls, d = c.nudge(), top = this.save.finished ? this.rooms.length - 1 : this.save.reached;
     if (d !== null) {
-      // The night shift has the end of the last row to itself, and is always open.
-      const night = this.hasNight ? this.rooms.length : Infinity, from = this.pick === night && d === 0 ? night + 1 : this.pick, to = from + [-this.columns, 1, this.columns, -1][d];
-      const next = d === 2 && to > night ? night : d === 1 && this.pick === top && this.hasNight ? night : this.pick === night && d === 3 ? top : to;
-      if (next >= 0 && (next <= top || next === night)) { this.pick = next; this.audio.blip(); }
+      const next = this.beside(d, top);
+      if (next >= 0 && next !== this.pick) { this.pick = next; this.audio.blip(); }
     }
     if (c.took('rooms') || c.took('undo')) { this.picking = false; this.audio.blip(false); }
     if (c.took('pop')) this.go(this.pick);
     c.flush();
   }
-  night() { this.picking = false; this.controls.clear(); this.audio.blip(); this.audio.duck(0); this.audio.whistle(0); this.persist(); this.onNight(); }
+  /** What's next to the picked tile. The first door finishes the last row of rooms, the others share the row below, and none is ever locked. */
+  private beside(d: number, top: number): number {
+    const n = this.rooms.length, at = this.pick - n, last = this.doors.length - 1;
+    if (at < 0) {
+      const to = this.pick + [-this.columns, 1, this.columns, -1][d];
+      return to <= top ? to : last >= 0 && (d === 2 || d === 1) ? n : -1;
+    }
+    if (d === 0) return at ? n : Math.min(top, n + 1 - this.columns);
+    if (d === 1) return at < last ? this.pick + 1 : -1;
+    if (d === 2) return at === 0 && last > 0 ? n + 1 : -1;
+    return at ? this.pick - 1 : top;
+  }
+  leave(door: Door) { this.picking = false; this.controls.clear(); this.audio.blip(); this.audio.duck(0); this.audio.whistle(0); this.persist(); this.onDoor(door); }
+  /** Home again, and somebody may have turned the sound off while you were out. */
+  back() { this.controls.wake(); this.save.muted = quiet() ?? this.save.muted; this.audio.mute(this.save.muted); }
   go(index: number) {
-    if (this.hasNight && index === this.rooms.length) return this.night();
+    const door = this.doors[index - this.rooms.length]; if (door) return this.leave(door);
     if (index > (this.save.finished ? this.rooms.length - 1 : this.save.reached)) return;
     this.picking = false; this.titleUp = false; this.titleGone = 9; this.slide = 0; this.leaving = null;
     this.enter(index); this.controls.flush(); this.audio.blip();

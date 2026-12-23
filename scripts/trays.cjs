@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-/* Exact captures of the stacked trays. npm run trays:build && node scripts/trays.cjs <outDir> [scene ...] ; exits 1 on any page error. */
+/* Exact captures of the stacked trays. npm run build && node scripts/trays.cjs <outDir> [scene ...] ; exits 1 on any page error. */
 const fs = require('fs'), path = require('path'), http = require('http'); const { chromium } = require('playwright');
-const root = path.resolve(__dirname, '..', process.env.OUT || 'dist-trays'), out = path.resolve(process.argv[2] || 'shots'), only = process.argv.slice(3), [vw, vh] = (process.env.SIZE || '1280x800').split('x').map(Number);
+const root = path.resolve(__dirname, '..', process.env.OUT || 'dist/breakfast'), out = path.resolve(process.argv[2] || 'shots'), only = process.argv.slice(3), [vw, vh] = (process.env.SIZE || '1280x800').split('x').map(Number);
 const SCENES = {
   title: 'q.run(90)',
   start: 'q.begin(); q.run(70)',

@@ -1,6 +1,7 @@
 import './style.css';
 import { Meter } from '../../kitchen/src/meter.ts';
 import { clamp, lerp, smooth } from '../../kitchen/src/motion.ts';
+import { hush, quiet, wayHome } from '../../src/doors.ts';
 import { TUNE } from './servings.ts';
 import { Coach } from './coach.ts';
 import { Feast, PLAIN, type Perks } from './feast.ts';
@@ -11,7 +12,9 @@ import { Stage, type Frame } from './stage.ts';
 import { Thief } from './thief.ts';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!, canvas = $<HTMLCanvasElement>('#table'), wait = $('#wait'), query = new URLSearchParams(location.search), bench = query.has('bench');
-const sound = new Sound(), input = new Input(canvas, [...document.querySelectorAll<HTMLElement>('[data-act]')]); input.onGesture = () => sound.unlock(); input.onMute = () => { sound.mute(!sound.muted); document.body.classList.toggle('muted', sound.muted); }; $('#mute').addEventListener('click', () => { sound.unlock(); input.onMute(); });
+const sound = new Sound(), input = new Input(canvas, [...document.querySelectorAll<HTMLElement>('[data-act]')]); input.onGesture = () => sound.unlock(); input.onMute = () => { sound.mute(!sound.muted); hush(sound.muted); document.body.classList.toggle('muted', sound.muted); }; $('#mute').addEventListener('click', () => { sound.unlock(); input.onMute(); });
+sound.muted = quiet() ?? false; document.body.classList.toggle('muted', sound.muted);
+wayHome(() => document.body.dataset.mode !== 'play' || document.body.classList.contains('paused'));
 let stage: Stage; try { stage = new Stage(canvas); } catch (e) { wait.textContent = 'This needs WebGL 2, and this browser has it turned off.'; throw e; }
 
 const MEALS = ['First breakfast', 'Second breakfast', 'Elevenses', 'Early lunch', 'Late lunch', 'Afternoon tea', 'Supper', 'Midnight snack'], mealOf = (i: number) => MEALS[i] ?? `Midnight snack, again (${i - MEALS.length + 2})`;
@@ -70,6 +73,7 @@ function update(dt: number, pad: Pad | null) {
   if (sim.over && since > 1.15 && !posed) { posed = true; Object.assign(sim.kettle, { x: 1.35, y: 1.3, vx: 0, vy: 0, face: sim.over === 'kettle' ? 0.5 : -0.6, hitAt: -1e9 }); Object.assign(sim.pot, { x: 2.62, y: 1.7, vx: 0, vy: 0, face: -0.7, hitAt: -1e9 }); } if (sim.over && mode === 'play' && since > 1.9) finish(); else if (any && since > 2.6 && mode === 'won') serve(index + 1); else if (any && since > 2.6 && mode === 'lost') serve(index);
   near += ((sim.over && since > 0.9 ? 1 : 0) - near) * (1 - Math.exp(-dt * 2.6)); lean += ((sim.chain && !sim.over ? 0.03 + 0.02 * (sim.tier - 1) : 0) - lean) * (1 - Math.exp(-dt * 1.4)); trauma = Math.max(0, trauma - dt * 1.7); punch = Math.max(0, punch - dt * 2.2); flash = Math.max(0, flash - dt * 6);
 }
+$('#pause').addEventListener('click', e => { (e.currentTarget as HTMLElement).blur(); pause(true); });
 function pause(on: boolean) { if (mode !== 'play' && on) return; paused = on; document.body.classList.toggle('paused', on); input.took(); }
 addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) pause(!paused); }); addEventListener('visibilitychange', () => { if (document.hidden && !bench) pause(true); });
 

@@ -1,3 +1,3 @@
-import { defineConfig } from 'vite';
+import { mode } from '../vite.modes.ts';
 
-export default defineConfig({ base: './', build: { outDir: '../dist-arena', emptyOutDir: true }, server: { fs: { allow: ['..'] } } });
+export default mode('night');

@@ -4,12 +4,16 @@
 
 ![Cover](public/cover.png)
 
-A one-button game about chain-reacting with your own past selves, played two ways:
+A game about chain-reacting with your own past selves, with three more ways to play behind the same title screen:
 
-- **The rooms.** Nineteen short, hand-made puzzles where time really does rewind. The last three have a cross king in them.
-- **The night shift.** The same kettle in real time, on five floors of imps, two bomb-dropping rivals and the Boiler King. Nothing rewinds; your last few takes just keep looping behind you. Press G on the title, or pick it from the room list.
+- **The rooms.** Nineteen short, hand-made puzzles where time really does rewind. The last three have a cross king in them. This is where you start.
+- **The night shift** (press G). The same kettle in real time, on five floors of imps, two bomb-dropping rivals and the Boiler King. Nothing rewinds; your last few takes just keep looping behind you.
+- **Breakfast** (press B). An arcade game on two enamel trays: the blast follows the water you pour, so you lead it through the popcorn and step off before it catches you.
+- **The kitchen** (press K). A first look at the rooms remade as a stop-motion film on a kitchen table. Six of them so far.
 
-Runs in a browser, no downloads, no asset files: every picture, letter and note is made in code.
+They're all in the room list too. Esc leaves the night shift; in the other two, press Q or tap *All rooms* on the title or when paused. Muting one mutes them all.
+
+Runs in a browser, no downloads. The rooms and the night shift have no asset files: every picture, letter and note is made in code. Breakfast and the kitchen load models and photographs made in Blender, and need WebGL 2.
 
 [Play it](https://tmtvrn.github.io/kettle-game/)
 
@@ -44,17 +48,13 @@ Gamepads work. On a phone: drag to walk, tap to blow, second finger to hurry.
 
 Arrows / WASD walk, X / Space blows, C whistles, Esc goes back to the rooms.
 
+Breakfast's rules are in [docs/TRAYS.md](docs/TRAYS.md), and how the kitchen is made is in [docs/KITCHEN.md](docs/KITCHEN.md).
+
 ## Things worth noticing
 
 - **The rewind is real.** All art is a pure function of the loop's event log and a time `t`. Running `t` backwards puts the planks back into crates, so there is no separate rewind effect, and the replay after each room is the actual loop.
 - **You are the band.** Eight seconds is four bars at 120 BPM. Each past self adds an instrument, and the tune ends on a dominant chord that only starting over resolves.
 - **The interface is a tape.** One track per self, a playhead, and the chain drawn between them.
-
-## Where it is going
-
-`kitchen/` is the same game being remade as a stop-motion film on a kitchen table: real enamel, real copper, no blocks. Six rooms so far. [docs/KITCHEN.md](docs/KITCHEN.md) says why and how.
-
-`trays/` is the newest idea and a proper little arcade game: the blast follows the water you pour, so you lead it through the popcorn and step off before it catches you. `npm run trays`, or read [docs/TRAYS.md](docs/TRAYS.md).
 
 ## Run it
 
@@ -63,16 +63,16 @@ npm install
 npm run dev
 ```
 
+One server and one build hold the whole game, at the same addresses: `/`, `/night/`, `/breakfast/` and `/kitchen/`.
+
 | Command | |
 | --- | --- |
-| `npm test` | Plays every room's authored solution headlessly, and proves smaller crews can't cheese them |
-| `npm run build` | Typecheck and build both modes into `dist/` |
-| `npm run night` | Dev server for the night shift; run it beside `npm run dev` to go through the door |
-| `npm run night:test` | Checks the floors and rules, then a bot plays six whole shifts |
-| `npm run kitchen` | Six rooms in the new look |
-| `npm run classic` | The original bomber game, still playable |
-| `npm run shots` | Exact captures of seventeen key moments, driven through the real build |
-| `npm run check` | All of the above; fails on any console or page error |
+| `npm test` | Every rule, side by side: each room's authored solution (and proof that smaller crews can't cheese them), the night shift's floors and six bot-played shifts, and Breakfast with its stand-in cooks |
+| `npm run build` | Typecheck and build everything into `dist/` |
+| `npm run doors` | Goes through every door and back in the built game, with keys, clicks and thumbs |
+| `npm run shots` | Exact captures of key moments in all four, driven through the real build |
+| `npm run check` | All of the above; fails on any console or page error. Slow without a graphics card |
+| `npm run classic` | The original bomber game, still playable, and not part of the build |
 | `node tests/solve.ts 6 2` | Brute-force room 7 with two selves |
 | `node scripts/listen.cjs out` | Render the band and effects to WAV files, with levels |
 | `node scripts/cover.cjs` | Repaint the cover |
@@ -86,8 +86,11 @@ npm run dev
 | `src/game.ts` | Record, rewind, stack, celebrate |
 | `src/art/` | Palette and helpers, pipe lettering, room painter, cast, scene, tape, screen |
 | `src/art/originals.ts` | Imps, King, crates and machine blocks, taken line for line from the original game |
+| `src/doors.ts` | Getting between the parts, and the one mute they share |
+| `vite.modes.ts` | Which folder is served at which address |
 | `arena/` | The night shift |
-| `kitchen/` | The new look, with the Blender scripts that make it |
+| `trays/` | Breakfast |
+| `kitchen/` | The new look, with the Blender scripts that make it and Breakfast's models |
 | `classic/` | The original game, with its own notes and cover |
 | `src/audio.ts` | The band and the bangs |
 | `docs/DESIGN.md` | Why it is the way it is, and how to add a room |

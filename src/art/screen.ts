@@ -6,6 +6,7 @@ import { drawTape } from './tape.ts';
 import { cup, drawKettle } from './cast.ts';
 import { drawImp, drawKing } from './originals.ts';
 import { key, letter, measure } from './letters.ts';
+import { DOORS, type Door } from '../doors.ts';
 import { LEVELS } from '../levels.ts';
 import { LOOP, type Sim } from '../sim.ts';
 import type { Game } from '../game.ts';
@@ -39,7 +40,7 @@ export function drawFrame(ctx: Ctx, g: Game, v: View) {
   if (g.phase === 'ready' && g.index < 5 && g.wait > 2.4) letter(ctx, 'the clock starts when you do', 14, -26, { size: 8.5, color: C.gold, alpha: clamp((g.wait - 2.4) * 2) });
   ctx.restore();
   drawKeys(ctx, g, v, u);
-  if (g.titleUp && g.phase === 'ready' && !g.picking) drawNightDoor(ctx, g, v, u);
+  if (g.titleUp && g.phase === 'ready' && !g.picking) DOORS.forEach((d, i) => drawDoorSign(ctx, g, d, doorSign(i, w, h, u), u, time));
   overlay(ctx, g, v, u);
 }
 
@@ -147,48 +148,70 @@ function drawKeys(ctx: Ctx, g: Game, { w, h }: View, u: number) {
   row(left, 22 * u, false); row(right, w - 22 * u, true);
 }
 
-// --- The night shift --------------------------------------------------------------------------
+// --- The other doors --------------------------------------------------------------------------
 
-/** The lit door under the title. */
-export function nightDoor(w: number, h: number, u: number) {
-  const dw = 216 * u, dh = 40 * u;
-  return { x: w < h ? (w - dw) / 2 : 20 * u, y: w < h ? h - 122 * u : h - 58 * u, w: dw, h: dh };
+type Box = { x: number; y: number; w: number; h: number };
+const SIGNS: Record<Door, { name: string; key: string; line: string; face: string; ink: string; stripe: [string, string] }> = {
+  night: { name: 'night shift', key: 'G', line: 'in real time', face: '#22394f', ink: C.gold, stripe: ['#172026', '#d9a92e'] },
+  breakfast: { name: 'breakfast', key: 'B', line: 'outrun the fire', face: '#6b2a2c', ink: '#ffe3a3', stripe: ['#f6e7c8', '#c8443c'] },
+  kitchen: { name: 'the kitchen', key: 'K', line: 'a first look', face: '#1f4b52', ink: '#a8ecd8', stripe: ['#16343a', '#3f8f92'] },
+};
+/** The lit signs on the title: stacked in the corner, or in a row on a phone held upright. */
+export function doorSign(i: number, w: number, h: number, u: number): Box {
+  const dw = 178 * u, dh = 40 * u, gap = 10 * u;
+  return w < h ? { x: w / 2 + (i - 1) * (dw + gap) - dw / 2, y: h - 122 * u, w: dw, h: dh } : { x: 20 * u, y: h - 58 * u - (DOORS.length - 1 - i) * (dh + gap), w: dw, h: dh };
 }
-function drawNightDoor(ctx: Ctx, g: Game, { w, h, time }: View, u: number) {
-  const d = nightDoor(w, h, u), beat = 0.5 + 0.5 * Math.sin(time * 3);
+function drawDoorSign(ctx: Ctx, g: Game, door: Door, d: Box, u: number, time: number) {
+  const s = SIGNS[door], beat = 0.5 + 0.5 * Math.sin(time * 3 + d.y);
   rect(ctx, d.x - 3 * u, d.y - 3 * u, d.w + 6 * u, d.h + 6 * u, C.ink, 12 * u);
-  rect(ctx, d.x, d.y, d.w, d.h, '#22394f', 9 * u); stripes(ctx, d.x, d.y + d.h - 6 * u, d.w, 6 * u, u);
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, d.x + d.w - 26 * u, d.y + 10 * u, 44 * u, '#ff8a3c', 0.25 + 0.3 * beat); ctx.restore();
-  for (const [k, asleep] of [[52, false], [22, true]] as const) { ctx.save(); ctx.translate(d.x + d.w - k * u, d.y + d.h - 5 * u); ctx.scale(0.8 * u, 0.8 * u); drawImp(ctx, { time, id: k, asleep, dir: 3, armor: 1, flinch: 0 }); ctx.restore(); }
-  let x = d.x + 10 * u;
-  if (!g.controls.touch) x += key(ctx, 'G', x, d.y + 8 * u, true, 8.5 * u) + 9 * u;
-  letter(ctx, 'night shift', x, d.y + 12 * u, { size: 11.5 * u, color: C.gold });
+  rect(ctx, d.x, d.y, d.w, d.h, s.face, 9 * u); stripes(ctx, d.x, d.y + d.h - 6 * u, d.w, 6 * u, u, s.stripe);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; glow(ctx, d.x + d.w - 18 * u, d.y + 10 * u, 36 * u, '#ff8a3c', 0.2 + 0.25 * beat); ctx.restore();
+  ctx.save(); ctx.translate(d.x + d.w - 18 * u, d.y + d.h - 5 * u); ctx.scale(0.7 * u, 0.7 * u); mascot(ctx, door, time); ctx.restore();
+  let x = d.x + 9 * u;
+  if (!g.controls.touch) x += key(ctx, s.key, x, d.y + 8 * u, true, 8.5 * u) + 8 * u;
+  letter(ctx, s.name, x, d.y + 12 * u, { size: 11 * u, color: s.ink });
 }
-function stripes(ctx: Ctx, x: number, y: number, w: number, h: number, u: number) {
-  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, [0, 0, 8 * u, 8 * u]); ctx.clip(); ctx.fillStyle = '#172026'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#d9a92e'; ctx.beginPath();
+/** Who you'll meet there, standing on (0, 0). */
+function mascot(ctx: Ctx, door: Door, time: number) {
+  if (door === 'night') drawImp(ctx, { time, id: 52, asleep: false, dir: 3, armor: 1, flinch: 0 });
+  else if (door === 'kitchen') drawKettle(ctx, { face: 2, side: -1, walk: 0, moving: false, pressure: 0.05, time });
+  else popcorn(ctx, 0, -14 - Math.abs(Math.sin(time * 3)) * 5, 13, 3);
+}
+function popcorn(ctx: Ctx, x: number, y: number, r: number, seed: number) {
+  const puffs = [[-0.55, 0.1, 0.62], [0.55, 0.05, 0.6], [0, -0.55, 0.66], [0.08, 0.45, 0.58]] as const;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(hash(seed, 9) * 6);
+  for (const [a, b, s] of puffs) disc(ctx, a * r, b * r, s * r + r * 0.16, C.ink);
+  for (const [a, b, s] of puffs) { disc(ctx, a * r, b * r, s * r, '#f3dba0'); disc(ctx, a * r - r * 0.1, b * r - r * 0.12, s * r * 0.74, '#fff6df'); }
+  disc(ctx, 0, 0, r * 0.2, '#e0a33e'); ctx.restore();
+}
+function stripes(ctx: Ctx, x: number, y: number, w: number, h: number, u: number, [under, over]: [string, string]) {
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, [0, 0, 8 * u, 8 * u]); ctx.clip(); ctx.fillStyle = under; ctx.fillRect(x, y, w, h); ctx.fillStyle = over; ctx.beginPath();
   for (let s = -h; s < w + h; s += 14 * u) { ctx.moveTo(x + s, y + h); ctx.lineTo(x + s + 7 * u, y + h); ctx.lineTo(x + s + 7 * u + h, y); ctx.lineTo(x + s + h, y); }
   ctx.fill(); ctx.restore();
 }
-function drawNightTile(ctx: Ctx, g: Game, r: { x: number; y: number; s: number; w: number }, u: number, time: number) {
-  const on = g.pick === LEVELS.length, m = r.s / 66;
+function drawDoorTile(ctx: Ctx, door: Door, on: boolean, r: { x: number; y: number; s: number; w: number }, u: number, time: number) {
+  const m = r.s / 66, s = SIGNS[door], night = door === 'night';
   if (on) rect(ctx, r.x - 5 * u, r.y - 5 * u, r.w + 10 * u, r.s + 10 * u, C.gold, 17 * u);
-  rect(ctx, r.x, r.y, r.w, r.s, '#2a1a22', 13 * u); stripes(ctx, r.x, r.y + r.s - 10 * m, r.w, 10 * m, u);
+  rect(ctx, r.x, r.y, r.w, r.s, night ? '#2a1a22' : s.face, 13 * u); stripes(ctx, r.x, r.y + r.s - 10 * m, r.w, 10 * m, u, s.stripe);
   ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.s, 13 * u); ctx.clip();
-  ctx.globalCompositeOperation = 'lighter'; glow(ctx, r.x + r.w - 62 * m, r.y + r.s * 0.7, 130 * m, '#e8602a', 0.55); ctx.globalCompositeOperation = 'source-over';
-  ctx.save(); ctx.translate(r.x + r.w - 62 * m, r.y + r.s + 26 * m); ctx.scale(0.62 * m, 0.62 * m); drawKing(ctx, { time, armor: 6, stage: 0, flinch: 0, jump: 0, gape: on ? 1 : 0, lookX: -1, lookY: 0, dying: 0 }); ctx.restore();
-  for (const [k, asleep, dir] of [[166, false, 3], [132, true, 1]] as const) { ctx.save(); ctx.translate(r.x + r.w - k * m, r.y + r.s - 9 * m); ctx.scale(0.95 * m, 0.95 * m); drawImp(ctx, { time, id: k, asleep, dir, armor: 1, flinch: 0 }); ctx.restore(); }
+  ctx.globalCompositeOperation = 'lighter'; glow(ctx, r.x + r.w - (night ? 62 : 30) * m, r.y + r.s * 0.7, (night ? 130 : 80) * m, '#e8602a', night ? 0.55 : 0.4); ctx.globalCompositeOperation = 'source-over';
+  if (night) {
+    ctx.save(); ctx.translate(r.x + r.w - 62 * m, r.y + r.s + 26 * m); ctx.scale(0.62 * m, 0.62 * m); drawKing(ctx, { time, armor: 6, stage: 0, flinch: 0, jump: 0, gape: on ? 1 : 0, lookX: -1, lookY: 0, dying: 0 }); ctx.restore();
+    for (const [k, asleep, dir] of [[166, false, 3], [132, true, 1]] as const) { ctx.save(); ctx.translate(r.x + r.w - k * m, r.y + r.s - 9 * m); ctx.scale(0.95 * m, 0.95 * m); drawImp(ctx, { time, id: k, asleep, dir, armor: 1, flinch: 0 }); ctx.restore(); }
+  } else { ctx.save(); ctx.translate(r.x + r.w - 32 * m, r.y + r.s - 9 * m); ctx.scale(m, m); mascot(ctx, door, time); ctx.restore(); }
   ctx.restore();
-  letter(ctx, 'night shift', r.x + 16 * m, r.y + 16 * m, { size: 14 * m, color: C.gold }); letter(ctx, 'in real time', r.x + 16 * m, r.y + 37 * m, { size: 8.5 * m, color: C.cream, alpha: 0.8 });
+  letter(ctx, s.name, r.x + 16 * m, r.y + 16 * m, { size: 14 * m, color: s.ink }); letter(ctx, s.line, r.x + 16 * m, r.y + 37 * m, { size: 8.5 * m, color: C.cream, alpha: 0.8 });
 }
 
 // --- Rooms --------------------------------------------------------------------------------------
 
 export function roomTile(g: Game, i: number, w: number, h: number, u: number) {
-  const s = Math.min(66 * u, w / 8.2), gap = 14 * u, cols = g.columns, rows = Math.ceil(LEVELS.length / cols);
-  const x0 = w / 2 - (cols * s + (cols - 1) * gap) / 2, y0 = h / 2 - (rows * s + (rows - 1) * gap) / 2 + 10 * u;
+  const s = Math.min(66 * u, w / 8.2), gap = 14 * u, cols = g.columns, n = LEVELS.length, rows = Math.ceil(n / cols) + 1, W = cols * s + (cols - 1) * gap;
+  const x0 = w / 2 - W / 2, y0 = h / 2 - (rows * s + (rows - 1) * gap) / 2, row = (k: number) => y0 + k * (s + gap);
+  // Past the last room: the night shift, as wide as what's left of the row, then the other two side by side underneath.
+  if (i > n) { const half = (W - gap) / 2; return { x: x0 + (i - n - 1) * (half + gap), y: row(rows - 1), s, w: half }; }
   const x = x0 + (i % cols) * (s + gap);
-  // One past the last room: the night shift, as wide as what's left of the row.
-  return { x, y: y0 + Math.floor(i / cols) * (s + gap), s, w: i === LEVELS.length ? x0 + cols * s + (cols - 1) * gap - x : s };
+  return { x, y: row(Math.floor(i / cols)), s, w: i === n ? x0 + W - x : s };
 }
 function overlay(ctx: Ctx, g: Game, { w, h, time }: View, u: number) {
   if (!g.picking) return;
@@ -201,10 +224,13 @@ function overlay(ctx: Ctx, g: Game, { w, h, time }: View, u: number) {
     letter(ctx, String(i + 1), x + s / 2, y + s * 0.25, { size: s * 0.3, align: 'center', color: open ? C.cream : '#57465c' });
     if (done) for (let k = 0; k < Math.min(5, l.selves); k++) disc(ctx, x + s / 2 + (k - (Math.min(5, l.selves) - 1) / 2) * s * 0.15, y + s * 0.88, s * 0.045, C.gold);
   });
-  drawNightTile(ctx, g, roomTile(g, LEVELS.length, w, h, u), u, time);
-  if (g.pick === LEVELS.length) {
-    letter(ctx, 'night shift', w / 2, h - 84 * u, { size: 16 * u, align: 'center', color: C.gold });
-    letter(ctx, g.nightBest ? `no rewinds. best ${Math.floor(g.nightBest / 60)}:${(g.nightBest % 60).toFixed(1).padStart(4, '0')}` : 'five floors, no rewinds', w / 2, h - 54 * u, { size: 10 * u, align: 'center', color: C.mint });
+  DOORS.forEach((d, i) => drawDoorTile(ctx, d, g.pick === LEVELS.length + i, roomTile(g, LEVELS.length + i, w, h, u), u, time));
+  const door = DOORS[g.pick - LEVELS.length];
+  if (door) {
+    const about = door === 'night' ? g.nightBest ? `no rewinds. best ${Math.floor(g.nightBest / 60)}:${(g.nightBest % 60).toFixed(1).padStart(4, '0')}` : 'five floors, no rewinds'
+      : door === 'breakfast' ? g.breakfastBest ? `pour, whistle, run. best ${g.breakfastBest}` : 'pour a line, whistle, run' : 'six of the rooms, on film';
+    letter(ctx, SIGNS[door].name, w / 2, h - 84 * u, { size: 16 * u, align: 'center', color: SIGNS[door].ink });
+    letter(ctx, about, w / 2, h - 54 * u, { size: 10 * u, align: 'center', color: C.mint });
     return;
   }
   const l = LEVELS[g.pick];

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/* Exact captures of the test kitchen. npm run kitchen:build && node scripts/kitchen.cjs <outDir> [scene ...] ; exits 1 on any page error. */
+/* Exact captures of the test kitchen. npm run build && node scripts/kitchen.cjs <outDir> [scene ...] ; exits 1 on any page error. */
 const fs = require('fs'), path = require('path'), http = require('http');
 const { chromium } = require('playwright');
-const root = path.resolve(__dirname, '..', 'dist-kitchen'), out = path.resolve(process.argv[2] || 'shots'), only = process.argv.slice(3);
+const root = path.resolve(__dirname, '..', 'dist', 'kitchen'), out = path.resolve(process.argv[2] || 'shots'), only = process.argv.slice(3);
 const [vw, vh] = (process.env.SIZE || '1280x800').split('x').map(Number), dsf = Number(process.env.DPR || 1);
 // Plays a room's own solution script, then stops where the scene asks.
 const PLAY = `(q, until) => { const { game: g, controls: c } = q, W = 'URDL'; const key = (d, on) => { const code = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'][d]; dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code })); };

@@ -16,6 +16,10 @@ ARROWS walk · X blow · SHIFT hurry · Z take one back · H hint · ESC rooms �
 
 **The night shift:** the same kettle in real time. Five floors of imps, two rivals who drop bombs, and no rewinds: your last few takes just keep going off behind you. Press G on the title.
 
+**Breakfast:** pour a line of water past the popcorn, whistle, and outrun the fire that follows it. Press B.
+
+**The kitchen:** a first look at six of the rooms as a stop-motion film. Press K.
+
 Every past self joins the band.
 
-Everything on screen and in your ears is made in code: no images, fonts or sound files.
+Every sound is made in code, and so is every picture in the rooms and the night shift.

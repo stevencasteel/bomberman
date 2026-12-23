@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* The ordinary page, on its own clock, played with real keys. Without a graphics card it runs in slow motion, because a late frame never moves time on by more than a twentieth of a second.
-   npm run kitchen:build && node scripts/live.cjs <outDir> ; SIZE and DPR as in kitchen.cjs, HASH=#speed for the readout. */
+   npm run build && node scripts/live.cjs <outDir> ; SIZE and DPR as in kitchen.cjs, HASH=#speed for the readout. */
 const fs = require('fs'), path = require('path'), http = require('http'), { chromium } = require('playwright');
-const root = path.resolve(__dirname, '..', 'dist-kitchen'), out = path.resolve(process.argv[2] || 'shots'), [width, height] = (process.env.SIZE || '1280x800').split('x').map(Number);
+const root = path.resolve(__dirname, '..', 'dist', 'kitchen'), out = path.resolve(process.argv[2] || 'shots'), [width, height] = (process.env.SIZE || '1280x800').split('x').map(Number);
 (async () => {
   fs.mkdirSync(out, { recursive: true }); const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp' };
   const server = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); }); await new Promise(r => server.listen(0, '127.0.0.1', r));

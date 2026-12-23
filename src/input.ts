@@ -1,10 +1,10 @@
 /** Keyboard, gamepad and touch, boiled down to: which way, blow, and a few one-shot actions. */
 import type { Dir, Input } from './sim.ts';
 
-export type Action = 'pop' | 'undo' | 'reset' | 'hint' | 'mute' | 'rooms' | 'skip' | 'night';
+export type Action = 'pop' | 'undo' | 'reset' | 'hint' | 'mute' | 'rooms' | 'skip' | 'night' | 'breakfast' | 'kitchen';
 const DIRS: Record<string, Dir> = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
 const ACTIONS: Record<string, Action> = {
-  KeyX: 'pop', Space: 'pop', Enter: 'pop', KeyZ: 'undo', Backspace: 'undo', KeyR: 'reset', KeyH: 'hint', KeyM: 'mute', Escape: 'rooms', KeyP: 'rooms', KeyN: 'skip', KeyG: 'night',
+  KeyX: 'pop', Space: 'pop', Enter: 'pop', KeyZ: 'undo', Backspace: 'undo', KeyR: 'reset', KeyH: 'hint', KeyM: 'mute', Escape: 'rooms', KeyP: 'rooms', KeyN: 'skip', KeyG: 'night', KeyB: 'breakfast', KeyK: 'kitchen',
 };
 
 export class Controls {
@@ -63,6 +63,9 @@ export class Controls {
   private press(d: Dir) { this.dirs = [d, ...this.dirs.filter(o => o !== d)]; this.tap = d; }
   private release(d: Dir) { this.dirs = this.dirs.filter(o => o !== d); }
   clear() { this.dirs = []; this.tap = null; this.fired.clear(); this.hurry = false; this.drag = null; }
+
+  /** Coming back from somewhere else: whatever is still held on the gamepad was meant for there. */
+  wake() { this.clear(); const pad = navigator.getGamepads?.().find(p => p?.connected); pad?.buttons.forEach((b, i) => { if (b.pressed) this.padDown.add(i); }); }
 
   poll() {
     const pad = navigator.getGamepads?.().find(p => p?.connected);

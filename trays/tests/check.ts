@@ -1,9 +1,11 @@
-/** Plays the slice without pictures. npm run trays:test */
+/** Plays the slice without pictures. npm test */
 import assert from 'node:assert/strict';
 import { FOOT, H, HIGH, HZ, NONE, Sim, TOP, W, WATER, floorAt, joined, siteOf, solid, type Pad } from '../src/sim.ts';
 import { Rival } from '../src/rival.ts';
 
-const test = (name: string, f: () => void) => { f(); console.log('ok  ', name); };
+/** Run only the tests whose names match, so the long ones can go side by side. No pattern runs them all. */
+const only = new RegExp(process.argv[2] ?? ''); let ran = 0;
+const test = (name: string, f: () => void) => { if (!only.test(name)) return; ran++; f(); console.log('ok  ', name); };
 const pad = (p: Partial<Pad>): Pad => ({ ...NONE, ...p });
 const alone = () => { const s = new Sim(); s.pot.x = 9; s.pot.y = 0; s.kettle.x = 1; s.kettle.y = 5; return s; };
 const run = (s: Sim, n: number, p: Partial<Pad> = {}) => { for (let i = 0; i < n; i++) s.step(pad(p), NONE); };
@@ -46,3 +48,4 @@ test('the pot is easier at first', () => {
   const beaten = [0, 0.5, 1].map(skill => { let pot = 0, hits = 0, own = 0; for (let g = 0; g < 16; g++) { const s = new Sim(g * 31 + 9), a = new Rival(Math.round(34 - 18 * skill), 'pot', skill), b = new Rival(30, 'kettle', 0.6); while (!s.over && s.t < 120 * HZ) s.step(b.think(s), a.think(s)); if (s.over === 'pot') pot++; hits += 3 - s.kettle.lives; own += 3 - s.pot.lives; } console.log(`      skill ${skill}: pot won ${pot} of 16, landed ${hits}, took ${own}`); return pot; }); assert.ok(beaten[0] < beaten[2] && beaten[0] <= 6);
 });
 test('left to itself it goes for somebody who does nothing', () => { let own = 0; for (let g = 0; g < 10; g++) { const s = new Sim(g + 1), pot = new Rival(); while (!s.over && s.t < 90 * HZ) s.step(NONE, pot.think(s)); own += 3 - s.pot.lives; assert.equal(s.over, 'pot', `game ${g} at ${Math.round(s.t / HZ)} s, pot lives ${s.pot.lives}, kettle ${s.kettle.lives}`); if (!g) console.log('      beat a statue in', Math.round(s.t / HZ), 's'); } console.log('      blew itself up', own, 'times in 10 games'); });
+assert.ok(ran, 'no test has a name like that');

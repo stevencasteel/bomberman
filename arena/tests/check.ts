@@ -1,4 +1,4 @@
-/** Rules the night shift must never break, checked over whole bot runs and a few staged moments. Run with: npm run night:test */
+/** Rules the night shift must never break, checked over whole bot runs and a few staged moments. Run with: npm run test:night */
 import { Game } from '../src/game';
 import { Input } from '../src/input';
 import { FLOORS, KING_FLOOR, boardOf, impsOf, dropsOf } from '../src/floors';
