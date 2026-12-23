@@ -4,16 +4,20 @@ const fs = require('fs'), path = require('path'), http = require('http'); const 
 const root = path.resolve(__dirname, '..', process.env.OUT || 'dist-trays'), out = path.resolve(process.argv[2] || 'shots'), only = process.argv.slice(3), [vw, vh] = (process.env.SIZE || '1280x800').split('x').map(Number);
 const SCENES = {
   title: 'q.run(90)',
-  walk: 'q.begin(); q.quiet = true; q.run(30); q.run(26, { x: 1 })',
-  pour: 'q.begin(); q.quiet = true; q.sim.kettle.y = 5; q.sim.kettle.x = 0; q.run(1, { bomb: true }); q.run(75, { x: 1, pour: true })',
-  whistle: 'q.begin(); q.quiet = true; q.sim.kettle.y = 5; q.sim.kettle.x = 0; q.run(1, { bomb: true }); q.run(85, { x: 1, pour: true }); q.run(34, { y: 1 }); q.run(9, { whistle: true })',
-  blast: 'q.begin(); q.quiet = true; q.sim.kettle.y = 5; q.sim.kettle.x = 0; q.run(1, { bomb: true }); q.run(85, { x: 1, pour: true }); q.run(34, { y: 1 }); q.run(34, { whistle: true })',
-  kaboom: 'q.begin(); q.quiet = true; q.sim.kettle.y = 5; q.sim.kettle.x = 0; q.sim.pot.x = 3; q.sim.pot.y = 5.0; q.sim.pot.face = 0; q.run(1, { bomb: true }); q.run(85, { x: 1, pour: true }); q.run(1, { whistle: true }); q.run(76)',
-  sooty: 'q.begin(); q.quiet = true; q.sim.kettle.y = 7; q.sim.kettle.x = 3; q.run(1, { bomb: true }); q.run(1, { whistle: true }); q.run(64)',
-  rival: 'q.begin(); q.sim.kettle.x = 6; q.sim.kettle.y = 5; q.run(110)',
-  duel: 'q.begin(); q.sim.kettle.x = 6; q.sim.kettle.y = 5; for (let i = 0; i < 400 && q.sim.pot.whistleAt < 0; i++) q.run(1); q.run(44)',
-  busy: 'q.begin(); q.sim.kettle.y = 5; q.sim.kettle.x = 0; q.run(1, { bomb: true }); q.run(85, { x: 1, pour: true }); q.run(20, { whistle: true })',
-  over: 'q.begin(); q.quiet = true; q.sim.pot.lives = 1; q.sim.pot.x = 5; q.sim.pot.y = 6; q.sim.kettle.x = 3; q.sim.kettle.y = 7; q.run(2); q.sim.bombs.push({ id: 50, who: "kettle", x: 5, y: 6, at: q.sim.t, due: q.sim.t + 2 }); q.run(330)',
+  start: 'q.begin(); q.run(70)',
+  wire: 'q.begin(); q.run(1, { bomb: true }); q.run(70, { x: 1, pour: true })',
+  chase: 'q.begin(); q.cook(s => s.chain?.links >= 9); q.run(1)',
+  chain: 'q.begin(0, 40); q.cook(s => s.chain?.links >= 24)',
+  thrown: 'q.begin(0); Object.assign(q.sim.kettle, { x: 1, y: 5 }); { const p = { x: 1, pour: true }; q.run(1, { bomb: true }); q.run(5, { x: 1 }); q.run(40, p); q.run(1, { ...p, whistle: true }); q.run(28, p); q.sim.chain.links = 44; q.run(1, { ...p, bomb: true }); let n = 0; while (q.sim.flungAt < 0 && n++ < 90) q.run(1, p); q.run(window.after ?? 9, p); }',
+  bank: 'q.begin(0, 14); q.cook(s => s.events.some(e => e.kind === "bank")); q.run(22)',
+  caught: 'q.begin(0, 99); q.cook(s => s.events.some(e => e.kind === "spoilt")); q.run(34)',
+  thief: 'q.begin(1, 12); q.cook(s => s.belly >= 8)',
+  spill: 'q.begin(1, 25); q.cook(s => s.events.some(e => e.kind === "spill")); q.run(20)',
+  won: 'q.begin(0, 18); q.sim.left = 1500; q.cook(() => false, 9000); q.run(170)',
+  treats: 'q.begin(0, 14); q.run(50); ["tank","boots","ball","butter"].forEach((k, i) => q.sim.treats.push({ id: 900 + i, kind: k, x: 2.6 + i * 1.5, y: 6.8 - i % 2, at: q.sim.t - 60, taken: Infinity })); q.run(30)',
+  heaped: 'q.begin(0, 14); q.run(5); q.sim.got = Math.round(q.sim.serving.need * 1.8); q.run(150)',
+  gloat: 'q.begin(0, 30); q.cook(s => s.chain?.links >= 26); q.sim.burnt.fill(q.sim.t + 1); q.cook(() => false, 40)',
+  lost: 'q.begin(1, 10); q.sim.left = 900; q.cook(() => false, 3000); q.run(190)',
 };
 // Two portraits, for looking at faces: ZOOM=1.
 const CLOSE = `(() => { const s = window.bench.stage, f = s.frame.bind(s); s.frame = (m, o) => { f(m, o); const b = window.who === 'pot' ? m.pot : m.kettle, t = s.place(b.x, b.y, 0.55), d = s.camera.position.clone().sub(t).normalize(); s.camera.position.copy(t).addScaledVector(d, 7.5); s.camera.lookAt(t); s.camera.updateMatrixWorld(); }; })()`;

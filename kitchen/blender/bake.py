@@ -1,12 +1,12 @@
-"""Bakes one of the cast to a real-time model: python bake.py kettle|old|imp|hat|chest|hero|rival <out dir> [texture size]"""
+"""Bakes one of the cast to a real-time model: python bake.py kettle|old|imp|hat|chest|hero|rival|supper <out dir> [texture size]"""
 import sys, os, math, time
 sys.path.insert(0, os.path.dirname(__file__))
 import kit; kit.LOD = 0.55
-from kit import *; import cast, duel, numpy as np
+from kit import *; import cast, duel, supper, numpy as np
 
 who, out, size = sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 1024
 t0 = time.time(); s = reset(); s.cycles.samples = 12; s.cycles.use_denoising = False
-root = {'kettle': lambda: cast.kettle(0), 'old': lambda: cast.kettle(0.8), 'imp': lambda: cast.imp(0), 'hat': lambda: cast.hat(), 'chest': lambda: cast.chest(), 'hero': duel.hero, 'rival': duel.rival}[who]()
+root = {'kettle': lambda: cast.kettle(0), 'old': lambda: cast.kettle(0.8), 'imp': lambda: cast.imp(0), 'hat': lambda: cast.hat(), 'chest': lambda: cast.chest(), 'hero': duel.hero, 'rival': duel.rival, 'supper': supper.supper}[who]()
 bpy.context.view_layer.update()
 def pick(objs):
     bpy.ops.object.select_all(action='DESELECT')

@@ -1,38 +1,44 @@
-# Tea or Coffee
+# Breakfast
 
-One level, to find out whether the new idea is fun. A copper kettle against a coffee pot, on two enamel trays joined by wooden ramps. First to land three hits wins.
+A real-time arcade game in one screen. You're a copper kettle on two enamel trays, and there's popcorn to make.
 
-**Drop a bomb. Pour a line. Step off it. Whistle.** The blast runs down whatever you poured, and it doesn't care which end you're standing at.
+**Drop a bomb. Pour a line. Whistle. Now run, because the blast follows your water.**
+
+Keep pouring and it chases you, eating the line right behind your heels. Lead it past kernels and every pop joins the chain; the longer the chain, the more each piece is worth and the closer the fire runs. Stop pouring and step off, it starves, and everything you popped jumps into the bowl. Let it catch you and the lot is burnt.
 
 | Key | Gamepad | |
 | --- | --- | --- |
 | Arrows / WASD | Stick | Move |
-| X or K | A | Drop a tea bomb. You have two, and they go off by themselves after five and a half seconds |
-| C, L or Shift (hold) | X, right trigger | Pour. The tank refills when you stop |
-| Z, J or Space | B, Y, right shoulder | Whistle: your bombs go off now |
-| M · F | | Mute · frame rate |
+| X or K | A | Drop a tea bomb. It waits for the whistle |
+| C, L or Shift (hold) | X, right trigger | Pour. Popping things tops you up |
+| Z, J or Space | B, Y, right shoulder | Whistle: your bombs go off |
+| Esc or P · M · F | | Pause · mute · frame rate |
 
 On a phone, drag to move and use the three buttons.
 
-## Worth knowing
+## Worth finding out for yourself
 
-- Either drink carries either fire. Join your line to its pod and wait for it to cackle.
-- The pot has to wind up before its bombs go off. That's your warning.
-- An orange, simmering edge means some bomb can reach that puddle.
-- What you pour at the top of a ramp runs to the bottom, and so does the fire.
-- Sugar lumps stop one blast each.
-- The pot starts out dim. It gets sharper each time you win and eases off each time you lose.
+- **Your own bombs don't burn you, they throw you**, whichever way you're steering, and fire goes by underneath while you're up. Drop one in your line with the fire at your heels and it's a leg up. Only what's following your water burns.
+- Fresh water holds the fire back. Old water goes up the moment the fire reaches it, so a line you laid earlier is a short cut, for one of you.
+- Kernels roll. Walk them into a heap, or down a ramp.
+- One popping kernel sets off the next, and any water beside it. A heap is a bridge.
+- Sugar lumps are full of things, and fire going past is enough to crack one.
+- A golden kernel is worth five, times whatever you're on. Save it for late in a chain.
+- Step off by a whisker and there's a quarter extra.
+- The coffee pot turns up for second breakfast. It doesn't want you, it wants the corn. It gets fat, it dribbles, and fire follows coffee too.
 
 ## How it's made
 
-- `trays/src/sim.ts` is all the rules, at sixty ticks a second. A bomb and a trail are the same thing, fire spreading over a fine grid: a bomb spreads over anything for a little way, a trail over whatever is wet.
-- `trays/src/rival.ts` plays through the same pad you do.
-- `trays/src/cast.ts` is squash, stretch, eyes and mouths. The metal is baked in Blender; the eyes and the kettle's smile are built live, because they never keep still.
-- `kitchen/blender/duel.py` makes the cast and the set. The designs are Astra's pictures H4 and M4 in `art/kettle/batch-2`, and the scorch marks are Antigravity's sheet D1 from the same place.
+- `trays/src/sim.ts` is what floors, water, fire and bombs do, at sixty ticks a second. `feast.ts` is breakfast on top of that: the chase, kernels, chains, the bowl. The chase is one rule: fire won't take water until it's been down for a certain time (`gap`), and that time shrinks as the chain grows.
+- `trays/src/servings.ts` has every number worth arguing about, and the layouts.
+- `trays/src/thief.ts` is the coffee pot, playing through the same pad you do.
+- `trays/tests/cook.ts` is a stand-in player with adjustable nerve. The numbers in `servings.ts` were set by watching what greed earns it: too careful pays badly, too brave loses everything.
+- `trays/src/cast.ts` is squash, stretch, eyes and mouths. The metal is baked in Blender by `kitchen/blender/duel.py`; the eyes and the kettle's smile are built live. The designs are Astra's pictures H4 and M4 in `art/kettle/batch-2`, and the scorch marks are Antigravity's sheet D1.
+- The first version was a duel with a much meaner coffee pot (`trays/src/rival.ts`). It still passes its tests and is waiting for a job as a boss.
 
 ```sh
 npm run trays          # play it at 127.0.0.1:5183
-npm run trays:test     # the rules, and the rival against stand-ins
+npm run trays:test     # the rules, the thief, and stand-in cooks
 npm run trays:build && node scripts/trays.cjs shots && node scripts/trays-live.cjs shots
 ```
 

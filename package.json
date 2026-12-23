@@ -21,7 +21,7 @@
     "kitchen:build": "tsc --noEmit -p kitchen && vite build kitchen",
     "trays": "vite trays --host 127.0.0.1 --port 5183",
     "trays:build": "tsc --noEmit -p trays && vite build trays",
-    "trays:test": "node trays/tests/check.ts"
+    "trays:test": "node trays/tests/check.ts && node trays/tests/feast.ts"
   },
   "devDependencies": {
     "@fontsource/caprasimo": "^5.3.1",

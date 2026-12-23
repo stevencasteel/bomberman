@@ -1,5 +1,6 @@
 /** What's been spilled: a thin skin of water or coffee that bends the picture underneath it, and warms up when a bomb could reach it. */
 import * as THREE from 'three';
+import { Feast } from './feast.ts';
 import { COFFEE, GH, GW, HIGH, HZ, N, SITES, floorAt, isOpen, siteX, siteY, type Sim } from './sim.ts';
 
 const ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -9,7 +10,7 @@ const lift = (x: number, y: number) => Math.min(Math.abs(x - 2), Math.abs(x - 8)
 const EDGE = Float32Array.from({ length: SITES }, (_, s) => { const f = floorAt(siteX(s), siteY(s)); return isOpen(s) && f > 0.01 && f < HIGH - 0.01 && !(isOpen(s - 1) && isOpen(s + 1)) ? 0.45 : 1; });
 
 export class Puddle {
-  readonly mesh: THREE.Mesh; readonly material: THREE.ShaderMaterial; private readonly seen = new Float32Array(SITES); private readonly tint = new Float32Array(SITES); private readonly armed = new Float32Array(SITES); private readonly data = new Uint8Array(SITES * 4); private readonly map: THREE.DataTexture; private forecast: Uint8Array = new Uint8Array(SITES);
+  readonly mesh: THREE.Mesh; readonly material: THREE.ShaderMaterial; private readonly seen = new Float32Array(SITES); private readonly tint = new Float32Array(SITES); private readonly armed = new Float32Array(SITES); private readonly fresh = new Float32Array(SITES); private readonly data = new Uint8Array(SITES * 4); private readonly map: THREE.DataTexture; private forecast: Uint8Array = new Uint8Array(SITES);
   constructor(cx: number, cy: number, plate: THREE.ShaderMaterial) {
     const p: number[] = [], uv: number[] = [], at: number[] = [], e = 0.5 / N;
     for (let s = 0; s < SITES; s++) { if (!isOpen(s)) continue; const x = siteX(s), y = siteY(s), n = p.length / 3, base = floorAt(x, y), hi = (yy: number) => { const f = floorAt(x, yy); return Math.abs(f - base) < 0.2 ? f : base; }; for (const [a, b] of [[-e, -e], [e, -e], [-e, e], [e, e]]) { p.push(x + a - cx, hi(y + b) + 0.014 + lift(x, y + b), y + b - cy); uv.push((x + a + 0.5) * N / GW, (y + b + 0.5) * N / GH); } at.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
@@ -31,7 +32,9 @@ export class Puddle {
           vec3 N = normalize(vec3(-g.x*3.2 + wob, 1., -g.y*3.2 + wob)), V = normalize(cameraPosition - vP); float rim = clamp(length(g)*2.4, 0., 1.), coffee = smoothstep(.3,.7,m.g/max(m.r,.05));
           vec2 uv = vS.xy/vS.w*.5+.5; vec3 under = pow(texture2D(photo, uv + N.xz*vec2(.012,-.016)).rgb, vec3(gamma))*top;
           vec3 water = under*vec3(.20,.52,.80) + vec3(.006,.035,.075), brown = under*vec3(.085,.028,.010) + vec3(.012,.004,.001) + vec3(.16,.065,.016)*rim*under;
-          vec3 c = mix(water*(1. - rim*.60), brown, coffee);
+          // Just poured, it's still lively: pale, rippling, white where it's breaking at the edge. Fire can't touch it yet. Then it settles and goes dark and flat.
+          float lively = smoothstep(.12,.55,m.a/max(m.r,.05)), rip = 1. - abs(sin(vP.x*7. + 1.6*sin(vP.z*5.3 + time*2.1) + time*1.3))*.5 - abs(sin(vP.z*8. + 1.7*sin(vP.x*4.7 - time*1.7)))*.5; vec3 pale = under*vec3(.42,.86,1.05) + vec3(.05,.15,.22) + vec3(.16,.22,.24)*smoothstep(.52,.95,rip);
+          vec3 c = mix(mix(water*(1. - rim*.60), pale*(1. + rim*1.1), lively), mix(brown, brown*1.8 + vec3(.16,.09,.04)*(.35 + smoothstep(.52,.95,rip)), lively), coffee);
           vec3 R = reflect(-V, N), L = normalize(lamp - vP); float fr = .03 + .97*pow(1. - max(dot(N,V),0.), 5.);
           c += vec3(1.,.72,.42)*(pow(max(dot(R,L),0.), 60.)*1.5 + pow(max(dot(R,L),0.), 900.)*9.) + vec3(.45,.65,1.)*(pow(max(dot(R,moon),0.), 30.)*.7 + pow(max(dot(R,moon),0.),500.)*5.) + fr*vec3(.30,.22,.17) + rim*vec3(.10,.13,.17)*(1.-coffee*.6);
           for (int i=0;i<5;i++) if (at[i].w > 0.) { vec3 l = at[i].xyz - vP; float d2 = dot(l,l); c += tint[i]*at[i].w/(1.+d2*.55)*(pow(max(dot(R, l*inversesqrt(d2)),0.), 24.)*1.2 + .05); }
@@ -44,12 +47,12 @@ export class Puddle {
     this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.receiveShadow = false;
   }
   draw(sim: Sim, time: number, dt: number) {
-    if (sim.t % 5 === 0 || sim.t < 2) this.forecast = sim.forecast(sim.bombs, this.forecast as Uint8Array<ArrayBuffer>); const k = 1 - Math.exp(-dt * 16), { seen, tint, armed, data } = this;
-    for (let s = 0; s < SITES; s++) { const w = sim.wet[s], full = w > 0 ? 0.35 + 0.65 * Math.min(1, w * 2.2) : 0, fast = sim.t - sim.burnt[s] < 0.2 * HZ ? 1 : k; seen[s] += (full - seen[s]) * fast; if (w > 0) tint[s] += ((sim.brew[s] === COFFEE ? 1 : 0) - tint[s]) * (seen[s] < 0.2 ? 1 : k); armed[s] += ((this.forecast[s] === 2 ? 1 : 0) - armed[s]) * k; }
+    if (sim.t % 5 === 0 || sim.t < 2) this.forecast = sim.forecast(sim.bombs, this.forecast as Uint8Array<ArrayBuffer>); const k = 1 - Math.exp(-dt * 16), { seen, tint, armed, fresh, data } = this, gap = sim instanceof Feast ? sim.gap() : 0;
+    for (let s = 0; s < SITES; s++) { const w = sim.wet[s], full = w > 0 ? 0.35 + 0.65 * Math.min(1, w * 2.2) : 0, fast = sim.t - sim.burnt[s] < 0.2 * HZ ? 1 : k; seen[s] += (full - seen[s]) * fast; if (w > 0) tint[s] += ((sim.brew[s] === COFFEE ? 1 : 0) - tint[s]) * (seen[s] < 0.2 ? 1 : k); const young = gap ? Math.max(0, Math.min(1, (gap - (sim.t - sim.wetAt[s])) / 14)) * (w > 0 ? 1 : 0) : 0; fresh[s] += (young - fresh[s]) * (seen[s] < 0.2 ? 1 : k); armed[s] += ((this.forecast[s] === 2 ? 1 - young : 0) - armed[s]) * k; }
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-      const s = i + j * GW; let r = 0, g = 0, b = 0; if (seen[s] + (i ? seen[s - 1] : 0) + (i < GW - 1 ? seen[s + 1] : 0) + (j ? seen[s - GW] : 0) + (j < GH - 1 ? seen[s + GW] : 0) > 0.01)
-        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = Math.min(GW - 1, Math.max(0, i + di)), c = Math.min(GH - 1, Math.max(0, j + dj)), n = a + c * GW, m = (di ? 1 : 2) * (dj ? 1 : 2), v = (isOpen(n) ? seen[n] : seen[s]) * m; r += v; g += v * tint[n]; b += v * armed[n]; }
-      r *= EDGE[s]; g *= EDGE[s]; b *= EDGE[s]; data[s * 4] = r * 15.9; data[s * 4 + 1] = g * 15.9; data[s * 4 + 2] = b * 15.9; data[s * 4 + 3] = 255;
+      const s = i + j * GW; let r = 0, g = 0, b = 0, y = 0; if (seen[s] + (i ? seen[s - 1] : 0) + (i < GW - 1 ? seen[s + 1] : 0) + (j ? seen[s - GW] : 0) + (j < GH - 1 ? seen[s + GW] : 0) > 0.01)
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = Math.min(GW - 1, Math.max(0, i + di)), c = Math.min(GH - 1, Math.max(0, j + dj)), n = a + c * GW, m = (di ? 1 : 2) * (dj ? 1 : 2), v = (isOpen(n) ? seen[n] : seen[s]) * m; r += v; g += v * tint[n]; b += v * armed[n]; y += v * fresh[n]; }
+      r *= EDGE[s]; g *= EDGE[s]; b *= EDGE[s]; y *= EDGE[s]; data[s * 4] = r * 15.9; data[s * 4 + 1] = g * 15.9; data[s * 4 + 2] = b * 15.9; data[s * 4 + 3] = y * 15.9;
     }
     this.map.needsUpdate = true; this.material.uniforms.time.value = time;
   }
