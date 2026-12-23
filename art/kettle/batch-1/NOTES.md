@@ -1,6 +1,6 @@
 # Full Steam Again · GPT Image batch 1
 
-CC0 1.0 · [Brief](https://github.com/stevencasteel/kettle-game/issues/1)
+CC0 1.0 · [Brief](https://github.com/TmTvrn/kettle-game/issues/1)
 
 ## Gallery
 

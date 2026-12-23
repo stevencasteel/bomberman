@@ -11,7 +11,7 @@ A one-button game about chain-reacting with your own past selves, played two way
 
 Runs in a browser, no downloads, no asset files: every picture, letter and note is made in code.
 
-[Play it](https://stevencasteel.github.io/kettle-game/)
+[Play it](https://tmtvrn.github.io/kettle-game/)
 
 ## How the rooms work
 
