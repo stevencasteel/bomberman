@@ -1,6 +1,6 @@
 # Full Steam Again · Smiles and cartoon logic
 
-GPT Image · CC0 1.0 · [Batch 2 brief](https://github.com/stevencasteel/bomberman/issues/2)
+GPT Image · CC0 1.0 · [Batch 2 brief](https://github.com/stevencasteel/kettle-game/issues/2)
 
 H4 · Belly grin | H5 · Whole-head laugh | H6 · Beads with lids
 --- | --- | ---
@@ -18,7 +18,7 @@ The first reference sets the pose and expression. The second supplies the materi
 
 ### H4
 
-[blockouts/H4.jpg](https://github.com/stevencasteel/bomberman/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/H4.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
+[blockouts/H4.jpg](https://github.com/stevencasteel/kettle-game/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/H4.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
 
 ~~~text
 Canvas: square.
@@ -32,7 +32,7 @@ Oversized glazed ivory ceramic eyes in thin metal rims, glossy black pupils, one
 
 ### H5
 
-[blockouts/H5.jpg](https://github.com/stevencasteel/bomberman/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/H5.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
+[blockouts/H5.jpg](https://github.com/stevencasteel/kettle-game/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/H5.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
 
 ~~~text
 Canvas: square.
@@ -46,7 +46,7 @@ Oversized glazed ivory ceramic eyes in thin metal rims, glossy black pupils, one
 
 ### H6
 
-[blockouts/H6.jpg](https://github.com/stevencasteel/bomberman/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/H6.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
+[blockouts/H6.jpg](https://github.com/stevencasteel/kettle-game/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/H6.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
 
 ~~~text
 Canvas: square.
@@ -60,7 +60,7 @@ Its mouth is a wide curved opening in the copper belly with a rolled copper lip,
 
 ### M4
 
-[blockouts/M4.jpg](https://github.com/stevencasteel/bomberman/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/M4.jpg) → [../batch-1/M1.png](../batch-1/M1.png)
+[blockouts/M4.jpg](https://github.com/stevencasteel/kettle-game/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/M4.jpg) → [../batch-1/M1.png](../batch-1/M1.png)
 
 ~~~text
 Canvas: square.
@@ -74,7 +74,7 @@ Oversized glazed ivory ceramic eyes in thin metal rims, glossy black pupils, one
 
 ### A4
 
-[blockouts/A4.jpg](https://github.com/stevencasteel/bomberman/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/A4.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
+[blockouts/A4.jpg](https://github.com/stevencasteel/kettle-game/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/A4.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
 
 ~~~text
 Canvas: 16:9.
@@ -90,7 +90,7 @@ Leave a clear grey gap between every pair of silhouettes, even at the boots and 
 
 ### A5
 
-[blockouts/A5.jpg](https://github.com/stevencasteel/bomberman/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/A5.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
+[blockouts/A5.jpg](https://github.com/stevencasteel/kettle-game/blob/a2abdc0165ae7f9df85a26170dabea966743eee7/art/kettle/batch-2/blockouts/A5.jpg) → [../batch-1/H1.png](../batch-1/H1.png)
 
 ~~~text
 Canvas: square.

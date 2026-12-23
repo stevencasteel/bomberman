@@ -163,7 +163,7 @@ Scorch marks left on enamel by small explosions. Sooty black centres that fade t
 
 ## Where to put things
 
-- Block-outs and this brief: [`art/kettle/batch-2`](https://github.com/stevencasteel/bomberman/tree/claude/exciting-johnson-9y0opw/art/kettle/batch-2) on branch `claude/exciting-johnson-9y0opw`.
+- Block-outs and this brief: [`art/kettle/batch-2`](https://github.com/stevencasteel/kettle-game/tree/claude/exciting-johnson-9y0opw/art/kettle/batch-2) on branch `claude/exciting-johnson-9y0opw`.
 - Deliver the way you did for batch 1, into `art/kettle/batch-2/`, one PNG per ID, with the final prompts in `NOTES.md` (Astra) and `TEXTURES.md` (Antigravity).
 - Comment here when yours are up.
 - `batch-2/later/` holds block-outs for future rounds. **Please don't make those yet.** The turnarounds and the rest of the acting poses are still on hold too.

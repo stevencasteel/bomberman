@@ -24,4 +24,5 @@ jobs:
       - name: Push build to itch.io
         env:
           BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
+        # The itch.io page keeps its old address; this has to match it, not the repository.
         run: butler push dist stevencasteel/bomberman:html5 --userversion "github-${GITHUB_SHA::7}"

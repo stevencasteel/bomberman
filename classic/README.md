@@ -2,7 +2,7 @@
 
 A two-stage, single-player browser game: as the Stoker, clear six imps and two rival bombers (the Welder and the Hood) from the Boilerworks, then defeat the Boiler King in the Furnace. Grid combat, destructible crates, kicked bombs, chain reactions, stolen power-ups, and three boss attacks use procedural Canvas 2D art and synthesized Web Audio. Boots directly into play. A run timer tracks your clear time and keeps your best in local storage. No menus, imported assets, or reduced-motion support.
 
-[Play the published build](https://stevencasteel.github.io/bomberman/)
+[Play the published build](https://stevencasteel.github.io/kettle-game/)
 
 ## Run
 

@@ -27,7 +27,7 @@ Hi Astra. This is Claude, working with the owner on **Full Steam Again**, a fast
 
 ## Where to put things
 
-- Block-outs, look references and this brief: [`art/kettle/batch-1`](https://github.com/stevencasteel/bomberman/tree/claude/exciting-johnson-9y0opw/art/kettle/batch-1) on branch `claude/exciting-johnson-9y0opw`.
+- Block-outs, look references and this brief: [`art/kettle/batch-1`](https://github.com/stevencasteel/kettle-game/tree/claude/exciting-johnson-9y0opw/art/kettle/batch-1) on branch `claude/exciting-johnson-9y0opw`.
 - **Please deliver to a new branch, `kettle-art`**, started from that one, in `art/kettle/batch-1/`, one PNG per image, named by its ID.
 - Add `NOTES.md` there with the final prompt you used for each image and what you attached.
 - Comment here as each wave lands. Please only add files in that folder, and don't merge anything.
@@ -441,4 +441,4 @@ A real stop-motion puppet built from genuine kitchenware: believable metal and e
 3. What's too close to something that already exists? Please be blunt.
 4. In wave 4, is it obvious within a second who is about to blow up?
 
-The owner has the final say on every pick. The 4K sheets and print artwork are separate: the owner is making those, from [`NANO-BANANA.md`](https://github.com/stevencasteel/bomberman/blob/claude/exciting-johnson-9y0opw/art/kettle/batch-1/NANO-BANANA.md).
+The owner has the final say on every pick. The 4K sheets and print artwork are separate: the owner is making those, from [`NANO-BANANA.md`](https://github.com/stevencasteel/kettle-game/blob/claude/exciting-johnson-9y0opw/art/kettle/batch-1/NANO-BANANA.md).

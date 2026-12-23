@@ -1,4 +1,4 @@
-name: Deploy Bomberman to GitHub Pages
+name: Deploy Kettle Game to GitHub Pages
 
 on:
   push:
