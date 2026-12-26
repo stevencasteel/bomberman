@@ -9,7 +9,7 @@ import type { Input } from './input.ts';
 export type Bomb = { id: number; owner: number; escape: number[]; col: number; row: number; fuse: number; initialFuse?: number; kickSpeed?: number; pass: boolean; direction: Direction | null; travel: number; remote: boolean; range: number; minionEscape?: number[]; chained?: boolean; placedAt?: number; combo?: Combo };
 export type Flame = { id: number; cells: { col: number; row: number }[]; age: number; combo?: Combo };
 /** One chain reaction shared by its bombs and flames: links so far and when the last one blew. */
-export type Combo = { count: number; at: number };
+type Combo = { count: number; at: number };
 type PickupKind = 'bomb' | 'fire' | 'speed' | 'heart' | 'remote';
 export type Pickup = { col: number; row: number; kind: PickupKind; visible: boolean; revealedAt?: number };
 export const PICKED = { bomb: 'ONE MORE OF YOU', fire: 'STEAM REACHES FURTHER', speed: 'QUICKER BOOTS', heart: 'SPARE KETTLE', remote: 'WHISTLE · C SETS EVERYONE OFF' } as const;
@@ -48,7 +48,6 @@ export class Game {
   /** Imps still down in the vents. */
   reserve = FLOORS[0].reserve; private nextImp = 0;
   pops = 0; bestChain = 1; retries = 0;
-  hero: 'kettle' | 'stoker' = 'kettle';
   board: Tile[][] = boardOf(1);
   minions = createMinions();
   rivals = createRivals(1);

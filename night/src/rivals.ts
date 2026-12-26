@@ -23,7 +23,7 @@ export function footprint(board: Tile[][], bombs: Bomb[], origin: Cell, range: n
   return cells;
 }
 type Interval = { start:number; end:number };
-export type Danger = { intervals:Map<string,Interval[]>; remote:Set<string>; blocked:Set<string> };
+type Danger = { intervals:Map<string,Interval[]>; remote:Set<string>; blocked:Set<string> };
 // Conservative moving-bomb projection: include every possible lane origin through its fuse.
 // This favors declining uncertain attacks over relying on an optimistic predicted stop.
 export function dangerMap(board:Tile[][], bombs:Bomb[], flames:Flame[]):Danger {

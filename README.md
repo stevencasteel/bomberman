@@ -2,7 +2,7 @@
 
 **You are a kettle. Every eight seconds you blow your top. Then time rewinds, and you do it again, next to yourself.**
 
-![Cover](public/cover.png)
+![Cover](rooms/public/cover.png)
 
 A game about chain-reacting with your own past selves, with three more ways to play behind the same title screen:
 
@@ -48,7 +48,7 @@ Gamepads work. On a phone: drag to walk, tap to blow, second finger to hurry.
 
 Arrows / WASD walk, X / Space blows, C whistles, Esc goes back to the rooms.
 
-Breakfast's rules are in [docs/TRAYS.md](docs/TRAYS.md), and how the kitchen is made is in [docs/KITCHEN.md](docs/KITCHEN.md).
+Breakfast's rules are in [docs/BREAKFAST.md](docs/BREAKFAST.md), and how the kitchen is made is in [docs/KITCHEN.md](docs/KITCHEN.md).
 
 ## Things worth noticing
 
@@ -73,26 +73,26 @@ One server and one build hold the whole game, at the same addresses: `/`, `/nigh
 | `npm run shots` | Exact captures of key moments in all four, driven through the real build |
 | `npm run check` | All of the above; fails on any console or page error. Slow without a graphics card |
 | `npm run classic` | The original bomber game, still playable, and not part of the build |
-| `node tests/solve.ts 6 2` | Brute-force room 7 with two selves |
+| `node rooms/tests/solve.ts 6 2` | Brute-force room 7 with two selves |
 | `node scripts/listen.cjs out` | Render the band and effects to WAV files, with levels |
 | `node scripts/cover.cjs` | Repaint the cover |
 
 ## Where things are
 
+Each way to play has a folder, named like its address, with its own page, code and tests.
+
 | | |
 | --- | --- |
-| `src/sim.ts` | The rules. No DOM, no randomness, sixty ticks a second |
-| `src/levels.ts` | The rooms, as text, each with a scripted solution |
-| `src/game.ts` | Record, rewind, stack, celebrate |
-| `src/art/` | Palette and helpers, pipe lettering, room painter, cast, scene, tape, screen |
-| `src/art/originals.ts` | Imps, King, crates and machine blocks, taken line for line from the original game |
-| `src/doors.ts` | Getting between the parts, and the one mute they share |
-| `vite.modes.ts` | Which folder is served at which address |
-| `arena/` | The night shift |
-| `trays/` | Breakfast |
-| `kitchen/` | The new look, with the Blender scripts that make it and Breakfast's models |
+| `rooms/` | The rooms, served at `/`. `sim.ts` is the rules (no DOM, no randomness, sixty ticks a second), `levels.ts` the rooms as text with their solutions, `game.ts` recording and rewinding, `art/` the pictures |
+| `night/` | The night shift. `src/render/` has a file for each thing you see |
+| `breakfast/` | Breakfast. `servings.ts` has every number worth arguing about |
+| `kitchen/` | The rooms again, as a film. It plays by the rules in `rooms/` |
+| `shared/` | What more than one of them uses: the band, the doors between them, the one mute |
+| `shared/art/` | Inks, lettering, the kettle, and the first game's imps, King, crates and machines |
+| `shared/film/` | Camera, plate, steam, model loading and frame pacing for the two films |
+| `blender/` | Makes the models and photographs for both films |
+| `scripts/` | The build, `shots/` for exact captures, `live/` for playing the built game with real keys, and the cover, sound and film makers |
+| `docs/` | [Why it is the way it is, and how to add a room](docs/DESIGN.md); [Breakfast](docs/BREAKFAST.md); [the kitchen](docs/KITCHEN.md) |
 | `classic/` | The original game, with its own notes and cover |
-| `src/audio.ts` | The band and the bangs |
-| `docs/DESIGN.md` | Why it is the way it is, and how to add a room |
 
 This grew out of a bomber game. That one is kept whole in `classic/`, exactly as it was at commit `72851ea`, which also has its test captures.

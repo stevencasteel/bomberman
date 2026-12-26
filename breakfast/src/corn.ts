@@ -7,8 +7,8 @@ import { Spring } from './rig.ts';
 import { HZ, cellOf, floorAt, isOpen, siteOf } from './sim.ts';
 
 /** Where the bowl stands, in cells, on the table; and how many ticks a piece takes to get there. */
-export const BOWL = { x: -1.02, y: 1.0 }, FLY = 34;
-/** Height of the painted line, and of the table, as in kitchen/blender/supper.py. */
+const BOWL = { x: -1.02, y: 1.0 }, FLY = 34;
+/** Height of the painted line, and of the table, as in blender/supper.py. */
 const LINE = 0.47, FLOOR = 0.13, TABLE = -0.045, PILE = 92, LEVELS = 14;
 /** Radius of the inside of the bowl at a height. */
 const wall = (z: number) => z < 0.15 ? 0.44 : z < 0.27 ? lerp(0.50, 0.65, (z - 0.15) / 0.12) : z < 0.44 ? lerp(0.65, 0.76, (z - 0.27) / 0.17) : lerp(0.76, 0.86, (z - 0.44) / 0.2);

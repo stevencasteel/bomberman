@@ -1,6 +1,7 @@
 /* What every script that looks at the built game shares: a server for dist/, a browser, and a list of what went wrong. */
 const http = require('http'), fs = require('fs'), path = require('path'); const { chromium } = require('playwright');
-const DIST = path.resolve(__dirname, '..', 'dist');
+/** Another build to look at, for telling two apart: BUILD=/somewhere/dist. */
+const DIST = path.resolve(process.env.BUILD || path.join(__dirname, '..', 'dist'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 /** Draw 3D without a graphics card. */
 const SOFTWARE = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];

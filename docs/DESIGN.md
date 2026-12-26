@@ -30,7 +30,7 @@ Past selves are recordings of *positions*. They walk through crates and gates th
 
 ## Showing the rule
 
-Before each take the game runs the past selves on their own (`forecast` in `src/sim.ts`) and draws what they will really do: when, where, and at what strength. The live outline uses the same forecast, so stepping into a past self's blast visibly grows your reach. The puzzle is meant to be *what should I do*, never *what will happen*.
+Before each take the game runs the past selves on their own (`forecast` in `rooms/src/sim.ts`) and draws what they will really do: when, where, and at what strength. The live outline uses the same forecast, so stepping into a past self's blast visibly grows your reach. The puzzle is meant to be *what should I do*, never *what will happen*.
 
 ## The night shift
 
@@ -41,7 +41,7 @@ The rooms ask *what should I do*. The night shift asks *can I do it with a welde
 - Rivals keep their bombs and their brains from the original game. Your steam is safe to you, so the thing to fear is always somebody else's.
 - It has lives, but running out only costs the floor.
 
-The floors keep the original tile sets, blocks, rivals and King. The rooms use the same painters (`src/art/originals.ts`), so the two modes look like one place.
+The floors keep the original tile sets, blocks, rivals and King. The rooms use the same painters (`shared/art/`), so the two modes look like one place.
 
 ## The King
 
@@ -57,14 +57,14 @@ He keeps his mouth shut until he has stomped, then gapes for exactly one bar (`G
 
 ## Adding a room
 
-Rooms are text in `src/levels.ts`; the legend is at the top of that file. Each needs a `solution`: one script per self, oldest first.
+Rooms are text in `rooms/src/levels.ts`; the legend is at the top of that file. Each needs a `solution`: one script per self, oldest first.
 
 ```
 R3   walk right three cells      w2   wait two steps
 x    blow now                    ~    stand until time runs out
 ```
 
-`npm test` plays it and insists it is cleared by the last self and not before. `node tests/solve.ts <index> <selves>` looks for shortcuts; run it with one self fewer than the room allows and hope for *impossible*. A room with a ×*n* hat always needs *n* links, counting kegs.
+`npm test` plays it and insists it is cleared by the last self and not before. `node rooms/tests/solve.ts <index> <selves>` looks for shortcuts; run it with one self fewer than the room allows and hope for *impossible*. A room with a ×*n* hat always needs *n* links, counting kegs.
 
 ## What playtesting changed
 

@@ -21,7 +21,7 @@ function lumps() {
   for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { data[o++] = half((at(x + 1, y, z) - at(x - 1, y, z)) * k); data[o++] = half((at(x, y + 1, z) - at(x, y - 1, z)) * k); data[o++] = half((at(x, y, z + 1) - at(x, y, z - 1)) * k); data[o++] = half(at(x, y, z)); }
   return block(data, N, false);
 }
-export const MAX_PUFFS = 760;
+const MAX_PUFFS = 760;
 /** Numbers per puff: at, state, hot, rim, core. */
 const ROW = 18;
 

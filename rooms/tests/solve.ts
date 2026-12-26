@@ -1,7 +1,7 @@
 /**
  * Brute-force check that a room can't be cheesed: tries to clear it with k selves.
  * Each self is a (cell, tick) to blow at, reached by the earliest route, with a handful of waits.
- *   node tests/solve.ts <level index> <k> [waitStep]
+ *   node rooms/tests/solve.ts <level index> <k> [waitStep]
  */
 import { Sim, STEP, LOOP, IDLE, DX, DY, type Dir, type Track } from '../src/sim.ts';
 import { LEVELS, type Level } from '../src/levels.ts';

@@ -6,11 +6,13 @@ import { C, T, TAU, backOut, clamp, disc, ease, fade, glow, hash, heat, lerp, li
 import { letter } from '../../../shared/art/letters.ts';
 import { layersOf } from './room.ts';
 import { drawGate, drawKeg, drawKettle, drawLid, drawPlate } from './cast.ts';
-import { MINION_COLORS, drawCrate, drawCrown, drawImp, drawKing, drawPart } from './originals.ts';
+import { MINION_COLORS } from '../../../shared/art/imps.ts';
+import { drawCrown, drawPart } from '../../../shared/art/king.ts';
+import { drawCrate, drawImp, drawKing } from './originals.ts';
 import { GAPE, HZ, LINGER, LOOP, STEP, TILE, WAVE, impAt, reachOf, type Forecast, type Self, type Sim } from '../sim.ts';
 
 export type SceneMode = 'ready' | 'run' | 'rewind' | 'replay';
-export type SceneOpts = {
+type SceneOpts = {
   mode: SceneMode;
   /** Wall-clock seconds, for idle life only. */
   time: number;

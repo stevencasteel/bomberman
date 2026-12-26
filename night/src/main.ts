@@ -8,7 +8,7 @@ import { CONFIG as C } from './config.ts';
 import { Input } from './input.ts';
 import { Game } from './game.ts';
 import { render } from './render.ts';
-import { footerKeyAt } from './render/hud.ts';
+import { footerKeyAt } from './render/footer.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const ctx = canvas.getContext('2d');
 if (!ctx) throw new Error('Canvas 2D is required.');

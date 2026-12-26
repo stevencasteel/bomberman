@@ -8,7 +8,7 @@ import { TUNE } from './servings.ts';
 import type { Feast } from './feast.ts';
 
 /** For the picture: sniffing about, waddling to a heap, sleeping it off, running for its life, or sorry for itself. */
-export type ThiefMood = 'sniff' | 'waddle' | 'doze' | 'panic' | 'sulk';
+type ThiefMood = 'sniff' | 'waddle' | 'doze' | 'panic' | 'sulk';
 /** Kernels before it starts to leak. */
 const LEAKS = 5;
 

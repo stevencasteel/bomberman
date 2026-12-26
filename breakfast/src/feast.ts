@@ -11,11 +11,11 @@ import { SERVINGS, TUNE, type Serving } from './servings.ts';
 export type Kernel = { id: number; x: number; y: number; vx: number; vy: number; /** Tick it lands, or landed. */ born: number; /** Tick it goes off. */ due: number; /** How far it has rolled, for turning it. */ rolled: number; gold: boolean };
 export type Corn = { id: number; x: number; y: number; at: number; /** Which link of the chain it was, from 1, and how many pieces it's worth. */ link: number; worth: number; gold: boolean; fate: 'waiting' | 'bowl' | 'burnt'; /** Tick it left for the bowl, or went black. */ gone: number };
 export type TreatKind = 'tank' | 'boots' | 'ball' | 'butter';
-export type Treat = { id: number; kind: TreatKind; x: number; y: number; at: number; taken: number };
+type Treat = { id: number; kind: TreatKind; x: number; y: number; at: number; taken: number };
 export type Perks = Record<TreatKind, number>;
 export type Chain = { links: number; worth: number; tier: number; at: number; /** Last tick anything was burning. */ last: number; /** Tick you got off by a whisker, if you have. */ shaved: number };
 /** A lump on its way down, and the tick it lands. */
-export type Falling = { cell: number; at: number };
+type Falling = { cell: number; at: number };
 type Inside = { corn: number; gold: number; treat?: TreatKind };
 export const PLAIN: Perks = { tank: 0, boots: 0, ball: 0, butter: 0 };
 

@@ -17,15 +17,15 @@ export const WAVE = 2;
 /** Ticks a cell stays scalding after the wave arrives. */
 export const LINGER = 10;
 /** Beat between being caught in a blast and going off yourself. */
-export const LINK = 5;
+const LINK = 5;
 /** Popping this close ahead of an incoming wave still counts as being caught by it. */
 const GRACE = 12;
 /** Ticks for a walking imp to cross one cell. */
-export const PACE = 24;
+const PACE = 24;
 /** The King keeps his mouth shut until he has stomped, then gapes for a bar. */
 export const GAPE = 120;
 /** Chains can outlive the loop by a moment. */
-export const LOG_TICKS = LOOP + 240;
+const LOG_TICKS = LOOP + 240;
 const NEVER = Infinity;
 
 /** A blast of power P reaches P + 1 steps. Steam flows around corners. */
@@ -36,7 +36,6 @@ export const DX = [0, 1, 0, -1] as const;
 export const DY = [-1, 0, 1, 0] as const;
 
 export const TILE = { wall: 0, floor: 1, grate: 2, pipe: 3, void: 4 } as const;
-export type Tile = 0 | 1 | 2 | 3 | 4;
 
 /** A recorded self. Positions are in tenths of a cell, one entry per tick. */
 export type Track = { x: Int16Array; y: Int16Array; face: Uint8Array; end: number; cell: number };
@@ -58,11 +57,11 @@ export type Imp = {
   path: number[]; offset: number;
   diedAt: number; killPower: number;
 };
-export type Keg = { cell: number; primedAt: number; primedPower: number; popAt: number; chain: number };
+type Keg = { cell: number; primedAt: number; primedPower: number; popAt: number; chain: number };
 export type Blast = { t: number; cell: number; power: number; cells: number[]; dist: number[]; chain: number; link: number; self: number };
 /** A blast that wasn't enough. `need` 0 means strength wasn't the problem. */
-export type Clank = { t: number; imp: number; need: number };
-export type Note =
+type Clank = { t: number; imp: number; need: number };
+type Note =
   | { kind: 'pop'; power: number; cell: number } | { kind: 'crate'; cell: number } | { kind: 'kill'; imp: number }
   | { kind: 'clank'; imp: number } | { kind: 'step' } | { kind: 'bump' } | { kind: 'snuff' }
   | { kind: 'gate'; open: boolean } | { kind: 'plate' } | { kind: 'slam' } | { kind: 'win' };

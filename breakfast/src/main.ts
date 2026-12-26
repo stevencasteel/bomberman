@@ -99,7 +99,7 @@ function draw(dt: number) {
 try { await Promise.all([stage.load(`${import.meta.env.BASE_URL}kit/`, k => wait.style.setProperty('--k', `${k * 100}%`)), document.fonts.load('20px Caprasimo'), document.fonts.load('600 20px Fraunces')]); } catch (e) { wait.textContent = 'Something didn\'t load. Try again?'; throw e; }
 wait.classList.add('done'); setMode('title'); input.took(); if (best.total) say('#best', `Best so far: ${best.total} popped, longest chain ${best.chain}`);
 if (bench) {
-  // The clock belongs to the caller, so captures are exact. See scripts/trays.cjs. `cook` plays by itself until something is true.
+  // The clock belongs to the caller, so captures are exact. See scripts/shots/breakfast.cjs. `cook` plays by itself until something is true.
   const { Cook } = await import('../tests/cook.ts'); let bot = new Cook(18);
   Object.assign(window, { bench: { stage, get sim() { return sim; }, get mode() { return mode; }, get thief() { return thief; }, begin(i = 0, nerve = 18) { bot = new Cook(nerve); begin(i); title = 0; },
     run(frames: number, pad: Partial<Pad> = {}, live = 90) { for (let i = 0; i < frames; i++) { update(1 / HZ, { ...NONE, ...pad, bomb: !i && !!pad.bomb, whistle: !i && !!pad.whistle }); if (i > frames - live) this.dry(); } },

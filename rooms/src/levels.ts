@@ -9,7 +9,7 @@
  * `solution` is one script per self, oldest first: R3 = walk right three cells, w2 = wait two steps,
  * x = blow now, ~ = stand there until the eight seconds are up. tests/levels.test.ts plays them all.
  */
-export type Slam = { at: number; rows?: number[]; cols?: number[] };
+type Slam = { at: number; rows?: number[]; cols?: number[] };
 export type Level = {
   name: string;
   act: 1 | 2 | 3;

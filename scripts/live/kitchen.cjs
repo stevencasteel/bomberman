@@ -2,7 +2,7 @@
 /* The ordinary page, on its own clock, played with real keys. Without a graphics card it runs in slow motion, because a late frame never moves time on by more than a twentieth of a second.
    npm run build && node scripts/live/kitchen.cjs <outDir> ; SIZE and DPR as in kitchen.cjs, HASH=#speed for the readout. */
 const path = require('path'); const { visit, size, folder } = require('../browser.cjs'), out = folder(process.argv[2]);
-visit('kitchen', { film: true }, async ({ open }) => {
+visit('kitchen', { film: true }, async ({ open, errors }) => {
   const page = await open(process.env.HASH || '', { viewport: size(), deviceScaleFactor: Number(process.env.DPR || 1) });
   await page.evaluate(() => { window.frames_ = 0; const count = () => { window.frames_++; requestAnimationFrame(count); }; requestAnimationFrame(count); }); await page.waitForFunction(() => document.querySelector('#wait').classList.contains('done'));
   const go = async n => { const to = await page.evaluate(() => window.frames_) + n; await page.waitForFunction(to => window.frames_ >= to, to, { polling: 50, timeout: 60000 }); }, shot = n => page.screenshot({ path: path.join(out, `${n}.png`) });

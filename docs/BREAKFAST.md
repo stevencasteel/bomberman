@@ -30,22 +30,22 @@ On a phone, drag to move and use the three buttons. *Pause* is at the top right,
 
 ## How it's made
 
-- `trays/src/sim.ts` is what floors, water, fire and bombs do, at sixty ticks a second. `feast.ts` is breakfast on top of that: the chase, kernels, chains, the bowl. The chase is one rule: fire won't take water until it's been down for a certain time (`gap`), and that time shrinks as the chain grows.
-- `trays/src/servings.ts` has every number worth arguing about, and the layouts.
-- `trays/src/thief.ts` is the coffee pot, playing through the same pad you do.
-- `trays/tests/cook.ts` is a stand-in player with adjustable nerve. The numbers in `servings.ts` were set by watching what greed earns it: too careful pays badly, too brave loses everything.
-- `trays/src/cast.ts` is squash, stretch, eyes and mouths. The metal is baked in Blender by `kitchen/blender/duel.py`; the eyes and the kettle's smile are built live. The designs are Astra's pictures H4 and M4 in `art/kettle/batch-2`, and the scorch marks are Antigravity's sheet D1.
-- The first version was a duel with a much meaner coffee pot (`trays/src/rival.ts`). It still passes its tests and is waiting for a job as a boss.
+- `breakfast/src/sim.ts` is what floors, water, fire and bombs do, at sixty ticks a second. `feast.ts` is breakfast on top of that: the chase, kernels, chains, the bowl. The chase is one rule: fire won't take water until it's been down for a certain time (`gap`), and that time shrinks as the chain grows.
+- `breakfast/src/servings.ts` has every number worth arguing about, and the layouts.
+- `breakfast/src/thief.ts` is the coffee pot, playing through the same pad you do.
+- `breakfast/tests/cook.ts` is a stand-in player with adjustable nerve. The numbers in `servings.ts` were set by watching what greed earns it: too careful pays badly, too brave loses everything.
+- `breakfast/src/cast.ts` is squash, stretch, eyes and mouths. The metal is baked in Blender by `blender/duel.py`; the eyes and the kettle's smile are built live. The designs are Astra's pictures H4 and M4 in `art/kettle/batch-2`, and the scorch marks are Antigravity's sheet D1.
+- The first version was a duel with a much meaner coffee pot (`breakfast/src/rival.ts`). It still passes its tests and is waiting for a job as a boss.
 
 ```sh
 npm run dev            # play it at 127.0.0.1:5173/breakfast/, or press B on the title
 npm run test:breakfast # the rules, the thief, and stand-in cooks
 npm test               # those, the duel's, and everybody else's
-npm run build && node scripts/trays.cjs shots && node scripts/trays-live.cjs shots
+npm run build && node scripts/shots/breakfast.cjs shots && node scripts/live/breakfast.cjs shots
 ```
 
-To rebuild the models and the set, from `kitchen/blender`, with the same Python and `HDR` folder that `all.sh` asks for:
+To rebuild the models and the set, from `blender`, with the same Python and `HDR` folder that `all.sh` asks for:
 
 ```sh
-python bake.py hero ../../trays/public/kit 1024 && python bake.py rival ../../trays/public/kit 1024 && python duel.py ../../trays/public/kit 2560 18
+python bake.py hero ../breakfast/public/kit 1024 && python bake.py rival ../breakfast/public/kit 1024 && python duel.py ../breakfast/public/kit 2560 18
 ```

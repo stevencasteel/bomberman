@@ -42,7 +42,7 @@ try { await Promise.all([stage.load(`${import.meta.env.BASE_URL}kit/`, SET.map(i
 catch (e) { wait.textContent = 'Something didn\'t load. Try again?'; throw e; }
 wait.classList.add('done');
 if (bench) {
-  // The clock belongs to the caller, so captures are exact. See scripts/kitchen.cjs.
+  // The clock belongs to the caller, so captures are exact. See scripts/shots/kitchen.cjs.
   let now = 0, ms = 0; Object.assign(window, { bench: { game, controls, stage, quiet(ticks: number) { for (let i = 0; i < ticks; i++) { now += 1 / 60; game.update(1 / 60); } }, show() { const a = performance.now(); draw(now); ms = performance.now() - a; }, cost: () => Math.round(ms) } });
 } else {
   pace.run(table, stage.renderer.getContext() as WebGL2RenderingContext, dt => game.update(dt), (_, now) => draw(now));

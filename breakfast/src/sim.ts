@@ -9,8 +9,8 @@ export const W = 11, H = 8;
 /** Grid sites to a cell. */
 export const N = 8;
 export const GW = W * N, GH = H * N, SITES = GW * GH;
-/** One letter a cell, as in kitchen/blender/duel.py. */
-export const MAP = [
+/** One letter a cell, as in blender/duel.py. */
+const MAP = [
   ' uuuuuuuuu ',
   ' uuuuMuuuu ',
   ' uuuuuuuuu ',
@@ -42,7 +42,7 @@ export type Body = {
   hitAt: number; hitDir: number; whistleAt: number; blowsAt: number; droppedAt: number; splashAt: number;
 };
 export type Bomb = { id: number; who: Body['who']; x: number; y: number; at: number; due: number };
-export type Puff = { x: number; y: number; at: number; big: number; coffee: boolean; core: number };
+type Puff = { x: number; y: number; at: number; big: number; coffee: boolean; core: number };
 /** The first row is everybody's; the second belongs to breakfast (feast.ts). */
 export type Event = { t: number; kind: 'drop' | 'bang' | 'whistle' | 'hit' | 'sugar' | 'fizz' | 'splash' | 'win' | 'nothing'
   | 'pop' | 'tier' | 'bank' | 'spoilt' | 'land' | 'treat' | 'gulp' | 'spill' | 'bell' | 'gold' | 'thud' | 'shave' | 'fling'; who?: Body['who']; x: number; y: number; n?: number };

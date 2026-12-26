@@ -19,7 +19,7 @@ export function drawKeg(ctx: Ctx, time: number, primed: number) {
 }
 
 const LATCH = [C.gold, C.mint, C.roseLight];
-export const latchTint = (id: number) => LATCH[id % 3];
+const latchTint = (id: number) => LATCH[id % 3];
 
 export function drawPlate(ctx: Ctx, x: number, y: number, id: number, down: boolean) {
   const tint = latchTint(id), d = down ? 3 : 0;

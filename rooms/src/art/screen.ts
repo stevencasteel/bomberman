@@ -11,7 +11,7 @@ import { LEVELS } from '../levels.ts';
 import { LOOP, type Sim } from '../sim.ts';
 import type { Game } from '../game.ts';
 
-export type View = { w: number; h: number; dpr: number; time: number };
+type View = { w: number; h: number; dpr: number; time: number };
 const TITLE = 'FULL STEAM AGAIN';
 /** One interface unit. Phones held upright get a tighter layout rather than tiny writing. */
 export const unit = (w: number, h: number) => (w < h ? Math.min(w / 580, h / 900) : Math.min(w / 960, h / 600));

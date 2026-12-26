@@ -1,7 +1,8 @@
 /** The still parts of a room: floor, walls, gratings, pipe mouths. Painted once per level and scale. */
 import { ACTS, C, T, TAU, disc, fade, glow, hash, line, mix, oval, rect, type Act, type Ctx } from '../../../shared/art/ink.ts';
 import { TILE, DX, DY, type Board } from '../sim.ts';
-import { paintFurnaceBlock, paintMachine, type Metal } from './originals.ts';
+import { paintFurnaceBlock } from '../../../shared/art/blocks.ts';
+import { paintMachine, type Metal } from './originals.ts';
 import type { Level } from '../levels.ts';
 
 const FACE = 17;
@@ -11,7 +12,7 @@ const PAD = 40;
 export type Layers = { floor: HTMLCanvasElement; walls: HTMLCanvasElement; pad: number; scale: number };
 
 /** Walls that touch the room. Solid rock further out is left as darkness, so every room has its own silhouette. */
-export function shellOf(b: Board): boolean[] {
+function shellOf(b: Board): boolean[] {
   const { w, h } = b, shell = Array.from({ length: w * h }, (_, c) => {
     if (b.tiles[c] !== TILE.wall) return false;
     const x = c % w, y = Math.floor(c / w);
@@ -207,7 +208,7 @@ function paintWalls(ctx: Ctx, b: Board, act: Act, shell: boolean[]) {
   }
   // Machines.
   for (const [x, y] of machines) if (open(x, y + 1)) { ctx.fillStyle = 'rgba(3,7,10,0.42)'; ctx.fillRect(x * T + 3, (y + 1) * T, T - 4, 8); }
-  for (const [x, y] of machines) if (hot) paintFurnaceBlock(ctx, x, y); else paintMachine(ctx, x, y, METAL[two ? 2 : 1]);
+  for (const [x, y] of machines) if (hot) paintFurnaceBlock(ctx, x, y, hash); else paintMachine(ctx, x, y, METAL[two ? 2 : 1]);
   // Pipe mouths.
   let pair = 0;
   const seen = new Set<number>();

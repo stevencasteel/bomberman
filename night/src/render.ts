@@ -3,12 +3,18 @@ import { CONFIG as C, PALETTE as P, STAGING, THEMES } from './config.ts';
 import type { Game } from './game.ts';
 import type { Input } from './input.ts';
 import { type Ctx, ARENA_W, ARENA_H, clamp01, lerp, clipPlayfield } from './render/draw.ts';
-import {
-  beginWorldFrame, observeWorld, drawFloor, drawDangerPreview, drawLethalOutline, drawBlocks, drawFlames, drawSmoke,
-  drawFlameBloom, drawAftermath, drawDebris, drawFloorLight, drawLighting, drawVignette,
-} from './render/world.ts';
-import { drawActors, drawPickup, drawBossFloorWarnings, drawBossOverlays } from './render/actors.ts';
-import { drawHud, drawFooter, drawOverlays } from './render/hud.ts';
+import { beginWorldFrame, observeWorld } from './render/memory.ts';
+import { drawFloor, drawBlocks } from './render/arena.ts';
+import { drawDangerPreview, drawLethalOutline } from './render/footprints.ts';
+import { drawFlames, drawSmoke, drawDebris } from './render/flames.ts';
+import { drawFlameBloom, drawFloorLight, drawLighting } from './render/light.ts';
+import { drawAftermath, drawVignette } from './render/aftermath.ts';
+import { drawActors } from './render/actors.ts';
+import { drawPickup } from './render/pickups.ts';
+import { drawBossFloorWarnings, drawBossOverlays } from './render/telegraphs.ts';
+import { drawHud } from './render/hud.ts';
+import { drawFooter } from './render/footer.ts';
+import { drawOverlays } from './render/overlays.ts';
 import { drawFutures, drawSoot, drawSteam, drawSteamLight, drawSteamPuffs } from './art/steam.ts';
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
@@ -105,8 +111,8 @@ export function render(
     ctx.translate(-cam.x, -cam.y);
   }
 
-  drawFloor(ctx, game, theme);
-  drawBlocks(ctx, game, theme);
+  drawFloor(ctx, game);
+  drawBlocks(ctx, game);
   // Vignette darkens only the static set; threats, fire and actors stay at full strength.
   drawVignette(ctx, game);
   // Fire light pools on the floor before anything stands on it.
@@ -138,7 +144,7 @@ export function render(
   drawSteamPuffs(ctx, game, alpha);
   ctx.restore();
   if (game.boss) drawBossOverlays(ctx, game, game.boss, alpha);
-  drawLighting(ctx, game, theme, alpha);
+  drawLighting(ctx, game, alpha);
   ctx.save();
   clipPlayfield(ctx);
   effects.draw(ctx);
@@ -152,6 +158,6 @@ export function render(
   ctx.restore();
 
   drawHud(ctx, game, theme);
-  drawFooter(ctx, game, input, theme);
+  drawFooter(ctx, game, input);
   drawOverlays(ctx, game, suspended);
 }

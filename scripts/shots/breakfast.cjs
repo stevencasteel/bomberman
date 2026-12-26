@@ -24,5 +24,5 @@ const out = folder(process.argv[2]), page = { viewport: size(), deviceScaleFacto
 visit('breakfast', { film: true }, ({ open }) => each(SCENES, process.argv.slice(3), async (name, scene) => {
   const p = await open('?bench', page, { name }); await p.waitForFunction(() => window.bench);
   if (zoom) await p.evaluate(`window.who = '${zoom}'; ${CLOSE}`); await p.evaluate(`(() => { const q = window.bench; ${scene}; q.show(); })()`);
-  await p.waitForTimeout(500); await p.evaluate('window.bench.show()'); await p.screenshot({ path: path.join(out, `${name}.png`) }); await p.close(); console.log(name);
+  await p.waitForTimeout(500); await p.evaluate('window.bench.show()'); await p.screenshot({ path: path.join(out, `${name}.png`), animations: 'disabled' }); await p.close(); console.log(name);
 }));

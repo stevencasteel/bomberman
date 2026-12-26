@@ -25,29 +25,29 @@ A stop-motion film shot on a kitchen table after closing time. Everything in it 
 
 ## What it keeps
 
-All of the rules. `kitchen/` draws the same `src/sim.ts`, `src/game.ts`, `src/levels.ts` and `src/audio.ts` as the other version, so the loop, the chains, the rooms and the band are the same game. Everything is still drawn from the log and a time, which is why it still runs backwards.
+All of the rules. `kitchen/` draws the same `sim.ts`, `game.ts` and `levels.ts` (in `rooms/src/`) and `shared/band.ts` as the other version, so the loop, the chains, the rooms and the band are the same game. Everything is still drawn from the log and a time, which is why it still runs backwards.
 
 ## How it is made
 
-1. `kitchen/blender/cast.py` models the cast; `bake.py` bakes each one's paint, wear and shading into a `.glb`.
+1. `blender/cast.py` models the cast; `bake.py` bakes each one's paint, wear and shading into a `.glb`.
 2. `room.py` turns a room's text map into one tray, dresses the table round it, and `rooms.py` photographs it with path tracing from exactly where the game's camera stands. It saves the photograph, the same view in bare paint, and the tray's shape.
-3. `src/plate.ts` projects the photograph back on to the tray. The camera can move a little and it holds up. The bare paint is what an explosion lights.
-4. `src/stage.ts` adds the cast and their shadows live. Poses change about fifteen times a second; positions never lag.
+3. `shared/film/plate.ts` projects the photograph back on to the tray. The camera can move a little and it holds up. The bare paint is what an explosion lights.
+4. `kitchen/src/stage.ts` adds the cast and their shadows live. Poses change about fifteen times a second; positions never lag.
 
-`kitchen/blender/all.sh` does steps 1 and 2, and says at the top what it needs. To add a room: give its number to `all.sh`, then add it to `SET` in `src/main.ts`.
+`blender/all.sh` does steps 1 and 2, and says at the top what it needs. To add a room: give its number to `all.sh`, then add it to `SET` in `kitchen/src/main.ts`.
 
-`node scripts/kitchen.cjs shots` captures sixteen exact moments from the real build and fails on any page error; the first also prints what the busiest moment costs to draw.
+`node scripts/shots/kitchen.cjs shots` captures sixteen exact moments from the real build and fails on any page error; the first also prints what the busiest moment costs to draw.
 
 ## How it stays quick
 
-- `src/film.ts` goes from scene to screen in one full-size pass; the glow is worked out at a quarter size.
+- `shared/film/film.ts` goes from scene to screen in one full-size pass; the glow is worked out at a quarter size.
 - The smoke's shape and fluff are looked up in two small blocks of noise made at the start, and the nearest puffs are drawn first so hidden ones cost little.
 - Lettering is drawn once and reused. Pencil marks are redrawn every other frame.
 - If frames come late it draws a step coarser, and goes back if that didn't help.
 
 Press **F**, or open the page with `#speed` on the end, for frames a second, graphics time and the name of the graphics card.
 
-`scripts/live.cjs` plays the ordinary page on its own clock with real keys. `scripts/reel.cjs` films whole rooms at sixty frames a second, however slow the machine doing the filming.
+`scripts/live/kitchen.cjs` plays the ordinary page on its own clock with real keys. `scripts/reel.cjs` films whole rooms at sixty frames a second, however slow the machine doing the filming.
 
 ## Not done
 

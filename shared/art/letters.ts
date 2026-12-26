@@ -31,7 +31,7 @@ function glyph(ch: string): Glyph | null {
   return g;
 }
 
-export type Style = {
+type Style = {
   size?: number; weight?: number; color?: string; align?: 'left' | 'center' | 'right';
   /** Dark casing around each stroke, in stroke widths. */
   casing?: number; casingColor?: string; track?: number; alpha?: number;

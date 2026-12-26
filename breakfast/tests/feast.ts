@@ -1,4 +1,4 @@
-/** The rules of breakfast, without pictures. node trays/tests/feast.ts */
+/** The rules of breakfast, without pictures. node breakfast/tests/feast.ts */
 import assert from 'node:assert/strict';
 import { Feast, PLAIN, type Kernel } from '../src/feast.ts';
 import { SERVINGS, TUNE } from '../src/servings.ts';

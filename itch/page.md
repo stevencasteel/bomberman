@@ -4,7 +4,7 @@
 **Tagline:** You are a kettle. You blow up every eight seconds. Chain-react with yourself.
 **Tags:** action, puzzle, time-loop, one-button, short, cute, steampunk, singleplayer
 **Embed:** 1280 x 800, fullscreen button on, mobile friendly
-**Cover:** `public/cover.png` (upload it in the page settings)
+**Cover:** `rooms/public/cover.png` (upload it in the page settings)
 
 ---
 
