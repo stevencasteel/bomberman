@@ -1,7 +1,7 @@
 /** Marks on the enamel: wax pencil for what you need to know, soot for what has happened. */
 import * as THREE from 'three';
-import { LOOP, STEP, TILE, WAVE, reachOf, type Sim } from '../../src/sim.ts';
-import { TAU, clamp, hash } from './motion.ts';
+import { LOOP, STEP, TILE, WAVE, reachOf, type Sim } from '../../rooms/src/sim.ts';
+import { TAU, clamp, hash } from '../../shared/film/motion.ts';
 import { Stage, type Frame } from './stage.ts';
 
 const PX = 72;

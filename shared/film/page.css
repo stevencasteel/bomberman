@@ -1,0 +1,9 @@
+/* The plain page a film is shown on. */
+@font-face { font-family: Caprasimo; src: url('@fontsource/caprasimo/files/caprasimo-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Fraunces; font-weight: 600; src: url('@fontsource/fraunces/files/fraunces-latin-600-normal.woff2') format('woff2'); }
+html, body { margin: 0; height: 100%; background: #0a0504; color: #f6e7c8; overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; outline: none; touch-action: none; user-select: none; }
+#wait { position: fixed; inset: auto 0 46%; margin: 0; text-align: center; font: 26px Caprasimo, Georgia, serif; transition: opacity .5s; pointer-events: none; }
+#wait b { display: block; width: 180px; height: 3px; margin: 14px auto 0; background: linear-gradient(90deg, #ef8b4a var(--k, 0%), #3a2418 0); }
+#wait.done { opacity: 0; }
+#speed { position: fixed; left: 24px; bottom: 16px; margin: 0; padding: 8px 12px; font: 13px/1.5 ui-monospace, monospace; background: rgba(10, 5, 4, .78); border-radius: 6px; pointer-events: none; }

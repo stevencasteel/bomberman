@@ -3,18 +3,10 @@
  * Renders the real audio code through an OfflineAudioContext with a scripted clock and writes WAVs plus levels.
  *   npm run build && node scripts/listen.cjs <outDir>
  */
-const http = require('http'), fs = require('fs'), path = require('path');
-const { chromium } = require('playwright');
-const root = path.resolve(__dirname, '..', 'dist'), out = path.resolve(process.argv[2] || 'shots');
-(async () => {
-  fs.mkdirSync(out, { recursive: true });
-  const server = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] }); fs.createReadStream(f).pipe(r); });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const browser = await chromium.launch();
+const fs = require('fs'), path = require('path'); const { visit, folder } = require('./browser.cjs'), out = folder(process.argv[2]);
+visit('', {}, async ({ open }) => {
   await Promise.all(['players1', 'players2', 'players3', 'players4', 'players5', 'players6', 'chain', 'take'].map(async what => {
-    const page = await browser.newPage();
-    page.on('pageerror', e => { console.error(what, e.message); process.exitCode = 1; });
-    await page.goto(`http://127.0.0.1:${server.address().port}/?bench`); await page.waitForFunction(() => window.bench);
+    const page = await open('?bench', {}, { name: what }); await page.waitForFunction(() => window.bench);
     const { wav, peak, rms } = await page.evaluate(async what => {
       const secs = 8.6, rate = 32000; let now = 0;
       window.AudioContext = function () { const c = new OfflineAudioContext(2, secs * rate, rate); Object.defineProperty(c, 'currentTime', { get: () => now }); window.off = c; return c; };
@@ -34,5 +26,4 @@ const root = path.resolve(__dirname, '..', 'dist'), out = path.resolve(process.a
     fs.writeFileSync(path.join(out, `${what}.wav`), Buffer.concat([h, data]));
     console.log(what.padEnd(9), 'peak', peak.toFixed(2), 'rms', (20 * Math.log10(rms)).toFixed(1), 'dB');
   }));
-  await browser.close(); server.close();
-})();
+});

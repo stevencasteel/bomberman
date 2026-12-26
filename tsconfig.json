@@ -9,10 +9,11 @@
     "verbatimModuleSyntax": true,
     "strict": true,
     "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "kitchen/src", "trays/src"]
+  "include": ["shared", "rooms/src", "night/src", "breakfast/src", "kitchen/src"]
 }

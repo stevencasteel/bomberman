@@ -1,14 +1,9 @@
 #!/usr/bin/env node
 /* Paints the store cover with the game's own art: npm run build && node scripts/cover.cjs [out.png] */
-const http = require('http'), fs = require('fs'), path = require('path');
-const { chromium } = require('playwright');
-const root = path.resolve(__dirname, '..', 'dist'), out = path.resolve(process.argv[2] || path.join(__dirname, '..', 'public', 'cover.png'));
-(async () => {
-  const server = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] || 'image/png' }); fs.createReadStream(f).pipe(r); });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const browser = await chromium.launch(), page = await browser.newPage();
-  page.on('pageerror', e => { console.error(e.message); process.exitCode = 1; });
-  await page.goto(`http://127.0.0.1:${server.address().port}/?bench`); await page.waitForFunction(() => window.bench);
+const fs = require('fs'), path = require('path'); const { visit } = require('./browser.cjs');
+const out = path.resolve(process.argv[2] || path.join(__dirname, '..', 'rooms', 'public', 'cover.png'));
+visit('', {}, async ({ open }) => {
+  const page = await open('?bench'); await page.waitForFunction(() => window.bench);
   // 630 x 500 is what itch.io asks for; drawn at twice that.
   const png = await page.evaluate(() => {
     const A = window.bench.art, W = 630, H = 500, S = 2, c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
@@ -33,5 +28,5 @@ const root = path.resolve(__dirname, '..', 'dist'), out = path.resolve(process.a
     return c.toDataURL('image/png');
   });
   fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, Buffer.from(png.split(',')[1], 'base64'));
-  await browser.close(); server.close(); console.log('wrote', out, fs.statSync(out).size);
-})();
+  console.log('wrote', out, fs.statSync(out).size);
+});

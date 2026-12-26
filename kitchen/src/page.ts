@@ -1,8 +1,8 @@
 /** Everything written down: the title, the room's name, the strip of paper that keeps time, and the numbers a chain shouts. */
-import { LOOP, type Sim } from '../../src/sim.ts';
-import type { Game } from '../../src/game.ts';
-import { heat } from '../../src/art/ink.ts';
-import { backOut, clamp, ease, hash, lerp, smooth } from './motion.ts';
+import { LOOP, type Sim } from '../../rooms/src/sim.ts';
+import type { Game } from '../../rooms/src/game.ts';
+import { heat } from '../../shared/art/ink.ts';
+import { backOut, clamp, ease, hash, lerp, smooth } from '../../shared/film/motion.ts';
 import { Stage, type Mode } from './stage.ts';
 
 type Ctx = CanvasRenderingContext2D;

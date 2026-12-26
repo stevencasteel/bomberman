@@ -3,30 +3,22 @@
  * puts the lids back on. Rooms are photographs with the cast, their shadows and the explosions added live.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { heat } from '../../src/art/ink.ts';
-import { HZ, LINGER, LOOP, STEP, WAVE, impAt, reachOf, type Forecast, type Imp, type Self, type Sim } from '../../src/sim.ts';
-import { TAU, backOut, clamp, ease, hash, lerp, smooth, toss } from './motion.ts';
+import { heat } from '../../shared/art/ink.ts';
+import { HZ, LINGER, LOOP, STEP, WAVE, impAt, reachOf, type Forecast, type Imp, type Self, type Sim } from '../../rooms/src/sim.ts';
+import { TAU, backOut, clamp, ease, hash, lerp, smooth, toss } from '../../shared/film/motion.ts';
 import { Floor } from './floor.ts';
-import { Film } from './film.ts';
-import { LIGHTS, photographed } from './plate.ts';
-import { Puffs } from './steam.ts';
+import { Film } from '../../shared/film/film.ts';
+import { LIGHTS, photographed } from '../../shared/film/plate.ts';
+import { Puffs } from '../../shared/film/steam.ts';
+import { Kit, camera, crowd, haze, lamp, onTwos, spot, v3, type Shot } from '../../shared/film/studio.ts';
 
-type Shot = { at: number[]; to: number[]; fov: number; aspect: number; cx: number; cy: number; w: number; h: number; top: number; gamma: number; lamp: number[]; moon: number[] };
-type Room = { shot: Shot; photo: THREE.Texture; paint: THREE.Texture; tray: THREE.BufferGeometry; act: number };
+type Room = { shot: Shot & { w: number; h: number }; photo: THREE.Texture; paint: THREE.Texture; tray: THREE.BufferGeometry; act: number };
 export type Mode = 'ready' | 'run' | 'rewind' | 'replay';
 export type Frame = { mode: Mode; time: number; forecast: Forecast[]; hints: { cell: number; label: string }[]; trauma: number; punch: number; flash: number; lit: number; title: number };
 
-/** Blender's Z is up and its Y goes away from you. */
-const v3 = (a: number[], out = new THREE.Vector3()) => out.set(a[0], a[2], -a[1]);
 const FACE = [Math.PI, Math.PI / 2, 0, -Math.PI / 2];
 const SIZE = 1.26;
-/** The cast moves on twos, like puppets do; where they are is always exact. */
-const onTwos = (t: number, n = 4) => Math.floor(t / n) * n;
 
-/** The build carries models as base64 inside JSON (see vite.config.ts); the dev server just hands them over. */
-const bytes = async (url: string): Promise<ArrayBuffer> => { if (!import.meta.env.PROD) return (await fetch(url)).arrayBuffer(); const s = atob(await (await fetch(`${url}.json`)).json() as string), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
 
 const parts = (o: THREE.Object3D) => { const m = new Map<string, THREE.Object3D>(); o.traverse(c => { m.set(c.name.replace(/(old|\d+)$/, ''), c); }); return m; };
 class Puppet {
@@ -52,7 +44,7 @@ export class Stage {
   private rooms = new Map<number, Room>(); private skies = new Map<number, THREE.Texture>(); private models = new Map<string, THREE.Object3D>();
   private readonly surface = photographed(); private readonly tray = new THREE.Mesh(new THREE.BufferGeometry(), this.surface); private readonly table = new THREE.Mesh(new THREE.PlaneGeometry(80, 60).rotateX(-Math.PI / 2), this.surface);
   private readonly shade = new THREE.ShadowMaterial({ color: '#0b0404', opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); private readonly shadeTray = new THREE.Mesh(this.tray.geometry, this.shade); private readonly shadeTable = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.shade);
-  private readonly lamp = new THREE.SpotLight('#ffb070', 1, 0, 0.62, 0.8, 2); private readonly moon = new THREE.DirectionalLight('#7ea6ff', 1.1); private readonly fires = Array.from({ length: LIGHTS }, () => new THREE.PointLight('#ff8a3c', 0, 0, 1.7));
+  private readonly lamp = lamp('#ffb070'); private readonly moon = new THREE.DirectionalLight('#7ea6ff', 1.1); private readonly fires = Array.from({ length: LIGHTS }, () => new THREE.PointLight('#ff8a3c', 0, 0, 1.7));
   readonly floor = new Floor(); private readonly puffs = new Puffs();
   private fresh: Puppet[] = []; private aged: Puppet[] = []; private lids: THREE.Object3D[] = []; private imps: Puppet[] = []; private hats: Puppet[] = []; private chests: Puppet[] = [];
   private readonly bits: THREE.InstancedMesh; private readonly sparks: THREE.InstancedMesh; private readonly planks: THREE.InstancedMesh; private readonly blobs: THREE.InstancedMesh; private readonly mist: THREE.InstancedMesh;
@@ -61,34 +53,25 @@ export class Stage {
   private readonly tmp = new THREE.Object3D(); private readonly col = new THREE.Color(); private readonly hot = new THREE.Color(); private readonly rim = new THREE.Color(); private readonly quat = new THREE.Quaternion();
 
   constructor(canvas: HTMLCanvasElement) {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; // Film does its own developing.
-    r.toneMapping = THREE.NoToneMapping;
-    this.scene.background = new THREE.Color('#000'); this.scene.environmentIntensity = 1.5;
-    const L = this.lamp; L.castShadow = true; L.shadow.mapSize.set(2048, 2048); L.shadow.radius = 5; L.shadow.bias = -0.0004; L.shadow.normalBias = 0.02;
+    this.renderer = camera(canvas); this.scene.background = new THREE.Color('#000'); this.scene.environmentIntensity = 1.5;
     this.shadeTray.receiveShadow = this.shadeTable.receiveShadow = true; this.table.position.y = -0.045; this.shadeTable.position.y = -0.043; this.shadeTray.renderOrder = this.shadeTable.renderOrder = 1; this.floor.mesh.renderOrder = 2;
     const rough = (c: string, k = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: k });
-    const inst = (g: THREE.BufferGeometry, m: THREE.Material, n: number, shadow = true) => { const i = new THREE.InstancedMesh(g, m, n); i.count = 0; i.frustumCulled = false; i.castShadow = shadow; i.receiveShadow = shadow; this.scene.add(i); return i; };
+    const inst = (g: THREE.BufferGeometry, m: THREE.Material, n: number, shadow = true) => crowd(this.scene, g, m, n, shadow);
     this.bits = inst(new THREE.IcosahedronGeometry(1, 0), rough('#ffffff', 0.28), 220); this.planks = inst(new THREE.BoxGeometry(1, 0.05, 0.16), rough('#ffffff', 0.8), 60);
     this.sparks = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: true }), 200, false);
-    const soft = document.createElement('canvas'); soft.width = soft.height = 64; const g = soft.getContext('2d')!, d = g.createRadialGradient(32, 32, 6, 32, 32, 32); d.addColorStop(0, 'rgba(8,3,3,.85)'); d.addColorStop(0.45, 'rgba(8,3,3,.42)'); d.addColorStop(1, 'rgba(8,3,3,0)'); g.fillStyle = d; g.fillRect(0, 0, 64, 64);
-    this.blobs = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(soft), transparent: true, depthWrite: false, toneMapped: false }), 40, false); this.blobs.renderOrder = 3;
-    const fog = document.createElement('canvas'); fog.width = fog.height = 64; const f = fog.getContext('2d')!, e = f.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 8; i++) e.addColorStop(i / 8, `rgba(255,255,255,${(1 - i / 8) ** 2})`); f.fillStyle = e; f.fillRect(0, 0, 64, 64);
-    this.mist = inst(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fog), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 160, false); this.mist.renderOrder = 5;
-    this.scene.add(this.tray, this.table, this.shadeTray, this.shadeTable, this.floor.mesh, L, L.target, this.moon, ...this.fires, this.puffs.mesh);
+    this.blobs = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spot([[0, 'rgba(8,3,3,.85)'], [0.45, 'rgba(8,3,3,.42)'], [1, 'rgba(8,3,3,0)']], 6), transparent: true, depthWrite: false, toneMapped: false }), 40, false); this.blobs.renderOrder = 3;
+    this.mist = inst(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: haze(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 160, false); this.mist.renderOrder = 5;
+    this.scene.add(this.tray, this.table, this.shadeTray, this.shadeTable, this.floor.mesh, this.lamp, this.lamp.target, this.moon, ...this.fires, this.puffs.mesh);
   }
 
   async load(base: string, rooms: { index: number; act: number }[], progress: (k: number) => void) {
-    const gltf = new GLTFLoader().register(p => { (p as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain image tags' }; }), tex = new THREE.TextureLoader(), hdr = new HDRLoader(); let done = 0; const names = ['kettle', 'old', 'imp', 'hat', 'chest'], acts = [...new Set(rooms.map(r => r.act))], total = names.length + acts.length + rooms.length * 4;
-    const tick = <A>(p: Promise<A>) => p.then(a => { progress(++done / total); return a; });
-    const model = async (n: string) => gltf.parseAsync(await tick(bytes(`${base}${n}.glb`)), '');
-    const picture = async (url: string, colour: boolean) => { const t = await tick(tex.loadAsync(url)); t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
+    const names = ['kettle', 'old', 'imp', 'hat', 'chest'], acts = [...new Set(rooms.map(r => r.act))], kit = new Kit(base, names.length + acts.length + rooms.length * 4, progress);
     await Promise.all([
-      ...names.map(async n => { this.models.set(n, (await model(n)).scene.children[0]); }),
-      ...acts.map(async a => { const d = hdr.parse(await tick(bytes(`${base}sky${a}.hdr`))) as { data: Uint16Array<ArrayBuffer>; width: number; height: number }, t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, THREE.HalfFloatType, THREE.EquirectangularReflectionMapping, undefined, undefined, THREE.LinearFilter, THREE.LinearFilter); t.flipY = true; t.needsUpdate = true; const pm = new THREE.PMREMGenerator(this.renderer); this.skies.set(a, pm.fromEquirectangular(t).texture); pm.dispose(); }),
+      ...names.map(async n => { this.models.set(n, (await kit.model(n)).children[0]); }),
+      ...acts.map(async a => { this.skies.set(a, await kit.sky(`sky${a}`, this.renderer)); }),
       ...rooms.map(async ({ index, act }) => {
-        const n = `${base}room${index + 1}`, [shot, photo, paint, tray] = await Promise.all([tick(fetch(`${n}.json`).then(r => r.json() as Promise<Shot>)), picture(`${n}.webp`, false), picture(`${n}-paint.webp`, true), model(`room${index + 1}`)]);
-        let g: THREE.BufferGeometry | null = null; tray.scene.traverse(o => { if (o instanceof THREE.Mesh) g = o.geometry; }); this.rooms.set(index, { shot, photo, paint, tray: g!, act });
+        const n = `room${index + 1}`, [shot, photo, paint, tray] = await Promise.all([kit.json<Room['shot']>(n), kit.picture(n, false), kit.picture(`${n}-paint`, true), kit.model(n)]);
+        let g: THREE.BufferGeometry | null = null; tray.traverse(o => { if (o instanceof THREE.Mesh) g = o.geometry; }); this.rooms.set(index, { shot, photo, paint, tray: g!, act });
       }),
     ]);
     const many = (n: string, k: number) => Array.from({ length: k }, () => { const p = new Puppet(this.models.get(n)!); p.root.visible = false; this.scene.add(p.root); return p; });
@@ -139,7 +122,7 @@ export class Stage {
   private blob(x: number, z: number, r: number, a = 1) { const b = this.blobs, m = this.tmp; m.position.set(x, 0.008, z); m.rotation.set(0, 0, 0); m.scale.set(r * 2 * a, 1, r * 2 * a); m.updateMatrix(); b.setMatrixAt(b.count++, m.matrix); }
 
   private cast(sim: Sim, t: number, o: Frame) {
-    const { board } = sim, w = board.w, at = new THREE.Vector3(), t2 = onTwos(t);
+    const { board } = sim, w = board.w, at = new THREE.Vector3(), t2 = onTwos(t, 4);
     sim.selves.forEach((s, n) => {
       const old = !s.live && o.mode !== 'replay', p = (old ? this.aged : this.fresh)[n], q = pose(s, t), done = t - s.popAt, snuffed = s.live && sim.snuffedAt <= t; if (!p) return;
       const idle = o.mode === 'ready' ? o.time + n * 0.4 : t / HZ, primed = clamp((t - s.primedAt + 6) / 6), press = primed > 0 ? 1 : clamp(t / LOOP) ** 1.4 * (o.mode === 'ready' ? 0 : 1);
@@ -188,7 +171,7 @@ export class Stage {
     const q = impAt(sim.board, i, t), at = this.place(q.x, q.y, 0), dead = (t - i.diedAt) / HZ, hit = sim.clanks.filter(c => c.imp === i.id && c.t <= t).pop(), fl = hit ? clamp(1 - (t - hit.t) / 34) : 0;
     const idle = o.time * 1.7 + n, br = Math.sin(idle), yaw = -0.12 + hash(n, 2) * 0.24;
     // It keeps its one eye on you, blinks, and starts to shake when a full kettle comes close.
-    const me = pose(sim.live, t), dx = me.x - q.x, dz = me.y - q.y, dread = o.mode === 'run' && sim.live.popAt > t ? clamp(2.4 - Math.hypot(dx, dz)) * clamp((t / LOOP - 0.35) * 2.5 + (t >= sim.live.primedAt ? 1 : 0)) : 0, blink = (o.time + hash(i.id, 5) * 4) % (2.6 + hash(i.id, 6) * 1.6) < 0.13, shut = fl > 0.45 || (blink && dread < 0.3), shiver = (hash(onTwos(o.time * HZ), i.id) - 0.5) * dread * 0.12;
+    const me = pose(sim.live, t), dx = me.x - q.x, dz = me.y - q.y, dread = o.mode === 'run' && sim.live.popAt > t ? clamp(2.4 - Math.hypot(dx, dz)) * clamp((t / LOOP - 0.35) * 2.5 + (t >= sim.live.primedAt ? 1 : 0)) : 0, blink = (o.time + hash(i.id, 5) * 4) % (2.6 + hash(i.id, 6) * 1.6) < 0.13, shut = fl > 0.45 || (blink && dread < 0.3), shiver = (hash(onTwos(o.time * HZ, 4), i.id) - 0.5) * dread * 0.12;
     if (dead < 0) {
       p.root.visible = true; p.root.position.copy(at); p.root.rotation.set(0, yaw + shiver, Math.sin(fl * 26) * fl * 0.16 + shiver); p.root.scale.set(SIZE * (1 - br * 0.016 + fl * 0.05), SIZE * (1 + br * 0.032 - fl * 0.1), SIZE * (1 - br * 0.016 + fl * 0.05));
       for (const k of ['shut', 'lash']) p.get(k).visible = shut; const look = clamp(Math.atan2(dx, dz) - yaw, -0.75, 0.75); p.get('ball').rotation.set(clamp(0.16 + dz * 0.1, -0.2, 0.42), look * (Math.hypot(dx, dz) > 0.1 ? 1 : 0), 0); p.get('ball').scale.setScalar(1 + dread * 0.16); p.get('tap').visible = i.armor <= 1; if (i.armor <= 1) p.get('tap').rotation.y = br * 0.35; p.skin.emissiveIntensity = 0; this.blob(at.x, at.z, 0.56);
